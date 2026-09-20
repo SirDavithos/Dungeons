@@ -327,6 +327,11 @@ func _perform_attack() -> void:
 		enemies_killed += 1
 		wave_kills += 1
 		status_label.text = "Invasor caído"
+		if boss_enemy == target:
+			boss_enemy.set_meta("alive", false)
+			# Forzamos la llamada inmediata para asegurar que el panel se abra en el mismo frame
+			_check_mission_end()
+
 
 func _start_parry() -> void:
 	if victory or defeat:
@@ -633,8 +638,8 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 		enemy_attack_timer = 1.0
 		return
 
-	var attack_direction = _relative_hit_direction(enemy, target)
-	var incoming_damage_to_target: float = float(enemy.get_meta("damage", 8.0)) * _damage_multiplier_for_direction(attack_direction)
+	var target_attack_direction = _relative_hit_direction(enemy, target)
+	var incoming_damage_to_target: float = float(enemy.get_meta("damage", 8.0)) * _damage_multiplier_for_direction(target_attack_direction)
 	var target_health = float(target.get_meta("health", 100.0)) - incoming_damage_to_target
 	target.set_meta("health", target_health)
 	if target_health <= 0.0:
@@ -646,6 +651,8 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 func _check_mission_end() -> void:
 	if victory or defeat or wave_transition_active:
 		return
+		
+	# Regla exclusiva para las Minas de Gharok
 	if current_mission_id == "gharok":
 		if goal_reached and boss_enemy != null and is_instance_valid(boss_enemy):
 			if not boss_enemy.get_meta("alive", false) and (boss_enemy.get_meta("defeated_by_player", true) or boss_enemy.get_meta("fell", false)):
@@ -654,33 +661,55 @@ func _check_mission_end() -> void:
 				status_label.text = "Misión completada"
 				_result_message("Misión completada")
 			return
-		if goal_reached and boss_enemy == null:
-			return
-		if not goal_reached:
+		return
+
+	# Regla para la Pirámide del Ritual en su oleada final (Jefe)
+	if current_mission_id == "temple" and current_wave >= _get_total_waves_for_mission():
+		if boss_enemy != null and is_instance_valid(boss_enemy):
+			if not boss_enemy.get_meta("alive", false) or boss_enemy.position.y < -10.0:
+				victory = true
+				world_label.text = "Misión completada"
+				status_label.text = "Misión completada"
+				_result_message("Misión completada")
 			return
 		return
+		
+	# Lógica de tiempo límite global para supervivencia
 	if mission_timer >= MISSION_TIME_LIMIT:
 		victory = true
 		world_label.text = "Misión completada"
 		status_label.text = "Misión completada"
 		_result_message("Misión completada")
 		return
+		
+	# --- SISTEMA ESTÁNDAR DE OLEADAS ---
+	
+	# NUEVA PROTECCIÓN: Si estamos en el templo pero el ritual NO ha iniciado,
+	# bloqueamos el avance automático de oleadas de la clase base.
+	if current_mission_id == "temple" and has_method("get") and not get("temple_ritual_started"):
+		return
+
 	var alive_enemies = 0
 	for enemy in enemies:
 		if enemy != null and is_instance_valid(enemy) and enemy.get_meta("alive", false):
 			alive_enemies += 1
+			
 	if alive_enemies == 0 and wave_kills >= wave_total:
 		if current_wave >= _get_total_waves_for_mission():
-			victory = true
-			world_label.text = "Misión completada"
-			status_label.text = "Misión completada"
-			_result_message("Misión completada")
+			if current_mission_id != "temple":
+				victory = true
+				world_label.text = "Misión completada"
+				status_label.text = "Misión completada"
+				_result_message("Misión completada")
 			return
+			
 		wave_transition_active = true
 		wave_transition_timer = 2.2
 		world_label.text = "Oleada %d completada" % current_wave
 		status_label.text = "Preparando la siguiente oleada"
 		return
+
+
 
 func _setup_level_geometry() -> void:
 	var arena_floor = get_node_or_null("Floor")
@@ -1238,6 +1267,9 @@ func _on_retry_pressed() -> void:
 		target_scene = "res://scenes/BastionLevel.tscn"
 	elif current_mission_id == "gharok" and ResourceLoader.exists("res://scenes/GharokLevel.tscn"):
 		target_scene = "res://scenes/GharokLevel.tscn"
+	elif current_mission_id == "temple" and ResourceLoader.exists("res://scenes/TempleLevel.tscn"):
+		target_scene = "res://scenes/TempleLevel.tscn"
+		
 	if ResourceLoader.exists(target_scene):
 		get_tree().change_scene_to_file(target_scene)
 
@@ -1262,8 +1294,11 @@ func _handle_fallen_entities() -> void:
 			enemy.set_meta("alive", false)
 			enemy.visible = false
 			enemy.position.y = -100.0
+			
+			# Corrección: si el enemigo que cayó o murió es el jefe actual (sea Gharok o Ritual), 
+			# limpiamos las variables globales de control de forma correcta.
 			if boss_enemy == enemy:
-				boss_enemy = enemy
+				boss_enemy = null
 				boss_spawner_active = false
 
 func _register_occlusion_walls() -> void:
@@ -1319,8 +1354,9 @@ func _update_hud() -> void:
 		player_health_bar.value = player_health
 	if player_health_value_label != null:
 		player_health_value_label.text = "%d / %d" % [int(player_health), int(player_max_health)]
+		
 	if enemy_health_bar != null:
-		if current_mission_id == "gharok" and boss_enemy != null and is_instance_valid(boss_enemy):
+		if (current_mission_id == "gharok" or current_mission_id == "temple") and boss_enemy != null and is_instance_valid(boss_enemy):
 			var boss_max = max(1.0, float(boss_enemy.get_meta("max_health", boss_enemy.get_meta("health", 180.0))))
 			var boss_current = float(boss_enemy.get_meta("health", boss_max))
 			enemy_health_bar.max_value = boss_max
@@ -1328,31 +1364,34 @@ func _update_hud() -> void:
 		else:
 			enemy_health_bar.max_value = float(max(1, wave_total))
 			enemy_health_bar.value = float(wave_kills)
+			
 	if enemy_health_value_label != null:
-		if current_mission_id == "gharok" and boss_enemy != null and is_instance_valid(boss_enemy):
+		if (current_mission_id == "gharok" or current_mission_id == "temple") and boss_enemy != null and is_instance_valid(boss_enemy):
 			enemy_health_value_label.text = "%d / %d" % [int(float(boss_enemy.get_meta("health", boss_enemy.get_meta("max_health", 180.0)))), int(float(boss_enemy.get_meta("max_health", 180.0)))]
 		else:
 			enemy_health_value_label.text = "%d / %d" % [int(wave_kills), int(wave_total)]
+			
 	if objective_label != null:
-		if current_mission_id == "gharok":
+		if current_mission_id == "gharok" or current_mission_id == "temple":
 			if goal_reached and boss_enemy != null and is_instance_valid(boss_enemy):
-				objective_label.text = "Objetivo: derrota a Gharok | HP: %d/%d" % [int(boss_enemy.get_meta("health", 180.0)), int(boss_enemy.get_meta("max_health", 180.0))]
+				objective_label.text = "Objetivo: derrota la invocación | HP: %d/%d" % [int(boss_enemy.get_meta("health", 180.0)), int(boss_enemy.get_meta("max_health", 180.0))]
 			else:
-				objective_label.text = "Objetivo: llega a Gharok y mátalo"
+				objective_label.text = "Objetivo: sube la pirámide y activa el ritual"
 		else:
 			objective_label.text = "Oleada %d/%d | Enemigos: %d/%d" % [current_wave, _get_total_waves_for_mission(), wave_kills, wave_total]
+			
 	if status_label != null:
 		if victory:
 			status_label.text = "Misión completada"
 		elif defeat:
 			status_label.text = "Derrota"
-		elif current_mission_id == "gharok":
+		elif current_mission_id == "gharok" or current_mission_id == "temple":
 			if not goal_reached:
-				status_label.text = "Objetivo: llega a la sala final de Gharok"
+				status_label.text = "Objetivo: llega a la zona del ritual"
 			elif boss_enemy != null and is_instance_valid(boss_enemy):
-				status_label.text = "Objetivo: derrota a Gharok"
+				status_label.text = "Objetivo: derrota al Boss Final"
 			else:
-				status_label.text = "Objetivo: llega a Gharok y mátalo"
+				status_label.text = "Objetivo: aguanta las oleadas"
 		elif wave_transition_active:
 			status_label.text = "Preparando la siguiente oleada"
 		elif player_blocking:
@@ -1361,6 +1400,7 @@ func _update_hud() -> void:
 			status_label.text = "Parry activo"
 		else:
 			status_label.text = "Oleada %d - %d enemigos" % [current_wave, wave_total]
+
 
 func _result_message(result: String) -> void:
 	if result_panel == null:

@@ -1,96 +1,99 @@
 extends Game
 
 var temple_ritual_started: bool = false
+var guardians_defeated: bool = false
 
 func _ready() -> void:
+	# CRUCIAL: Definimos la ID ANTES de llamar al padre.
+	# Así Game.gd sabrá que es "temple" y NO ejecutará _start_wave() por defecto.
 	current_mission_id = "temple"
 	current_mission_name = "Pirámide del ritual"
+	
+	# Ahora sí inicializamos la clase base
 	super._ready()
+	
+	# Inicializamos las variables de control del Templo
 	goal_reached = false
 	temple_ritual_started = false
-	world_label.text = current_mission_name + " - Ascenso"
+	guardians_defeated = false
+	
+	# Actualizamos la interfaz para la fase inicial de limpieza
+	world_label.text = current_mission_name + " - Limpia la entrada"
 	if status_label != null:
-		status_label.text = "Sube la pirámide y aguanta el ritual"
+		status_label.text = "Derrota a los guardianes de la base"
 	if objective_label != null:
-		objective_label.text = "Pirámide del ritual: supera la escalada y derrota la invocación final"
+		objective_label.text = "Objetivo: elimina a la guardia inicial para poder subir"
+		
 	_spawn_wave_anchors()
+	_spawn_initial_guardians()
+
+# Función para crear los enemigos estáticos abajo
+func _spawn_initial_guardians() -> void:
+	var guardian_positions = [
+		Vector3(0.0, 1.2, 8.0),   # Guardián central
+		Vector3(-4.0, 1.2, 9.0),  # Guardián izquierdo
+		Vector3(4.0, 1.2, 9.0)    # Guardián derecho
+	]
+	
+	wave_total = guardian_positions.size()
+	wave_kills = 0
+	
+	for index in range(guardian_positions.size()):
+		# Usamos el generador de la clase padre: _spawn_enemy(es_brute, id, es_blocker)
+		var guardian = _spawn_enemy(index == 0, index, false) # El primero será un Bruto (rojo)
+		guardian.position = guardian_positions[index]
+		enemies.append(guardian)
+		
+	if enemy_health_bar != null:
+		enemy_health_bar.max_value = float(wave_total)
+		enemy_health_bar.value = 0.0
 
 func _process(delta: float) -> void:
-	if not temple_ritual_started and player != null and goal_position != Vector3.ZERO:
+	# FASE 1: Monitorear la derrota de la guardia inicial en el suelo
+	if not guardians_defeated:
+		var alive_guardians = 0
+		for enemy in enemies:
+			if enemy != null and is_instance_valid(enemy) and enemy.get_meta("alive", false):
+				alive_guardians += 1
+		
+		if alive_guardians == 0 and wave_kills >= wave_total:
+			guardians_defeated = true
+			enemies.clear() 
+			wave_kills = 0  
+			wave_total = 0 # <--- Ponemos la cuota a 0 para congelar el sistema de la clase padre
+			
+			world_label.text = current_mission_name + " - Ascenso"
+			if status_label != null:
+				status_label.text = "Sube a la cima de la pirámide"
+			if objective_label != null:
+				objective_label.text = "Objetivo: ve al altar ceremonial en la cima"
+
+	# FASE 2: Desatar el ritual cuando los guardianes estén muertos Y el jugador pise el altar
+	if guardians_defeated and not temple_ritual_started and player != null and goal_position != Vector3.ZERO:
 		if player.global_position.distance_to(goal_position) < 4.5:
 			temple_ritual_started = true
 			goal_reached = true
+			
 			world_label.text = current_mission_name + " - Oleada 1"
 			if status_label != null:
 				status_label.text = "Ritual activado: la primera oleada empieza"
 			if objective_label != null:
 				objective_label.text = "Ritual: aguanta la oleada 1/4"
+				
 			current_wave = 1
-			_start_wave()
+			_start_wave() 
+			
 	super._process(delta)
 
+	
 func _setup_level_geometry() -> void:
-	var base_floor = get_node_or_null("Floor")
-	if base_floor != null and base_floor is CSGBox3D:
-		base_floor.size = Vector3(30.0, 1.0, 30.0)
-		base_floor.position = Vector3(0.0, 0.0, 0.0)
-
-	for step_index in range(10):
-		var step = get_node_or_null("TempleStep_%d" % step_index)
-		if step == null:
-			step = CSGBox3D.new()
-			step.name = "TempleStep_%d" % step_index
-			add_child(step)
-		if step is CSGBox3D:
-			var angle = deg_to_rad(step_index * 38.0)
-			var radius = 4.0 + step_index * 1.7
-			var x = cos(angle) * radius
-			var z = sin(angle) * radius - step_index * 2.2
-			step.size = Vector3(10.0 - step_index * 0.6, 1.0, 11.0 - step_index * 0.55)
-			step.position = Vector3(x, 0.8 + step_index * 1.2, z)
-			step.rotation.y = deg_to_rad(step_index * 18.0)
-			step.use_collision = true
-			if step.material == null or not step.material is StandardMaterial3D:
-				step.material = StandardMaterial3D.new()
-			var material = step.material as StandardMaterial3D
-			material.albedo_color = Color(0.55, 0.53, 0.7, 1.0)
-			material.roughness = 0.85
-			material.metallic = 0.15
-
+	# El suelo, los escalones (0-9), la RitualBase y la RitualStone se manejan visualmente en la escena.
+	var ritual_base = get_node_or_null("RitualBase")
+	
 	if player != null:
 		player.position = Vector3(0.0, 1.2, 12.0)
 	if camera_3d != null and player != null:
 		camera_3d.position = player.position + Vector3(0.0, 6.0, 7.0)
-
-	var ritual_base = get_node_or_null("RitualBase")
-	if ritual_base == null:
-		ritual_base = CSGBox3D.new()
-		ritual_base.name = "RitualBase"
-		add_child(ritual_base)
-	if ritual_base is CSGBox3D:
-		ritual_base.size = Vector3(4.5, 1.0, 4.5)
-		ritual_base.position = Vector3(0.0, 0.8 + 10.0 * 1.2, -10.0 * 2.2)
-		ritual_base.use_collision = true
-		if ritual_base.material == null or not ritual_base.material is StandardMaterial3D:
-			ritual_base.material = StandardMaterial3D.new()
-		var ritual_material = ritual_base.material as StandardMaterial3D
-		ritual_material.albedo_color = Color(0.15, 0.3, 0.8, 1.0)
-		ritual_material.emission_enabled = true
-		ritual_material.emission = Color(0.15, 0.3, 0.8, 0.9)
-
-	var ritual_stone = get_node_or_null("RitualStone")
-	if ritual_stone == null:
-		ritual_stone = CSGBox3D.new()
-		ritual_stone.name = "RitualStone"
-		add_child(ritual_stone)
-	if ritual_stone is CSGBox3D:
-		ritual_stone.size = Vector3(1.4, 2.0, 1.4)
-		ritual_stone.position = ritual_base.position + Vector3(0.0, 1.1, 0.0)
-		ritual_stone.use_collision = true
-		if ritual_stone.material == null or not ritual_stone.material is StandardMaterial3D:
-			ritual_stone.material = StandardMaterial3D.new()
-		var stone_material = ritual_stone.material as StandardMaterial3D
-		stone_material.albedo_color = Color(0.8, 0.8, 0.9, 1.0)
 
 	if goal_marker == null:
 		goal_marker = MeshInstance3D.new()
@@ -104,7 +107,11 @@ func _setup_level_geometry() -> void:
 		goal_material.emission = Color(0.9, 0.8, 0.2)
 		goal_marker.material_override = goal_material
 		add_child(goal_marker)
-	goal_position = ritual_base.position + Vector3(0.0, 2.0, 0.0)
+		
+	if ritual_base != null:
+		goal_position = ritual_base.position + Vector3(0.0, 2.0, 0.0)
+	else:
+		goal_position = Vector3(0.0, 12.8, -22.0)
 	goal_marker.position = goal_position
 
 func _spawn_wave_anchors() -> void:
@@ -188,14 +195,24 @@ func _spawn_ritual_boss() -> void:
 	if boss_spawner_active:
 		return
 	boss_spawner_active = true
+	
 	var ritual_base = get_node_or_null("RitualBase")
 	var ritual_position = Vector3.ZERO
-	if ritual_base != null and ritual_base is CSGBox3D:
-		ritual_position = ritual_base.global_position + Vector3(0.0, 2.4, 0.0)
+	
+	if ritual_base != null:
+		# Elevamos un poco más la posición (+ 3.0 en Y) para que caiga limpiamente 
+		# sobre la plataforma sin colisionar o traspasar el suelo al aparecer
+		ritual_position = ritual_base.global_position + Vector3(0.0, 3.0, 0.0)
 	else:
-		ritual_position = goal_position if goal_position != Vector3.ZERO else Vector3(0.0, 4.0, -20.0)
+		ritual_position = goal_position if goal_position != Vector3.ZERO else Vector3(0.0, 15.0, -22.0)
+		
 	var boss = CharacterBody3D.new()
 	boss.name = "RitualBoss"
+	
+	# Inicializamos las físicas a cero antes de moverlo para evitar aceleraciones fantasma
+	if "velocity" in boss:
+		boss.velocity = Vector3.ZERO
+		
 	boss.position = ritual_position
 	boss.set_meta("alive", true)
 	boss.set_meta("health", 220.0)
@@ -230,7 +247,9 @@ func _spawn_ritual_boss() -> void:
 	add_child(boss)
 	boss_enemy = boss
 	enemies.append(boss)
-	world_label.text = current_mission_name + " - Invocación final"
+	
+	if world_label != null:
+		world_label.text = current_mission_name + " - Invocación"
 	if status_label != null:
 		status_label.text = "Invocación final: aguanta y derrota al boss"
 	if objective_label != null:

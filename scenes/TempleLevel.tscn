@@ -1,25 +1,110 @@
-[gd_scene format=3 uid="uid://d1x6q7g0s7n8s"]
+[gd_scene format=3 uid="uid://3hdfhujoxvhb"]
 
-[ext_resource type="Script" path="res://scripts/TempleLevel.gd" id="1"]
+[ext_resource type="Script" uid="uid://bn8u5oslfrwea" path="res://scripts/TempleLevel.gd" id="1"]
 
-[node name="TempleLevel" type="Node3D"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_steps"]
+albedo_color = Color(0.55, 0.53, 0.7, 1)
+metallic = 0.15
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ritual"]
+albedo_color = Color(0.15, 0.3, 0.8, 1)
+emission_enabled = true
+emission = Color(0.15, 0.3, 0.8, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stone"]
+albedo_color = Color(0.8, 0.8, 0.9, 1)
+
+[node name="TempleLevel" type="Node3D" unique_id=14629260]
 script = ExtResource("1")
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=347851710]
 
-[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1483608864]
 transform = Transform3D(0.707107, -0.5, 0.5, 0, 0.707107, 0.707107, -0.707107, -0.5, 0.5, 0, 12, 0)
 shadow_enabled = true
 
-[node name="Camera3D" type="Camera3D" parent="."]
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1743757380]
 transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 4.8, 7.2)
 current = true
 
-[node name="Floor" type="CSGBox3D" parent="."]
+[node name="Floor" type="CSGBox3D" parent="." unique_id=815057570]
 use_collision = true
 size = Vector3(30, 1, 30)
 
-[node name="Label3D" type="Label3D" parent="."]
+[node name="Label3D" type="Label3D" parent="." unique_id=472692432]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
 text = "Pirámide del ritual"
 font_size = 64
+
+[node name="TempleStep_0" type="CSGBox3D" parent="." unique_id=1013714674]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.8, 0)
+use_collision = true
+size = Vector3(10, 1, 11)
+material = SubResource("StandardMaterial3D_steps")
+
+[node name="TempleStep_1" type="CSGBox3D" parent="." unique_id=449580563]
+transform = Transform3D(0.951057, 0, 0.309017, 0, 1, 0, -0.309017, 0, 0.951057, 4.498, 2, -3.619)
+use_collision = true
+size = Vector3(9.4, 1, 10.45)
+material = SubResource("StandardMaterial3D_steps")
+
+[node name="TempleStep_2" type="CSGBox3D" parent="." unique_id=808128840]
+transform = Transform3D(0.809017, 0, 0.587785, 0, 1, 0, -0.587785, 0, 0.809017, 1.817, 3.2, -7.02)
+use_collision = true
+size = Vector3(8.8, 1, 9.9)
+material = SubResource("StandardMaterial3D_steps")
+
+[node name="TempleStep_3" type="CSGBox3D" parent="." unique_id=1480128567]
+transform = Transform3D(0.587785, 0, 0.809017, 0, 1, 0, -0.809017, 0, 0.587785, -2.871, 4.4, -9.043)
+use_collision = true
+size = Vector3(8.2, 1, 9.35)
+material = SubResource("StandardMaterial3D_steps")
+
+[node name="TempleStep_4" type="CSGBox3D" parent="." unique_id=1750616531]
+transform = Transform3D(0.309017, 0, 0.951057, 0, 1, 0, -0.951057, 0, 0.309017, -8.329, 5.6, -8.966)
+use_collision = true
+size = Vector3(7.6, 1, 8.8)
+material = SubResource("StandardMaterial3D_steps")
+
+[node name="TempleStep_5" type="CSGBox3D" parent="." unique_id=1759929024]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.5, 6.8, -6.643)
+use_collision = true
+size = Vector3(7, 1, 8.25)
+material = SubResource("StandardMaterial3D_steps")
+
+[node name="TempleStep_6" type="CSGBox3D" parent="." unique_id=1321432463]
+transform = Transform3D(-0.309017, 0, 0.951057, 0, 1, 0, -0.951057, 0, -0.309017, -14.135, 8, -2.484)
+use_collision = true
+size = Vector3(6.4, 1, 7.7)
+material = SubResource("StandardMaterial3D_steps")
+
+[node name="TempleStep_7" type="CSGBox3D" parent="." unique_id=155370787]
+transform = Transform3D(-0.587787, 0, 0.809017, 0, 1, 0, -0.809017, 0, -0.587787, -12.872, 9.2, 2.454)
+use_collision = true
+size = Vector3(5.8, 1, 7.15)
+material = SubResource("StandardMaterial3D_steps")
+
+[node name="TempleStep_8" type="CSGBox3D" parent="." unique_id=954775268]
+transform = Transform3D(-0.809017, 0, 0.587785, 0, 1, 0, -0.587785, 0, -0.809017, -8.847, 10.4, 6.945)
+use_collision = true
+size = Vector3(5.2, 1, 6.6)
+material = SubResource("StandardMaterial3D_steps")
+
+[node name="TempleStep_9" type="CSGBox3D" parent="." unique_id=460879454]
+transform = Transform3D(-0.951057, 0, 0.309017, 0, 1, 0, -0.309017, 0, -0.951057, -4.1998706, 11.569621, 10.158)
+use_collision = true
+size = Vector3(4.6, 1, 6.05)
+material = SubResource("StandardMaterial3D_steps")
+
+[node name="RitualBase" type="CSGBox3D" parent="." unique_id=2045039549]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 12.597907, 11)
+use_collision = true
+size = Vector3(4.5, 1, 4.5)
+material = SubResource("StandardMaterial3D_ritual")
+
+[node name="RitualStone" type="CSGBox3D" parent="." unique_id=360773920]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 13.6979065, 11)
+use_collision = true
+size = Vector3(1.4, 2, 1.4)
+material = SubResource("StandardMaterial3D_stone")

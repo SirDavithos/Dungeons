@@ -19,7 +19,7 @@ var preset_bots: Array = [
 
 func _ready() -> void:
 	_init_slots()
-	title_label.custom_minimum_size = Vector2(0, 40)
+	title_label.custom_minimum_size = Vector2(0, 30)
 	title_label.add_theme_font_size_override("font_size", 28)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_setup_action_buttons()
@@ -112,11 +112,11 @@ func _refresh_slots() -> void:
 			for bot in available:
 				var data = bot["data"]
 				var race_name = String(data.get("race", "humano")).to_lower()
-				var race_color = Color(0.2, 0.5, 1.0)
+				var _race_color = Color(0.2, 0.5, 1.0)
 				if race_name == "elfo":
-					race_color = Color(0.18, 0.85, 0.4)
+					_race_color = Color(0.18, 0.85, 0.4)
 				elif race_name == "enano":
-					race_color = Color(0.45, 0.28, 0.14)
+					_race_color = Color(0.45, 0.28, 0.14)
 				option_button.add_item("Bot: %s" % data.get("name", "Personaje"))
 				option_button.set_item_metadata(option_button.item_count - 1, bot["slot"])
 				option_button.set_item_icon(option_button.item_count - 1, null)
