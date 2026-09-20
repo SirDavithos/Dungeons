@@ -18,6 +18,10 @@ var preset_bots: Array = [
 ]
 
 func _ready() -> void:
+	var audio_manager = get_node_or_null("/root/AudioManager")
+	if audio_manager != null and audio_manager.has_method("play_music"):
+		audio_manager.play_music("res://extras/music/th06_01.wav")
+		
 	_init_slots()
 	title_label.custom_minimum_size = Vector2(0, 30)
 	title_label.add_theme_font_size_override("font_size", 28)

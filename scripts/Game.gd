@@ -65,17 +65,25 @@ func _ready() -> void:
 	if scene_name == "GharokLevel":
 		current_mission_id = "gharok"
 		current_mission_name = "Minas de Gharok"
+		_play_level_music("res://extras/music/th06_08.wav")
 	elif scene_name == "BastionLevel":
 		current_mission_id = "bastion"
 		current_mission_name = "La caída del bastión"
+		_play_level_music("res://extras/music/th06_06.wav")
 	elif scene_name == "TempleLevel":
 		current_mission_id = "temple"
 		current_mission_name = "Pirámide del ritual"
+		_play_level_music("res://extras/music/th06_12.wav")
 	elif game_state != null:
 		current_mission_id = game_state.selected_mission_id if game_state.selected_mission_id != "" else current_mission_id
 		if game_state.selected_mission_name != "":
 			current_mission_name = game_state.selected_mission_name
 	mission_total_waves = 4 if current_mission_id == "temple" else TOTAL_WAVES
+
+func _play_level_music(path: String) -> void:
+	var audio_manager = get_node_or_null("/root/AudioManager")
+	if audio_manager != null and audio_manager.has_method("play_music"):
+		audio_manager.play_music(path)
 	if world_label == null:
 		world_label = Label3D.new()
 		world_label.position = Vector3(0.0, 5.0, 0.0)
@@ -1103,10 +1111,11 @@ func _update_ally_health_bar(ally: CharacterBody3D) -> void:
 	var fill_material = fill.material_override as StandardMaterial3D
 	if fill_material != null:
 		fill_material.albedo_color = Color(0.15, 0.85, 0.35, 1.0) if ratio > 0.4 else Color(0.9, 0.6, 0.2, 1.0)
-	root.rotation = Camera3D.new().rotation if false else Vector3.ZERO
-	root.look_at(player.global_position + Vector3(0.0, 1.5, 0.0), Vector3.UP)
-	root.rotation_degrees.x = 0.0
-	root.rotation_degrees.y = root.rotation_degrees.y + 180.0
+	
+	if root.is_inside_tree():
+		root.look_at(player.global_position + Vector3(0.0, 1.5, 0.0), Vector3.UP)
+		root.rotation_degrees.x = 0.0
+		root.rotation_degrees.y = root.rotation_degrees.y + 180.0
 
 func _spawn_health_orb(orb_position: Vector3, heal_amount: int = 40) -> void:
 	var orb = RigidBody3D.new()

@@ -9,6 +9,10 @@ extends Control
 @onready var subtitle_label: Label = $Content/Center/Panel/Margin/VBox/Subtitle
 
 func _ready() -> void:
+	var audio_manager = get_node_or_null("/root/AudioManager")
+	if audio_manager != null and audio_manager.has_method("play_music"):
+		audio_manager.play_music("res://extras/music/th06_01.wav")
+		
 	start_button.pressed.connect(_on_start_pressed)
 	multiplayer_button.pressed.connect(_on_multiplayer_pressed)
 	settings_button.pressed.connect(_on_settings_pressed)
