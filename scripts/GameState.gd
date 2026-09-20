@@ -1,0 +1,214 @@
+extends Node
+
+const DEFAULT_INPUT_BINDINGS: Dictionary = {
+	"move_left": {"type": "key", "code": KEY_A},
+	"move_right": {"type": "key", "code": KEY_D},
+	"move_forward": {"type": "key", "code": KEY_W},
+	"move_back": {"type": "key", "code": KEY_S},
+	"jump": {"type": "key", "code": KEY_SPACE},
+	"interact": {"type": "key", "code": KEY_E},
+	"swap_weapon": {"type": "key", "code": KEY_Q},
+	"toggle_microphone": {"type": "key", "code": KEY_C},
+	"open_inventory": {"type": "key", "code": KEY_I},
+	"open_skills": {"type": "key", "code": KEY_H},
+	"quick_slot_1": {"type": "key", "code": KEY_1},
+	"quick_slot_2": {"type": "key", "code": KEY_2},
+	"quick_slot_3": {"type": "key", "code": KEY_3},
+	"quick_slot_4": {"type": "key", "code": KEY_4},
+	"ping_quick": {"type": "key", "code": KEY_Z},
+	"skill_1": {"type": "key", "code": KEY_R},
+	"skill_2": {"type": "key", "code": KEY_F},
+	"skill_3": {"type": "key", "code": KEY_V},
+	"skill_4": {"type": "key", "code": KEY_X},
+	"open_chat": {"type": "key", "code": KEY_U},
+	"attack_primary": {"type": "mouse", "code": MOUSE_BUTTON_LEFT},
+	"defend_parry": {"type": "mouse", "code": MOUSE_BUTTON_RIGHT},
+}
+
+var current_mode: String = "solo"
+var selected_character_name: String = "Personaje"
+var selected_character_slot: int = -1
+var lobby_bot_slots: Array = []
+var selected_mission_id: String = "bastion"
+var selected_mission_name: String = "La caída del bastión"
+
+var graphics_quality: String = "Media"
+var window_resolution: String = "1280x720"
+var window_mode: String = "Ventana"
+var fullscreen_enabled: bool = false
+var language: String = "Español"
+var master_volume: float = 80.0
+var music_volume: float = 70.0
+var sfx_volume: float = 85.0
+var microphone_volume: float = 70.0
+var microphone_enabled: bool = true
+var microphone_sensitivity: float = 70.0
+var microphone_device: String = ""
+var extras_unlocked: Dictionary = {
+	"music": ["menu_theme"],
+	"lore": ["intro"],
+	"gallery": ["cover_art"],
+}
+var input_bindings: Dictionary = {}
+
+func _ready() -> void:
+	if input_bindings.is_empty():
+		reset_input_bindings()
+	else:
+		apply_input_bindings()
+
+func _clone_binding(binding: Dictionary) -> Dictionary:
+	if binding.is_empty():
+		return {"type": "key", "code": KEY_UNKNOWN}
+	return {
+		"type": binding.get("type", "key"),
+		"code": int(binding.get("code", KEY_UNKNOWN)),
+	}
+
+func reset_input_bindings() -> void:
+	input_bindings.clear()
+	for action_name in DEFAULT_INPUT_BINDINGS.keys():
+		input_bindings[action_name] = _clone_binding(DEFAULT_INPUT_BINDINGS[action_name])
+	apply_input_bindings()
+
+func _create_input_event(binding: Dictionary) -> InputEvent:
+	if binding.get("type") == "mouse":
+		var mouse_event = InputEventMouseButton.new()
+		mouse_event.button_index = int(binding.get("code", MOUSE_BUTTON_LEFT))
+		mouse_event.pressed = true
+		return mouse_event
+	var key_event = InputEventKey.new()
+	key_event.physical_keycode = int(binding.get("code", KEY_UNKNOWN))
+	key_event.keycode = int(binding.get("code", KEY_UNKNOWN))
+	return key_event
+
+func apply_input_bindings() -> void:
+	for action_name in DEFAULT_INPUT_BINDINGS.keys():
+		var binding = _clone_binding(input_bindings.get(action_name, DEFAULT_INPUT_BINDINGS[action_name]))
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
+		InputMap.action_erase_events(action_name)
+		var event: InputEvent = _create_input_event(binding)
+		if event != null:
+			InputMap.action_add_event(action_name, event)
+		input_bindings[action_name] = binding
+
+func set_input_binding(action_name: String, binding: Dictionary) -> void:
+	if action_name == "":
+		return
+	input_bindings[action_name] = _clone_binding(binding)
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	InputMap.action_erase_events(action_name)
+	var event: InputEvent = _create_input_event(input_bindings[action_name])
+	if event != null:
+		InputMap.action_add_event(action_name, event)
+
+func set_input_binding_from_event(action_name: String, event: InputEvent) -> void:
+	if event is InputEventKey:
+		set_input_binding(action_name, {"type": "key", "code": int(event.keycode)})
+	elif event is InputEventMouseButton:
+		set_input_binding(action_name, {"type": "mouse", "code": int(event.button_index)})
+
+func get_input_binding(action_name: String) -> Dictionary:
+	if input_bindings.has(action_name):
+		return _clone_binding(input_bindings[action_name])
+	return _clone_binding(DEFAULT_INPUT_BINDINGS.get(action_name, {"type": "key", "code": KEY_UNKNOWN}))
+
+func get_input_binding_name(action_name: String) -> String:
+	var binding = get_input_binding(action_name)
+	if binding.get("type") == "mouse":
+		var button_index = int(binding.get("code", MOUSE_BUTTON_LEFT))
+		if button_index == MOUSE_BUTTON_LEFT:
+			return "Left Click" if language == "English" else "Click izquierdo"
+		if button_index == MOUSE_BUTTON_RIGHT:
+			return "Right Click" if language == "English" else "Click derecho"
+		return "Mouse" if language == "English" else "Ratón"
+	var keycode = int(binding.get("code", KEY_UNKNOWN))
+	if keycode == KEY_UNKNOWN or keycode == 0:
+		return "Unassigned" if language == "English" else "Sin asignar"
+	return OS.get_keycode_string(keycode)
+
+func unlock_extra(category: String, extra_id: String) -> void:
+	if not extras_unlocked.has(category):
+		extras_unlocked[category] = []
+	if not extras_unlocked[category].has(extra_id):
+		extras_unlocked[category].append(extra_id)
+
+func is_extra_unlocked(category: String, extra_id: String) -> bool:
+	if not extras_unlocked.has(category):
+		return false
+	return extras_unlocked[category].has(extra_id)
+
+func register_campaign_completion(campaign_id: String) -> void:
+	match campaign_id:
+		"ruins":
+			unlock_extra("music", "ruins_theme")
+			unlock_extra("lore", "ruins_history")
+			unlock_extra("gallery", "ruins_art")
+		"catacombs":
+			unlock_extra("music", "catacombs_theme")
+			unlock_extra("lore", "catacombs_history")
+			unlock_extra("gallery", "catacombs_art")
+		"sanctuary":
+			unlock_extra("music", "sanctuary_theme")
+			unlock_extra("lore", "sanctuary_history")
+			unlock_extra("gallery", "sanctuary_art")
+		_:
+			pass
+
+func get_action_label(action_name: String) -> String:
+	var labels: Dictionary = {
+		"Español": {
+				"move_left": "Movimiento izquierda",
+			"move_right": "Movimiento derecha",
+			"move_forward": "Movimiento adelante",
+			"move_back": "Movimiento atrás",
+			"jump": "Saltar",
+			"interact": "Interactuar",
+			"swap_weapon": "Cambiar arma",
+			"toggle_microphone": "Micrófono",
+			"open_inventory": "Inventario",
+			"open_skills": "Habilidades",
+			"quick_slot_1": "Slot rápido 1",
+			"quick_slot_2": "Slot rápido 2",
+			"quick_slot_3": "Slot rápido 3",
+			"quick_slot_4": "Slot rápido 4",
+			"ping_quick": "Ping rápido",
+			"skill_1": "Primera habilidad",
+			"skill_2": "Segunda habilidad",
+			"skill_3": "Tercera habilidad",
+			"skill_4": "Cuarta habilidad",
+			"open_chat": "Chat de texto",
+			"attack_primary": "Ataque principal",
+			"defend_parry": "Parry / defender",
+		},
+		"English": {
+				"move_left": "Move left",
+			"move_right": "Move right",
+			"move_forward": "Move forward",
+			"move_back": "Move back",
+			"jump": "Jump",
+			"interact": "Interact",
+			"swap_weapon": "Swap weapon",
+			"toggle_microphone": "Microphone",
+			"open_inventory": "Inventory",
+			"open_skills": "Skills",
+			"quick_slot_1": "Quick slot 1",
+			"quick_slot_2": "Quick slot 2",
+			"quick_slot_3": "Quick slot 3",
+			"quick_slot_4": "Quick slot 4",
+			"ping_quick": "Quick ping",
+			"skill_1": "First skill",
+			"skill_2": "Second skill",
+			"skill_3": "Third skill",
+			"skill_4": "Fourth skill",
+			"open_chat": "Text chat",
+			"attack_primary": "Primary attack",
+			"defend_parry": "Parry / defend",
+		}
+	}
+	var selected_language: String = "Español"
+	if language in labels:
+		selected_language = language
+	return labels[selected_language].get(action_name, action_name)
