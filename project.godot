@@ -11,15 +11,17 @@ config_version=5
 [application]
 
 config/name="Dungeons"
-run/main_scene="res://scenes/MainMenu.tscn"
+run/main_scene="uid://cdd6qmatr1aj6"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
 
 [autoload]
 
-GameState="*res://scripts/GameState.gd"
-CharacterManager="*res://scripts/CharacterManager.gd"
-AudioManager="*res://scripts/AudioManager.gd"
+GameState="*res://scripts/Core/GameState.gd"
+CharacterManager="*res://scripts/Core/CharacterManager.gd"
+AudioManager="*res://scripts/Core/AudioManager.gd"
+MenuTheme="*res://scripts/Menu/MenuTheme.gd"
+RoomManager="*res://scripts/Multiplayer/RoomManager.gd"
 
 [display]
 
