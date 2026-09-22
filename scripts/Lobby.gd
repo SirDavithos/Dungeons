@@ -190,12 +190,20 @@ func _on_slot_option_selected(slot_index: int, selected_index: int, option_butto
 
 func _get_available_bot_characters() -> Array:
 	var manager = get_node_or_null("/root/CharacterManager")
+	var game_state = get_node_or_null("/root/GameState")
 	if manager == null:
 		return []
+	
+	var used_slots = []
+	if game_state != null:
+		used_slots = game_state.lobby_bot_slots
+		if game_state.selected_character_slot >= 0:
+			used_slots.append(game_state.selected_character_slot)
+
 	var available: Array = []
 	for index in range(manager.MAX_SLOTS):
 		var data = manager.get_character(index)
-		if data != null and data.get("name", "") != "":
+		if data != null and data.get("name", "") != "" and not (index in used_slots):
 			available.append({"slot": index, "data": data})
 	return available
 
@@ -204,6 +212,11 @@ func _add_bot(slot_index: int, source_slot: int = -1) -> void:
 		return
 	var game_state = get_node_or_null("/root/GameState")
 	var manager = get_node_or_null("/root/CharacterManager")
+	
+	if game_state != null and source_slot >= 0 and source_slot in game_state.lobby_bot_slots:
+		print("Personaje ya añadido al lobby.")
+		return
+		
 	var selected_name = "Guardia" if game_state == null else game_state.selected_character_name
 	var preset = preset_bots[slot_index % preset_bots.size()]
 

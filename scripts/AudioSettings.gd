@@ -40,6 +40,11 @@ func _ready() -> void:
 	microphone_test_button.pressed.connect(_on_test_microphone_pressed)
 	back_button.pressed.connect(_on_back_pressed)
 	_apply_microphone_state()
+	master_slider.grab_focus()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_on_back_pressed()
 
 func _ensure_audio_buses() -> void:
 	var required_buses = ["Master", "Music", "SFX", "Microphone"]

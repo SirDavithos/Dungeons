@@ -980,6 +980,11 @@ func _create_facing_indicator(character: CharacterBody3D, color: Color) -> Node3
 	return root
 
 func _spawn_player() -> void:
+	# Eliminar cualquier jugador existente antes de crear uno nuevo
+	if is_instance_valid(player):
+		player.queue_free()
+		player = null
+	
 	player = CharacterBody3D.new()
 	player.name = "Player"
 	player.position = Vector3(0.0, 1.2, 5.0)
@@ -1030,7 +1035,8 @@ func _spawn_lobby_bots() -> void:
 		return
 	for bot_slot_index in range(game_state.lobby_bot_slots.size()):
 		var source_slot = int(game_state.lobby_bot_slots[bot_slot_index])
-		if source_slot < 0:
+		# Evitar spawnear al jugador como bot
+		if source_slot < 0 or source_slot == game_state.selected_character_slot:
 			continue
 		var bot_data = manager.get_character(source_slot)
 		if bot_data == null:
@@ -1267,6 +1273,10 @@ func _create_hud() -> void:
 	result_panel.set_meta("retry_button", retry_button)
 
 func _on_return_to_lobby() -> void:
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state != null:
+		game_state.lobby_bot_slots.clear() # Limpiamos los bots para poder seleccionarlos de nuevo
+		
 	if ResourceLoader.exists("res://scenes/Lobby.tscn"):
 		get_tree().change_scene_to_file("res://scenes/Lobby.tscn")
 

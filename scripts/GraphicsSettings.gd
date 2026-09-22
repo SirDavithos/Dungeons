@@ -46,6 +46,11 @@ func _ready() -> void:
 
 	apply_button.pressed.connect(_on_apply_pressed)
 	back_button.pressed.connect(_on_back_pressed)
+	quality_button.grab_focus()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_on_back_pressed()
 
 func _on_apply_pressed() -> void:
 	var game_state = get_node_or_null("/root/GameState")

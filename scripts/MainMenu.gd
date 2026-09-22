@@ -19,6 +19,11 @@ func _ready() -> void:
 	extras_button.pressed.connect(_on_extras_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	_apply_language_labels()
+	start_button.grab_focus()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_on_quit_pressed()
 
 func _apply_language_labels() -> void:
 	var game_state = get_node_or_null("/root/GameState")
