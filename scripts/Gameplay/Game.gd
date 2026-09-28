@@ -9,6 +9,8 @@ const CAMERA_OFFSET: Vector3 = Vector3(2.6, 6.0, 2.6)
 const TOTAL_WAVES: int = 3
 const FIRST_WAVE_SIZE: int = 6
 const BRUTE_HEALTH_MULTIPLIER: float = 2.4
+const CHARACTER_MOVE_SPEED: float = 5.5
+const CHARACTER_JUMP_SPEED: float = 6.2
 
 @onready var world_label: Label3D = $Label3D
 
@@ -58,6 +60,23 @@ var wall_targets: Array = []
 var wall_base_alpha: Dictionary = {}
 var player_health_value_label: Label
 var enemy_health_value_label: Label
+var party_panel: VBoxContainer
+var quick_inventory_panel: HBoxContainer
+var quick_inventory_slots: Array[Button] = []
+var quick_inventory_items: Array = []
+var quick_inventory_message: Label
+var quick_inventory_categories: Array = ["weapon_1", "weapon_2", "healing", "consumables"]
+var quick_inventory_category: int = 0
+var quick_consumable_index: int = 0
+var quick_category_changed_at: int = 0
+var bandage_active: bool = false
+var bandage_progress: float = 0.0
+var temporary_power_bonus: float = 0.0
+var temporary_speed_bonus: float = 0.0
+var temporary_buff_time: float = 0.0
+var game_camera: GameCamera = GameCamera.new()
+var wall_occlusion: GameWallOcclusion = GameWallOcclusion.new()
+var health_orb_system: GameHealthOrbs = GameHealthOrbs.new()
 
 func _ready() -> void:
 	var scene_name = String(name)
@@ -79,11 +98,6 @@ func _ready() -> void:
 		if game_state.selected_mission_name != "":
 			current_mission_name = game_state.selected_mission_name
 	mission_total_waves = 4 if current_mission_id == "temple" else TOTAL_WAVES
-
-func _play_level_music(path: String) -> void:
-	var audio_manager = get_node_or_null("/root/AudioManager")
-	if audio_manager != null and audio_manager.has_method("play_music"):
-		audio_manager.play_music(path)
 	if world_label == null:
 		world_label = Label3D.new()
 		world_label.position = Vector3(0.0, 5.0, 0.0)
@@ -96,6 +110,10 @@ func _play_level_music(path: String) -> void:
 	_spawn_lobby_bots()
 	if current_mission_id != "temple":
 		_start_wave()
+	game_camera.setup(self, camera_3d)
+	game_camera.place_at_player(player)
+	wall_occlusion.setup(self, camera_3d, player, enemies)
+	health_orb_system.setup(self, player, allied_bots)
 	_register_occlusion_walls()
 	_create_hud()
 	_update_hud()
@@ -103,11 +121,17 @@ func _play_level_music(path: String) -> void:
 	camera_3d.position = player.position + CAMERA_OFFSET
 	camera_3d.look_at(player.position + Vector3(0.0, 1.0, 0.0), Vector3.UP)
 
+func _play_level_music(path: String) -> void:
+	var audio_manager = get_node_or_null("/root/AudioManager")
+	if audio_manager != null and audio_manager.has_method("play_music"):
+		audio_manager.play_music(path)
+
 func _process(delta: float) -> void:
 	if player == null:
 		return
 
 	mission_timer += delta
+	_update_temporary_buffs(delta)
 	player_attack_cooldown = max(0.0, player_attack_cooldown - delta)
 	player_parry_timer = max(0.0, player_parry_timer - delta)
 	enemy_attack_timer = max(0.0, enemy_attack_timer - delta)
@@ -154,11 +178,7 @@ func _process(delta: float) -> void:
 	_update_hud()
 
 func _follow_camera() -> void:
-	if camera_3d == null or player == null:
-		return
-	var desired_position = player.position + CAMERA_OFFSET
-	camera_3d.position = camera_3d.position.lerp(desired_position, 0.12)
-	camera_3d.look_at(player.position + Vector3(0.0, 1.0, 0.0), Vector3.UP)
+	game_camera.follow(player)
 
 func _get_selected_character_data() -> Dictionary:
 	var game_state = get_node_or_null("/root/GameState")
@@ -187,7 +207,7 @@ func _apply_selected_character_stats() -> void:
 	player_max_health = max_health_value
 	player_health = clamp(float(data.get("health", max_health_value)), 0.0, player_max_health)
 	player_attack_power = 6.0 + (power_value * 0.8)
-	player_move_speed = 4.4 + (agility_value * 0.15)
+	player_move_speed = CHARACTER_MOVE_SPEED
 	player_block_multiplier = max(0.15, 0.45 - (resistance_value * 0.02))
 
 func _get_total_waves_for_mission() -> int:
@@ -196,12 +216,15 @@ func _get_total_waves_for_mission() -> int:
 	return TOTAL_WAVES
 
 func _handle_player_input(delta: float) -> void:
+	_handle_quick_inventory_input()
+	if _handle_bandage_input(delta):
+		return
 	if Input.is_action_just_pressed("attack_primary"):
 		_perform_attack()
 	if Input.is_action_just_pressed("defend_parry"):
 		_start_parry()
 	if Input.is_action_just_pressed("jump") and player.is_on_floor():
-		player.velocity.y = 6.2
+		player.velocity.y = CHARACTER_JUMP_SPEED
 
 	var block_pressed = Input.is_action_pressed("defend_parry") and not victory and not defeat
 	if player_parry_timer > 0.0:
@@ -215,7 +238,7 @@ func _handle_player_input(delta: float) -> void:
 
 	var move_input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction = Vector3(move_input.x, 0.0, move_input.y)
-	var active_speed = player_move_speed * (0.55 if player_blocking else 1.0)
+	var active_speed = (player_move_speed + temporary_speed_bonus) * (0.55 if player_blocking else 1.0)
 	if direction.length() > 0.01:
 		player.velocity.x = direction.x * active_speed
 		player.velocity.z = direction.z * active_speed
@@ -224,6 +247,123 @@ func _handle_player_input(delta: float) -> void:
 		player.velocity.x = move_toward(player.velocity.x, 0.0, 10.0)
 		player.velocity.z = move_toward(player.velocity.z, 0.0, 10.0)
 	player.move_and_slide()
+
+func _handle_bandage_input(delta: float) -> bool:
+	var healing_items = _get_quick_category_items(2)
+	var bandage = healing_items[0] if not healing_items.is_empty() else {}
+	if str(bandage.get("type", "")) != "bandage":
+		bandage_active = false
+		bandage_progress = 0.0
+		return false
+	if not Input.is_action_pressed("attack_primary"):
+		if bandage_active:
+			bandage_active = false
+			bandage_progress = 0.0
+		return false
+	bandage_active = true
+	bandage_progress += delta
+	status_label.text = "Vendaje %.1f / 2.0" % bandage_progress
+	if bandage_progress >= float(bandage.get("effects", {}).get("use_time", 2.0)):
+		var heal_amount = float(bandage.get("effects", {}).get("heal", 40.0))
+		player_health = min(player_max_health, player_health + heal_amount)
+		_consume_quick_item(bandage)
+		status_label.text = "Vendaje completado"
+		bandage_active = false
+		bandage_progress = 0.0
+	return true
+
+func _update_temporary_buffs(delta: float) -> void:
+	if temporary_buff_time <= 0.0:
+		return
+	temporary_buff_time = max(0.0, temporary_buff_time - delta)
+	if temporary_buff_time <= 0.0:
+		temporary_power_bonus = 0.0
+		temporary_speed_bonus = 0.0
+
+func _consume_quick_item(item: Dictionary) -> void:
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller != null:
+		var shared_inventory = controller.get_inventory_system().inventory
+		var shared_index = shared_inventory.find(item)
+		if shared_index >= 0:
+			shared_inventory.remove_at(shared_index)
+	var local_index = quick_inventory_items.find(item)
+	if local_index >= 0:
+		quick_inventory_items.remove_at(local_index)
+	quick_consumable_index = 0
+	_update_quick_inventory_hud()
+
+func _handle_quick_inventory_input() -> void:
+	for index in range(4):
+		if Input.is_action_just_pressed("quick_slot_%d" % (index + 1)):
+			_select_quick_category(index)
+	if Input.is_action_just_pressed("open_inventory"):
+		get_tree().change_scene_to_file("res://scenes/Gameplay/Inventory.tscn")
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_cycle_quick_inventory(1)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_cycle_quick_inventory(-1)
+
+func _cycle_quick_inventory(direction: int) -> void:
+	var now = Time.get_ticks_msec()
+	var stayed_on_consumables = quick_inventory_category == 3 and now - quick_category_changed_at >= 350
+	if stayed_on_consumables:
+		_cycle_consumable_slot(direction)
+		return
+	var next_category = quick_inventory_category
+	for _attempt in range(quick_inventory_categories.size()):
+		next_category = wrapi(next_category + direction, 0, quick_inventory_categories.size())
+		if _quick_category_has_item(next_category):
+			quick_inventory_category = next_category
+			quick_category_changed_at = now
+			_update_quick_inventory_hud()
+			return
+
+func _select_quick_category(category_index: int) -> void:
+	if category_index < 0 or category_index >= quick_inventory_categories.size():
+		return
+	if not _quick_category_has_item(category_index):
+		return
+	quick_inventory_category = category_index
+	quick_category_changed_at = Time.get_ticks_msec()
+	_update_quick_inventory_hud()
+
+func _quick_category_has_item(category_index: int) -> bool:
+	return not _get_quick_category_items(category_index).is_empty()
+
+func _get_quick_category_items(category_index: int) -> Array:
+	var category = quick_inventory_categories[category_index]
+	if category == "weapon_1" or category == "weapon_2":
+		var equipped_items: Array = []
+		var controller = get_node_or_null("/root/InventoryController")
+		if controller != null:
+			var equipped = controller.get_inventory_system().equipped
+			var slot_prefix = "weapon_1" if category == "weapon_1" else "weapon_2"
+			for slot_name in equipped.keys():
+				if str(slot_name).begins_with(slot_prefix) and equipped[slot_name] != null and not equipped_items.has(equipped[slot_name]):
+					equipped_items.append(equipped[slot_name])
+		return equipped_items
+	var matching_items: Array = []
+	var healing_item_taken := false
+	for item in quick_inventory_items:
+		var item_type = str(item.get("type", ""))
+		if category == "healing" and item_type == "bandage" and not healing_item_taken:
+			matching_items.append(item)
+			healing_item_taken = true
+		elif category == "consumables" and item_type in ["potion", "scroll"]:
+			matching_items.append(item)
+	return matching_items
+
+func _cycle_consumable_slot(direction: int) -> void:
+	var consumables = _get_quick_category_items(3)
+	if consumables.is_empty():
+		return
+	quick_consumable_index = wrapi(quick_consumable_index + direction, 0, consumables.size())
+	quick_category_changed_at = Time.get_ticks_msec()
+	_update_quick_inventory_hud()
 
 func _get_mouse_world_direction() -> Vector3:
 	var viewport = get_viewport()
@@ -303,6 +443,10 @@ func _show_hit_indicator(enemy: CharacterBody3D, direction_name: String, damage:
 func _perform_attack() -> void:
 	if player_attack_cooldown > 0.0 or victory or defeat:
 		return
+	var active_weapon = _get_active_weapon()
+	if active_weapon.is_empty():
+		status_label.text = "No tienes un arma equipada"
+		return
 	var target = _nearest_enemy()
 	if target == null:
 		status_label.text = "Sin objetivos"
@@ -322,11 +466,14 @@ func _perform_attack() -> void:
 		hit_direction = "Trasero"
 	else:
 		hit_direction = "Lateral"
-	var damage = player_attack_power * _damage_multiplier_for_direction(hit_direction)
+	var weapon_damage = float(active_weapon.get("damage", 0.0))
+	var damage = (player_attack_power + temporary_power_bonus + weapon_damage) * _damage_multiplier_for_direction(hit_direction)
+	var attack_speed = float(active_weapon.get("attack_speed", 1.0))
+	_degrade_item(active_weapon)
 	var health = float(target.get_meta("health", 12.0)) - damage
 	target.set_meta("health", health)
 	_show_hit_indicator(target, hit_direction, damage)
-	player_attack_cooldown = 0.45
+	player_attack_cooldown = 0.45 / max(0.25, attack_speed)
 	status_label.text = "Golpe %s" % hit_direction
 	if health <= 0.0:
 		target.set_meta("alive", false)
@@ -339,6 +486,49 @@ func _perform_attack() -> void:
 			boss_enemy.set_meta("alive", false)
 			# Forzamos la llamada inmediata para asegurar que el panel se abra en el mismo frame
 			_check_mission_end()
+
+func _get_active_weapon() -> Dictionary:
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller == null:
+		return {}
+	var equipped = controller.get_inventory_system().equipped
+	var category = quick_inventory_categories[quick_inventory_category]
+	if category != "weapon_1" and category != "weapon_2":
+		category = "weapon_1"
+	for slot_name in equipped.keys():
+		if str(slot_name).begins_with(category) and equipped[slot_name] != null:
+			return equipped[slot_name]
+	return {}
+
+func _get_equipped_armor_value() -> float:
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller == null:
+		return 0.0
+	var total_armor := 0.0
+	var counted_items: Array = []
+	for item in controller.get_inventory_system().equipped.values():
+		if item != null and str(item.get("type", "")) in ["armor", "shield"] and not counted_items.has(item):
+			total_armor += float(item.get("armor", 0.0))
+			counted_items.append(item)
+	return total_armor
+
+func _degrade_equipped_armor() -> void:
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller == null:
+		return
+	var degraded_items: Array = []
+	for item in controller.get_inventory_system().equipped.values():
+		if item != null and str(item.get("type", "")) in ["armor", "shield"] and not degraded_items.has(item):
+			_degrade_item(item)
+			degraded_items.append(item)
+
+func _degrade_item(item: Dictionary) -> void:
+	if item == null or int(item.get("max_durability", 0)) <= 0:
+		return
+	item["durability"] = max(0, int(item.get("durability", 0)) - 1)
+	if item["durability"] == 0:
+		item["damage"] = 0.0
+		item["armor"] = 0.0
 
 
 func _start_parry() -> void:
@@ -629,6 +819,8 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 			else:
 				status_label.text = "Gharok lanza un aplastamiento"
 			incoming_damage_to_player *= 1.4
+		incoming_damage_to_player *= max(0.25, 1.0 - _get_equipped_armor_value() * 0.02)
+		_degrade_equipped_armor()
 		if player_blocking and attack_direction == "Frontal":
 			incoming_damage_to_player *= player_block_multiplier
 			status_label.text = "Bloqueo"
@@ -991,7 +1183,7 @@ func _spawn_player() -> void:
 
 	var character_data = _get_selected_character_data()
 	var player_color = Color(0.2, 0.7, 1.0)
-	var player_scale = Vector3(1.0, 1.0, 1.0)
+	var player_scale = _get_character_visual_scale(character_data)
 	if not character_data.is_empty():
 		if character_data.has("color"):
 			player_color = character_data["color"]
@@ -1011,13 +1203,24 @@ func _spawn_player() -> void:
 
 	var collider = CollisionShape3D.new()
 	var shape = CapsuleShape3D.new()
-	shape.radius = 0.5 * player_scale.x
-	shape.height = 1.6 * player_scale.y
+	shape.radius = 0.5
+	shape.height = 1.6
 	collider.shape = shape
 	player.add_child(collider)
 	_create_facing_indicator(player, player_color)
 	add_child(player)
 	_update_player_visual_state()
+
+func _get_character_visual_scale(character_data: Dictionary) -> Vector3:
+	if character_data.has("scale"):
+		return character_data["scale"]
+	match str(character_data.get("race", "humano")):
+		"elfo":
+			return Vector3(1.25, 1.25, 1.25)
+		"enano":
+			return Vector3(0.8, 0.8, 0.8)
+		_:
+			return Vector3.ONE
 
 func _spawn_lobby_bots() -> void:
 	for bot in allied_bots:
@@ -1050,7 +1253,7 @@ func _spawn_lobby_bots() -> void:
 		ally.set_meta("health", float(bot_data.get("max_health", 100.0)))
 		ally.set_meta("max_health", float(bot_data.get("max_health", 100.0)))
 		ally.set_meta("damage", 8.0 + float(bot_data.get("power", 10.0)) * 0.35)
-		ally.set_meta("move_speed", 2.4 + float(bot_data.get("agility", 10.0)) * 0.06)
+		ally.set_meta("move_speed", CHARACTER_MOVE_SPEED)
 		ally.set_meta("attack_cooldown", 0.0)
 		ally.set_meta("blocking", false)
 		var mesh = MeshInstance3D.new()
@@ -1062,6 +1265,7 @@ func _spawn_lobby_bots() -> void:
 		var bot_color = bot_data.get("color", Color(0.2, 0.7, 1.0))
 		material.albedo_color = bot_color
 		mesh.material_override = material
+		mesh.scale = _get_character_visual_scale(bot_data)
 		ally.add_child(mesh)
 		var collider = CollisionShape3D.new()
 		var shape = CapsuleShape3D.new()
@@ -1124,59 +1328,15 @@ func _update_ally_health_bar(ally: CharacterBody3D) -> void:
 		root.rotation_degrees.y = root.rotation_degrees.y + 180.0
 
 func _spawn_health_orb(orb_position: Vector3, heal_amount: int = 40) -> void:
-	var orb = RigidBody3D.new()
-	orb.name = "HealOrb"
-	orb.position = orb_position
-	orb.gravity_scale = 1.0
-	orb.freeze = false
-	orb.can_sleep = false
-	orb.set_meta("heal_amount", heal_amount)
-	orb.set_meta("active", true)
-
-	var mesh = MeshInstance3D.new()
-	var cube = BoxMesh.new()
-	cube.size = Vector3(0.8, 0.8, 0.8)
-	mesh.mesh = cube
-	var orb_material = StandardMaterial3D.new()
-	orb_material.albedo_color = Color(0.2, 0.65, 0.95)
-	orb_material.emission_enabled = true
-	orb_material.emission = Color(0.2, 0.65, 0.95)
-	mesh.material_override = orb_material
-	orb.add_child(mesh)
-
-	var shape = CollisionShape3D.new()
-	var box_shape = BoxShape3D.new()
-	box_shape.size = Vector3(0.8, 0.8, 0.8)
-	shape.shape = box_shape
-	orb.add_child(shape)
-	add_child(orb)
-	health_orbs.append({"node": orb, "amount": heal_amount, "active": true})
+	health_orb_system.spawn(orb_position, heal_amount)
+	health_orbs = health_orb_system.orbs
 
 func _handle_health_orbs() -> void:
-	if health_orbs.is_empty() or player == null:
-		return
-	for orb_data in health_orbs:
-		if orb_data == null or not orb_data.get("active", false):
-			continue
-		var orb = orb_data.get("node", null)
-		if orb == null or not is_instance_valid(orb):
-			continue
-		var heal_amount = int(orb_data.get("amount", 40))
-		var targets: Array = [player] + allied_bots
-		for target in targets:
-			if target == null or not is_instance_valid(target):
-				continue
-			if target.global_position.distance_to(orb.global_position) > 1.6:
-				continue
-			var max_health = float(target.get_meta("max_health", player_max_health if target == player else 100.0))
-			var current_health = float(target.get_meta("health", max_health))
-			var next_health = min(max_health, current_health + heal_amount)
-			target.set_meta("health", next_health)
-			if target == player:
-				player_health = next_health
-			orb.queue_free()
-			orb_data["active"] = false
-			break
+	health_orb_system.player = player
+	health_orb_system.allied_bots = allied_bots
+	health_orb_system.orbs = health_orbs
+	health_orb_system.process_pickups()
+	health_orbs = health_orb_system.orbs
 
 func _spawn_horde() -> void:
 	_start_wave()
@@ -1184,10 +1344,12 @@ func _spawn_horde() -> void:
 func _create_hud() -> void:
 	hud_canvas = CanvasLayer.new()
 	add_child(hud_canvas)
+	_create_party_hud()
+	_create_quick_inventory_hud()
 
 	var root = MarginContainer.new()
 	root.offset_left = 20
-	root.offset_top = 20
+	root.offset_top = 178
 	root.offset_right = -20
 	root.offset_bottom = -20
 	hud_canvas.add_child(root)
@@ -1221,6 +1383,7 @@ func _create_hud() -> void:
 	player_health_value_label.add_theme_font_size_override("font_size", 14)
 	player_box.add_child(player_health_value_label)
 	battle_row.add_child(player_box)
+	player_box.visible = false
 
 	var enemy_box = VBoxContainer.new()
 	enemy_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1272,6 +1435,159 @@ func _create_hud() -> void:
 	result_vbox.add_child(retry_button)
 	result_panel.set_meta("retry_button", retry_button)
 
+func _create_party_hud() -> void:
+	var party_root = PanelContainer.new()
+	party_root.position = Vector2(18.0, 18.0)
+	party_root.custom_minimum_size = Vector2(310.0, 0.0)
+	party_root.add_theme_stylebox_override("panel", _make_hud_panel_style())
+	hud_canvas.add_child(party_root)
+	party_panel = VBoxContainer.new()
+	party_panel.add_theme_constant_override("separation", 6)
+	party_root.add_child(party_panel)
+	_add_party_member_hud(party_panel, true, "Jugador", player)
+	for ally in allied_bots:
+		_add_party_member_hud(party_panel, false, str(ally.get_meta("display_name", ally.name)), ally)
+
+func _add_party_member_hud(parent: VBoxContainer, is_player: bool, display_name: String, character: CharacterBody3D) -> void:
+	var member_box = VBoxContainer.new()
+	member_box.name = "PlayerFrame" if is_player else "AllyFrame_%s" % display_name
+	member_box.add_theme_constant_override("separation", 3)
+	var header = HBoxContainer.new()
+	var face = Label.new()
+	face.text = "◆" if is_player else "◇"
+	face.custom_minimum_size = Vector2(30.0, 30.0)
+	face.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	face.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	face.add_theme_font_size_override("font_size", 22 if is_player else 16)
+	header.add_child(face)
+	var name_label = Label.new()
+	name_label.text = display_name
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(name_label)
+	var item_label = Label.new()
+	item_label.text = _get_party_item_summary(character, is_player)
+	item_label.add_theme_font_size_override("font_size", 11)
+	item_label.modulate = Color(0.75, 0.7, 0.55)
+	header.add_child(item_label)
+	member_box.add_child(header)
+	var health_bar = ProgressBar.new()
+	health_bar.name = "HealthBar"
+	health_bar.show_percentage = false
+	health_bar.custom_minimum_size = Vector2(0.0, 14.0 if is_player else 10.0)
+	member_box.add_child(health_bar)
+	var resource_bar = ProgressBar.new()
+	resource_bar.name = "ResourceBar"
+	resource_bar.show_percentage = false
+	resource_bar.custom_minimum_size = Vector2(0.0, 9.0 if is_player else 7.0)
+	resource_bar.show_percentage = false
+	member_box.add_child(resource_bar)
+	parent.add_child(member_box)
+	character.set_meta("party_health_bar", health_bar)
+	character.set_meta("party_resource_bar", resource_bar)
+	character.set_meta("party_resource_kind", "mana" if is_player else "energy")
+	_update_party_member_hud(character)
+
+func _make_hud_panel_style() -> StyleBoxFlat:
+	var style = StyleBoxFlat.new()
+	style.bg_color = Color(0.035, 0.04, 0.055, 0.9)
+	style.border_color = Color(0.45, 0.38, 0.25, 0.9)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(3)
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	return style
+
+func _get_party_item_summary(character: CharacterBody3D, is_player: bool) -> String:
+	if is_player:
+		var active_weapon = _get_active_weapon()
+		return "[%s] [poc]" % active_weapon.get("name", "sin arma")
+	var bot_slot = int(character.get_meta("bot_slot", -1))
+	return "[esc] [poc]" if bot_slot >= 0 else "[arma]"
+
+func _create_quick_inventory_hud() -> void:
+	var quick_root = MarginContainer.new()
+	quick_root.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	quick_root.offset_left = -360.0
+	quick_root.offset_top = -86.0
+	quick_root.offset_right = -14.0
+	quick_root.offset_bottom = -14.0
+	quick_root.add_theme_constant_override("margin_left", 4)
+	quick_root.add_theme_constant_override("margin_top", 4)
+	quick_root.add_theme_constant_override("margin_right", 4)
+	quick_root.add_theme_constant_override("margin_bottom", 4)
+	quick_root.z_index = 10
+	hud_canvas.add_child(quick_root)
+	quick_inventory_panel = HBoxContainer.new()
+	quick_inventory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quick_inventory_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	quick_inventory_panel.add_theme_constant_override("separation", 6)
+	quick_root.add_child(quick_inventory_panel)
+	quick_inventory_message = Label.new()
+	quick_inventory_message.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	quick_inventory_message.z_index = 10
+	quick_inventory_message.offset_left = -360.0
+	quick_inventory_message.offset_top = -112.0
+	quick_inventory_message.offset_right = -14.0
+	quick_inventory_message.offset_bottom = -88.0
+	quick_inventory_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hud_canvas.add_child(quick_inventory_message)
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller != null:
+		quick_inventory_items = controller.get_inventory_system().inventory.duplicate()
+	for index in range(4):
+		var slot = Button.new()
+		slot.custom_minimum_size = Vector2(0.0, 62.0)
+		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.pressed.connect(func(): _use_quick_inventory_item(index))
+		quick_inventory_panel.add_child(slot)
+		quick_inventory_slots.append(slot)
+	_update_quick_inventory_hud()
+
+func _update_quick_inventory_hud() -> void:
+	for index in range(quick_inventory_slots.size()):
+		var slot = quick_inventory_slots[index]
+		var category_items = _get_quick_category_items(index)
+		var category_name = ["Arma 1", "Arma 2", "Curación", "Pociones / pergaminos"][index]
+		slot.modulate = Color(1.0, 0.85, 0.35) if index == quick_inventory_category else Color.WHITE
+		if category_items.is_empty():
+			slot.text = "%d\n%s\nVacío" % [index + 1, category_name]
+			continue
+		var selected_item_index = 0
+		if index == 3:
+			selected_item_index = mini(quick_consumable_index, category_items.size() - 1)
+		var item = category_items[selected_item_index]
+		var selection_text = "%d/%d" % [selected_item_index + 1, category_items.size()] if index == 3 else ""
+		slot.text = "%d\n%s\n%s %s" % [index + 1, category_name, str(item.get("name", "Objeto")), selection_text]
+
+func _use_quick_inventory_item(index: int) -> void:
+	if index < 0 or index >= quick_inventory_categories.size():
+		return
+	var category_items = _get_quick_category_items(index)
+	if category_items.is_empty():
+		quick_inventory_message.text = "Ese espacio está vacío"
+		return
+	var selected_item_index = quick_consumable_index if index == 3 else 0
+	if selected_item_index >= category_items.size():
+		selected_item_index = 0
+	var item = category_items[selected_item_index]
+	var item_type = str(item.get("type", ""))
+	if item_type not in ["potion", "scroll"]:
+		quick_inventory_message.text = "Espacio seleccionado: %s" % item.get("name", "Arma")
+		return
+	_apply_temporary_item(item)
+	_consume_quick_item(item)
+	quick_inventory_message.text = "Usaste %s" % item.get("name", "Objeto")
+
+func _apply_temporary_item(item: Dictionary) -> void:
+	var effects = item.get("effects", {})
+	temporary_power_bonus = float(effects.get("power", 0.0))
+	temporary_speed_bonus = float(effects.get("agility", 0.0)) * 0.15
+	temporary_buff_time = float(effects.get("duration", 0.0))
+	status_label.text = "Efecto activo: %s (%.0f s)" % [item.get("name", "Poción"), temporary_buff_time]
+
 func _on_return_to_lobby() -> void:
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null:
@@ -1321,53 +1637,17 @@ func _handle_fallen_entities() -> void:
 				boss_spawner_active = false
 
 func _register_occlusion_walls() -> void:
-	wall_targets.clear()
-	wall_base_alpha.clear()
-	for child in get_children():
-		if child is CSGBox3D and child.name != "Floor" and child.name != "Flag":
-			wall_targets.append(child)
-			var material: StandardMaterial3D = StandardMaterial3D.new()
-			if child.material is StandardMaterial3D:
-				material = child.material
-			child.material = material
-			wall_base_alpha[child] = float(material.albedo_color.a)
-			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			material.albedo_color.a = clamp(material.albedo_color.a, 0.2, 1.0)
-			if child.name.begins_with("Gharok"):
-				wall_base_alpha[child] = 0.95
+	wall_occlusion.setup(self, camera_3d, player, enemies)
+	wall_occlusion.register_walls()
 
 func _update_wall_occlusion() -> void:
-	if player == null or camera_3d == null:
-		return
-	var camera_position = camera_3d.global_position
-	var player_position = player.global_position
-	var space_state = get_world_3d().direct_space_state
-	for wall in wall_targets:
-		if wall == null or not is_instance_valid(wall):
-			continue
-		var wall_material = wall.material
-		if wall_material == null or not wall_material is StandardMaterial3D:
-			continue
-		var wall_center = wall.global_position
-		var query = PhysicsRayQueryParameters3D.create(camera_position, wall_center)
-		var excluded_rids: Array = []
-		if player != null and player.has_method("get_rid"):
-			excluded_rids.append(player.get_rid())
-		for enemy in enemies:
-			if enemy != null and is_instance_valid(enemy) and enemy.has_method("get_rid"):
-				excluded_rids.append(enemy.get_rid())
-		query.exclude = excluded_rids
-		var result = space_state.intersect_ray(query)
-		var hit_collider = result.get("collider", null)
-		var should_fade = hit_collider != null and (hit_collider == wall or hit_collider == wall.get_parent())
-		var target_alpha = wall_base_alpha.get(wall, 1.0)
-		if should_fade:
-			target_alpha = 0.25
-		if wall_center.distance_to(player_position) < 8.0:
-			target_alpha = 0.9
-		wall_material.albedo_color.a = lerp(wall_material.albedo_color.a, target_alpha, 0.12)
+	wall_occlusion.player = player
+	wall_occlusion.enemies = enemies
+	wall_occlusion.update_occlusion()
 
 func _update_hud() -> void:
+	_update_party_hud()
+	_update_quick_inventory_hud()
 	if player_health_bar != null:
 		player_health_bar.max_value = player_max_health
 		player_health_bar.value = player_health
@@ -1425,6 +1705,10 @@ func _result_message(result: String) -> void:
 	if result_panel == null:
 		return
 	result_panel.visible = true
+	if quick_inventory_panel != null:
+		quick_inventory_panel.visible = false
+	if quick_inventory_message != null:
+		quick_inventory_message.visible = false
 	result_label.text = result
 	result_label.modulate = Color(1.0, 0.85, 0.25, 1.0) if result == "Misión completada" else Color(1.0, 0.35, 0.35, 1.0)
 	if return_button != null:
@@ -1432,3 +1716,52 @@ func _result_message(result: String) -> void:
 	var retry_button = result_panel.get_meta("retry_button", null)
 	if retry_button != null:
 		retry_button.visible = true
+
+func _update_party_hud() -> void:
+	if player != null and is_instance_valid(player):
+		_update_party_member_hud(player)
+	for ally in allied_bots:
+		if ally != null and is_instance_valid(ally):
+			_update_party_member_hud(ally)
+
+func _update_party_member_hud(character: CharacterBody3D) -> void:
+	if character == null or not is_instance_valid(character):
+		return
+	var health_bar = character.get_meta("party_health_bar", null)
+	var resource_bar = character.get_meta("party_resource_bar", null)
+	if health_bar == null or resource_bar == null:
+		return
+	var maximum_health = player_max_health if character == player else float(character.get_meta("max_health", 100.0))
+	var current_health = player_health if character == player else float(character.get_meta("health", maximum_health))
+	health_bar.max_value = maximum_health
+	health_bar.value = clamp(current_health, 0.0, maximum_health)
+	_style_party_bar(health_bar, _health_bar_color(current_health / max(1.0, maximum_health)))
+	var resource_maximum = 100.0
+	var resource_current = 100.0
+	if character == player:
+		var selected_data = _get_selected_character_data()
+		var resource_kind = "mana" if str(selected_data.get("archetype", "físico")) == "mágico" else "energy"
+		resource_maximum = float(selected_data.get("max_mana" if resource_kind == "mana" else "max_energy", 80.0 if resource_kind == "mana" else 100.0))
+		resource_current = float(selected_data.get("mana" if resource_kind == "mana" else "energy", resource_maximum))
+		_style_party_bar(resource_bar, Color(0.2, 0.48, 0.95) if resource_kind == "mana" else Color(0.95, 0.72, 0.16))
+	else:
+		_style_party_bar(resource_bar, Color(0.95, 0.72, 0.16))
+	resource_bar.max_value = resource_maximum
+	resource_bar.value = resource_current
+
+func _health_bar_color(ratio: float) -> Color:
+	if ratio <= 0.25:
+		return Color(0.85, 0.12, 0.1)
+	if ratio <= 0.55:
+		return Color(0.95, 0.68, 0.1)
+	return Color(0.2, 0.78, 0.25)
+
+func _style_party_bar(bar: ProgressBar, fill_color: Color) -> void:
+	var background = StyleBoxFlat.new()
+	background.bg_color = Color(0.04, 0.05, 0.06, 0.95)
+	background.set_corner_radius_all(2)
+	var fill = StyleBoxFlat.new()
+	fill.bg_color = fill_color
+	fill.set_corner_radius_all(2)
+	bar.add_theme_stylebox_override("background", background)
+	bar.add_theme_stylebox_override("fill", fill)

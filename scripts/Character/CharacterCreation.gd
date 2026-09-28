@@ -21,12 +21,12 @@ const RACE_INFO = {
 const ARCHETYPE_INFO = {
 	"físico": {
 		"name": "Físico",
-		"description": "Aumenta el poder ofensivo y la energía para ataques directos y resistencia frente al daño corporal.",
+		"description": "Define el estilo de habilidades y combate directo sin modificar los stats base.",
 		"preview": "Ropa de batalla\nCota ligera\nEstilo duro"
 	},
 	"mágico": {
 		"name": "Mágico",
-		"description": "Aumenta el maná y la potencia arcana. Mejor para hechizos, control y apoyo, con menos resistencia física.",
+		"description": "Define el estilo de habilidades mágicas, control y apoyo sin modificar los stats base.",
 		"preview": "Túnica larga\nBordados mágicos\nEstilo arcano"
 	}
 }
@@ -158,6 +158,8 @@ func build_race_step() -> void:
 func build_archetype_step() -> void:
 	clear_options()
 	for archetype_key in ["físico", "mágico"]:
+		if current_character.race == "enano" and archetype_key == "mágico":
+			continue
 		var archetype_info = ARCHETYPE_INFO[archetype_key]
 		var button = create_button(archetype_info["name"], Color(0.62, 0.38, 0.22, 1.0), func(): _select_archetype(archetype_key))
 		button.add_theme_font_size_override("font_size", 22)
@@ -169,22 +171,18 @@ func build_archetype_step() -> void:
 
 func build_talent_step() -> void:
 	clear_options()
-	var talents = [
-		"Talento I: Tajo rápido",
-		"Talento II: Escudo sereno",
-		"Talento III: Paso ligero",
-        "Talento IV: Rito de recuperación"
-	]
+	var tree_ids = current_character.get_available_talent_trees()
+	for tree_id in tree_ids:
+		var tree_data = CharacterData.TALENT_TREES[current_character.archetype][tree_id]
+		var button = create_button(tree_data["name"], Color(0.32, 0.5, 0.7, 1.0), func(): _select_talent_tree(tree_id))
+		button.add_theme_font_size_override("font_size", 20)
+		if tree_id == current_character.talent_tree_id:
+			button.modulate = Color(0.55, 0.9, 0.55, 1.0)
+		options_box.add_child(button)
 
-	for talent in talents:
-		var label = Label.new()
-		label.text = talent
-		label.add_theme_font_size_override("font_size", 18)
-		label.modulate = Color(0.85, 0.85, 0.85, 1.0)
-		options_box.add_child(label)
-
-	description_label.text = "Aquí se gestionarán los talentos y habilidades más adelante. Por ahora es un placeholder funcional para preparar el árbol de progresión."
-	set_preview("Árbol de talentos\nNivel máximo: 10\nPuntos por nivel")
+	var selected_tree = current_character.get_talent_tree_data()
+	description_label.text = "%s\n\n%s\n\nPlaceholder expandible: aquí se añadirán los talentos." % [selected_tree.get("name", "Árbol"), selected_tree.get("description", "")]
+	set_preview("Árbol: %s\nNivel máximo: 10\nPuntos por nivel" % selected_tree.get("name", "Sin seleccionar"))
 
 func build_appearance_step() -> void:
 	clear_options()
@@ -272,6 +270,10 @@ func _select_race(race_key: String) -> void:
 func _select_archetype(archetype_key: String) -> void:
 	current_character.set_archetype(archetype_key)
 	build_archetype_step()
+
+func _select_talent_tree(tree_id: String) -> void:
+	current_character.set_talent_tree(tree_id)
+	build_talent_step()
 
 func _on_save_pressed() -> void:
 	current_character.face = appearance_index["rostro"] + 1

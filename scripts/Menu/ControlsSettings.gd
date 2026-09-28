@@ -141,6 +141,8 @@ func _on_key_button_pressed(action_name: String, button: Button) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if waiting_for_key == "":
+		if event.is_action_pressed("ui_cancel"):
+			_on_back_pressed()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var action_name = waiting_for_key

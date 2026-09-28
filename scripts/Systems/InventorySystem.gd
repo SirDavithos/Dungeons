@@ -1,69 +1,62 @@
 class_name InventorySystem
 extends RefCounted
 
-const DEFAULT_BAG_SIZE: int = 24
-const DEFAULT_CHEST_CAPACITY: int = 40
-
-var equipped: Dictionary = {
-	"head": null,
-	"body": null,
-	"arms": null,
-	"legs": null,
-	"back": null,
-	"waist": null,
-	"main_hand": null,
-	"off_hand": null,
-	"backpack": null,
-	"potion_bag": null,
-	"belt_pouch_1": null,
-	"belt_pouch_2": null,
-	"belt_pouch_3": null,
+const DEFAULT_BAG_WEIGHT: float = 30.0
+const DEFAULT_CHEST_WEIGHT: float = 80.0
+const EQUIPMENT_SLOTS: Array = ["head", "body", "arms", "boots", "weapon_1_1", "weapon_1_2", "weapon_2_1", "weapon_2_2", "belt_1", "belt_2", "belt_3", "necklace", "ring_1", "ring_2"]
+const SLOT_LABELS: Dictionary = {
+	"head": "Cabeza", "body": "Cuerpo", "arms": "Brazos", "boots": "Botas",
+	"weapon_1_1": "Arma 1 (cintura)", "weapon_1_2": "Arma 1 (cintura)",
+	"weapon_2_1": "Arma 2 (espalda)", "weapon_2_2": "Arma 2 (espalda)",
+	"belt_1": "Cinturón", "belt_2": "Cinturón", "belt_3": "Cinturón",
+	"necklace": "Cuello", "ring_1": "Dedo", "ring_2": "Dedo",
 }
+
+var equipped: Dictionary = {}
 
 var inventory: Array = []
 var chest: Array = []
-var bag_capacity: int = DEFAULT_BAG_SIZE
-var chest_capacity: int = DEFAULT_CHEST_CAPACITY
+var bag_weight_limit: float = DEFAULT_BAG_WEIGHT
+var chest_weight_limit: float = DEFAULT_CHEST_WEIGHT
 
 func _init() -> void:
+	for slot_name in EQUIPMENT_SLOTS:
+		equipped[slot_name] = null
 	inventory = [
-		{"id": "potion_small", "name": "Poción pequeña", "type": "consumable", "space": 1, "stack": 3},
-		{"id": "bandage", "name": "Venda", "type": "consumable", "space": 1, "stack": 2},
-		{"id": "arrow_basic", "name": "Flechas", "type": "ammo", "space": 1, "stack": 12},
+		ItemCatalog.create_item("potion_strength"),
+		ItemCatalog.create_item("bandage"),
+		ItemCatalog.create_item("potion_swiftness"),
+		ItemCatalog.create_item("scroll_fire"),
 	]
-	chest = [
-		{"id": "armor_leather", "name": "Armadura de cuero", "type": "armor", "space": 3},
-		{"id": "helmet_iron", "name": "Casco de hierro", "type": "armor", "space": 2},
-		{"id": "torch", "name": "Antorcha", "type": "utility", "space": 1},
-		{"id": "scroll_fire", "name": "Pergamino de fuego", "type": "magic", "space": 2},
-	]
-	# example of a two-hand weapon taking both slots
-	equipped["main_hand"] = {"id": "greatsword", "name": "Mandoble", "type": "weapon", "slot_type": "two_handed", "space": 2}
-	equipped["off_hand"] = {"id": "shield_wood", "name": "Escudo de madera", "type": "weapon", "slot_type": "shield", "space": 1}
+	inventory.append_array([
+		ItemCatalog.create_item("helmet_iron"),
+		ItemCatalog.create_item("armor_leather"),
+		ItemCatalog.create_item("ring_ruby"),
+	])
+	# Legacy alias: chest remains available to old callers, but both are one container.
+	chest = inventory
+	var belt_weapon = ItemCatalog.create_item("short_sword")
+	var back_weapon = ItemCatalog.create_item("greatsword")
+	equip_item(belt_weapon, "weapon_1_1")
+	equip_item(back_weapon, "weapon_2_1")
 
-func get_total_inventory_space_used() -> int:
-	var total = 0
-	for item in inventory:
-		total += int(item.get("space", 1))
+func get_total_weight(items: Array) -> float:
+	var total := 0.0
+	for item in items:
+		total += float(item.get("weight", 0.0))
 	return total
 
-func get_total_chest_space_used() -> int:
-	var total = 0
-	for item in chest:
-		total += int(item.get("space", 1))
-	return total
+func get_inventory_weight() -> float:
+	return get_total_weight(inventory)
+
+func get_chest_weight() -> float:
+	return get_inventory_weight()
 
 func can_add_to_inventory(item: Dictionary) -> bool:
-	if item == null:
-		return false
-	var required = int(item.get("space", 1))
-	return get_total_inventory_space_used() + required <= bag_capacity
+	return item != null and get_inventory_weight() + float(item.get("weight", 0.0)) <= bag_weight_limit
 
 func can_add_to_chest(item: Dictionary) -> bool:
-	if item == null:
-		return false
-	var required = int(item.get("space", 1))
-	return get_total_chest_space_used() + required <= chest_capacity
+	return item != null and get_inventory_weight() + float(item.get("weight", 0.0)) <= bag_weight_limit
 
 func add_to_inventory(item: Dictionary) -> bool:
 	if item == null:
@@ -74,89 +67,64 @@ func add_to_inventory(item: Dictionary) -> bool:
 	return false
 
 func add_to_chest(item: Dictionary) -> bool:
-	if item == null:
+	return add_to_inventory(item)
+
+func get_slot_group(slot_name: String) -> String:
+	if slot_name.begins_with("weapon_1"):
+		return "weapon_1"
+	if slot_name.begins_with("weapon_2"):
+		return "weapon_2"
+	if slot_name.begins_with("belt"):
+		return "belt"
+	if slot_name.begins_with("ring"):
+		return "ring"
+	return slot_name
+
+func can_equip(item: Dictionary, slot_name: String) -> bool:
+	if item == null or not slot_name in EQUIPMENT_SLOTS:
 		return false
-	if can_add_to_chest(item):
-		chest.append(item)
-		return true
-	return false
-
-func remove_from_inventory(item_index: int) -> void:
-	if item_index < 0 or item_index >= inventory.size():
-		return
-	inventory.remove_at(item_index)
-
-func remove_from_chest(item_index: int) -> void:
-	if item_index < 0 or item_index >= chest.size():
-		return
-	chest.remove_at(item_index)
+	var item_group = str(item.get("slot_type", "inventory"))
+	var slot_group = get_slot_group(slot_name)
+	if item_group != slot_group:
+		return false
+	var required_slots := int(item.get("occupied_slots", 1))
+	var group_slots: Array = []
+	for candidate in EQUIPMENT_SLOTS:
+		if get_slot_group(candidate) == slot_group:
+			group_slots.append(candidate)
+	var start_index := group_slots.find(slot_name)
+	if start_index < 0 or start_index + required_slots > group_slots.size():
+		return false
+	for offset in range(required_slots):
+		if equipped[group_slots[start_index + offset]] != null:
+			return false
+	return true
 
 func equip_item(item: Dictionary, slot_name: String) -> bool:
-	if item == null:
+	if not can_equip(item, slot_name):
 		return false
-	if slot_name == "main_hand" and item.get("slot_type") == "two_handed":
-		equipped["main_hand"] = item
-		equipped["off_hand"] = null
-		return true
-	if slot_name == "off_hand" and equipped.get("main_hand") != null and equipped["main_hand"].get("slot_type") == "two_handed":
-		return false
-	if slot_name == "main_hand" and equipped.get("off_hand") != null and equipped["off_hand"].get("slot_type") == "shield":
-		equipped["off_hand"] = null
-	if slot_name == "off_hand" and equipped.get("main_hand") != null and equipped["main_hand"].get("slot_type") == "two_handed":
-		return false
-	if slot_name in ["main_hand", "off_hand"]:
-		if item.get("type") == "weapon":
-			equipped[slot_name] = item
-			return true
-		return false
-	if slot_name in ["head", "body", "arms", "legs", "back", "waist", "backpack", "potion_bag", "belt_pouch_1", "belt_pouch_2", "belt_pouch_3"]:
-		equipped[slot_name] = item
-		return true
-	return false
+	var group_slots: Array = []
+	var slot_group = get_slot_group(slot_name)
+	for candidate in EQUIPMENT_SLOTS:
+		if get_slot_group(candidate) == slot_group:
+			group_slots.append(candidate)
+	var start_index := group_slots.find(slot_name)
+	for offset in range(int(item.get("occupied_slots", 1))):
+		equipped[group_slots[start_index + offset]] = item
+	return true
 
-func unequip(slot_name: String) -> Dictionary:
+func unequip_slot(slot_name: String) -> Dictionary:
 	var item = equipped.get(slot_name)
 	if item == null:
 		return {}
-	equipped[slot_name] = null
+	for candidate in EQUIPMENT_SLOTS:
+		if equipped[candidate] == item:
+			equipped[candidate] = null
 	return item
 
-func get_equipment_summary() -> String:
-	var lines: Array = []
-	for slot_name in [
-		"head",
-		"body",
-		"arms",
-		"legs",
-		"back",
-		"waist",
-		"main_hand",
-		"off_hand",
-		"backpack",
-		"potion_bag",
-		"belt_pouch_1",
-		"belt_pouch_2",
-		"belt_pouch_3",
-	]:
-		var item = equipped.get(slot_name)
-		if item == null:
-			lines.append("%s: vacío" % slot_name)
-		else:
-			lines.append("%s: %s" % [slot_name, item.get("name", "sin nombre")])
-	return "\n".join(lines)
+func get_slot_label(slot_name: String) -> String:
+	return SLOT_LABELS.get(slot_name, slot_name)
 
-func get_inventory_preview() -> String:
-	var result: Array = []
-	for item in inventory:
-		result.append(item.get("name", "Objeto"))
-	if result.is_empty():
-		return "Inventario vacío"
-	return ", ".join(result)
+func unequip(slot_name: String) -> Dictionary:
+	return unequip_slot(slot_name)
 
-func get_chest_preview() -> String:
-	var result: Array = []
-	for item in chest:
-		result.append(item.get("name", "Objeto"))
-	if result.is_empty():
-		return "Cofre vacío"
-	return ", ".join(result)

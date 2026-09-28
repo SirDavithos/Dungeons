@@ -8,6 +8,7 @@ extends Control
 @onready var mission_button: Button = %MissionButton
 @onready var back_button: Button = %BackButton
 @onready var slot_container: HBoxContainer = %SlotContainer
+@onready var mission_text: Label = $Margin/VBox/MissionInfo/MissionText
 
 var slot_data: Array = []
 var preset_bots: Array = [
@@ -34,11 +35,13 @@ func _ready() -> void:
 	mission_button.pressed.connect(_on_mission_pressed)
 	back_button.pressed.connect(_on_back_pressed)
 	_refresh_slots()
+	_update_mission_text()
+	character_button.grab_focus()
 
 func _setup_action_buttons() -> void:
 	var actions: Array[Button] = [character_button, inventory_button, shop_button, mission_button, ready_button, back_button]
 	for button in actions:
-		button.custom_minimum_size = Vector2(120, 38)
+		button.custom_minimum_size = Vector2(120, 54)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.clip_text = false
 		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -154,16 +157,16 @@ func _refresh_slots() -> void:
 			action_row.add_theme_constant_override("separation", 8)
 
 			var manage_button = Button.new()
-			manage_button.text = "Administrar personaje"
-			manage_button.disabled = not slot["bot_custom"]
+			manage_button.text = "Cambiar personaje" if slot_index == 0 else "Administrar personaje"
+			manage_button.disabled = slot_index != 0 and not slot["bot_custom"]
 			manage_button.pressed.connect(func(): _on_manage_bot(slot_index))
 			action_row.add_child(manage_button)
 
-			var remove_button = Button.new()
-			remove_button.text = "Eliminar bot"
-			remove_button.disabled = slot["state"] == "player"
-			remove_button.pressed.connect(func(): _on_remove_bot(slot_index))
-			action_row.add_child(remove_button)
+			if slot_index != 0:
+				var remove_button = Button.new()
+				remove_button.text = "Eliminar bot"
+				remove_button.pressed.connect(func(): _on_remove_bot(slot_index))
+				action_row.add_child(remove_button)
 			vbox.add_child(action_row)
 
 		panel.add_child(vbox)
@@ -258,8 +261,7 @@ func _add_bot(slot_index: int, source_slot: int = -1) -> void:
 func _on_manage_bot(slot_index: int) -> void:
 	var slot = slot_data[slot_index]
 	if slot_index == 0:
-		print("Administrar personaje del creador de la sala: %s" % slot["bot_name"])
-		get_tree().change_scene_to_file("res://scenes/Character/CharacterSheet.tscn")
+		get_tree().change_scene_to_file("res://scenes/Character/CharacterSelect.tscn")
 		return
 	if not slot["bot_custom"]:
 		print("Este bot es prediseñado y no puede modificarse.")
@@ -291,11 +293,31 @@ func _on_shop_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/Gameplay/Shop.tscn")
 
 func _on_ready_pressed() -> void:
-	print("Equipo listo para la misión")
-	get_tree().change_scene_to_file("res://scenes/Campaign/MissionsBoard.tscn")
+	_start_selected_mission()
 
 func _on_mission_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/Campaign/MissionsBoard.tscn")
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_on_back_pressed()
+
 func _on_back_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/Character/CharacterSelect.tscn")
+
+func _update_mission_text() -> void:
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state == null:
+		return
+	mission_text.text = "Equipo: 4 jugadores\nMisión: %s\nDificultad: seleccionada en el tablero\nPreparación: armadura y pociones listas" % game_state.selected_mission_name
+
+func _start_selected_mission() -> void:
+	var game_state = get_node_or_null("/root/GameState")
+	var target_scene = "res://scenes/Gameplay/BastionLevel.tscn"
+	if game_state != null:
+		match game_state.selected_mission_id:
+			"gharok":
+				target_scene = "res://scenes/Gameplay/GharokLevel.tscn"
+			"temple":
+				target_scene = "res://scenes/Gameplay/TempleLevel.tscn"
+	get_tree().change_scene_to_file(target_scene)

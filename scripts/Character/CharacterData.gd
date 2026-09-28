@@ -28,56 +28,24 @@ const RACE_DATA = {
     },
 }
 
-const ARCHETYPE_DATA = {
-    "físico": {
-        "power": 8,
-        "energy": 12,
-        "resistance": 4,
-        "mana": -10,
-        "health": 0,
-        "agility": 2,
-    },
+const TALENT_TREES: Dictionary = {
     "mágico": {
-        "power": 6,
-        "mana": 18,
-        "energy": -4,
-        "resistance": -2,
-        "health": -4,
-        "agility": 2,
+        "elemental": {"name": "Elemental", "description": "Hechizos y buffs elementales.", "talents": []},
+        "arcano": {"name": "Arcano", "description": "Misiles arcanos y hechizos de control.", "talents": []},
+        "sacerdote": {"name": "Sacerdote", "description": "Mejoras de equipo y curación.", "talents": []},
+    },
+    "físico": {
+        "arquero_cazador": {"name": "Arquero / Cazador", "description": "Técnicas de disparo y experiencia con el arco.", "talents": []},
+        "caballero": {"name": "Caballero", "description": "Armas variadas y técnicas refinadas.", "talents": []},
+        "picaro": {"name": "Pícaro", "description": "Mañas, experiencia callejera y técnicas de bajo honor.", "talents": []},
     },
 }
-
-const TALENT_TREE = [
-    {
-        "id": "talento_01",
-        "name": "Tajo rápido",
-        "description": "Reduce ligeramente el tiempo de recarga de ataques directos.",
-        "type": "offense",
-    },
-    {
-        "id": "talento_02",
-        "name": "Escudo sereno",
-        "description": "Reduce ligeramente el daño recibido al bloquear.",
-        "type": "defense",
-    },
-    {
-        "id": "talento_03",
-        "name": "Paso ligero",
-        "description": "Mejora ligeramente la agilidad y la evasión.",
-        "type": "mobility",
-    },
-    {
-        "id": "talento_04",
-        "name": "Rito de recuperación",
-        "description": "Aumenta la velocidad de recuperación de salud y recursos.",
-        "type": "utility",
-    },
-]
 
 var name: String = "Nuevo aventurero"
 var sex: String = "hombre"
 var race: String = "humano"
 var archetype: String = "físico"
+var talent_tree_id: String = "arquero_cazador"
 var face: int = 1
 var skin_tone: int = 1
 var hairstyle: int = 1
@@ -112,23 +80,47 @@ func _init() -> void:
 
 func set_race(value: String) -> void:
     race = value.to_lower()
+    if race == "enano" and archetype == "mágico":
+        archetype = "físico"
+        _set_default_talent_tree()
     recalculate_stats()
 
 func set_archetype(value: String) -> void:
-    archetype = value.to_lower()
+    var requested_archetype = value.to_lower()
+    if requested_archetype == "mágico" and race == "enano":
+        archetype = "físico"
+    else:
+        archetype = requested_archetype if requested_archetype in TALENT_TREES else "físico"
+    _set_default_talent_tree()
     recalculate_stats()
+
+func _set_default_talent_tree() -> void:
+    var trees = get_available_talent_trees()
+    if not talent_tree_id in trees:
+        talent_tree_id = trees[0] if not trees.is_empty() else ""
+
+func get_available_talent_trees() -> Array:
+    return TALENT_TREES.get(archetype, {}).keys()
+
+func set_talent_tree(tree_id: String) -> bool:
+    if not tree_id in get_available_talent_trees():
+        return false
+    talent_tree_id = tree_id
+    return true
+
+func get_talent_tree_data() -> Dictionary:
+    return TALENT_TREES.get(archetype, {}).get(talent_tree_id, {})
 
 func recalculate_stats() -> void:
     var race_mod = RACE_DATA.get(race, RACE_DATA["humano"])
-    var archetype_mod = ARCHETYPE_DATA.get(archetype, ARCHETYPE_DATA["físico"])
 
-    max_health = 100 + int(race_mod["health"]) + int(archetype_mod["health"])
-    max_mana = 80 + int(race_mod["mana"]) + int(archetype_mod["mana"])
-    max_energy = 100 + int(race_mod["energy"]) + int(archetype_mod["energy"])
+    max_health = 100 + int(race_mod["health"])
+    max_mana = 80 + int(race_mod["mana"])
+    max_energy = 100 + int(race_mod["energy"])
 
-    resistance = 10 + int(race_mod["resistance"]) + int(archetype_mod["resistance"])
-    power = 10 + int(race_mod["power"]) + int(archetype_mod["power"])
-    agility = 10 + int(race_mod["agility"]) + int(archetype_mod["agility"])
+    resistance = 10 + int(race_mod["resistance"])
+    power = 10 + int(race_mod["power"])
+    agility = 10 + int(race_mod["agility"])
 
     max_health = maxi(30, max_health)
     max_mana = maxi(0, max_mana)
@@ -159,10 +151,11 @@ func get_talent_summary() -> String:
     if unlocked_talents.is_empty():
         return "Sin talentos desbloqueados"
     var summary: Array = []
+    var tree_data = get_talent_tree_data()
     for talent_id in unlocked_talents:
-        for talent in TALENT_TREE:
-            if talent["id"] == talent_id:
-                summary.append(talent["name"])
+        for talent in tree_data.get("talents", []):
+            if talent.get("id") == talent_id:
+                summary.append(talent.get("name", talent_id))
                 break
     return ", ".join(summary)
 
@@ -172,6 +165,7 @@ func to_dictionary() -> Dictionary:
         "sex": sex,
         "race": race,
         "archetype": archetype,
+        "talent_tree_id": talent_tree_id,
         "face": face,
         "skin_tone": skin_tone,
         "hairstyle": hairstyle,

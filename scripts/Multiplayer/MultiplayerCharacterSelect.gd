@@ -22,5 +22,9 @@ func _on_slot_selected(character_name: String) -> void:
 func _on_create_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/Character/CharacterCreation.tscn")
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_on_back_pressed()
+
 func _on_back_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/Multiplayer/Multiplayer.tscn")

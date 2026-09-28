@@ -1,0 +1,51 @@
+class_name InventorySlotControl
+extends Control
+
+signal item_dropped(slot_name: String, drag_data: Dictionary)
+
+var slot_name: String = ""
+var slot_label: String = ""
+var item: Variant = null
+var accepts_item: Callable
+
+func setup(new_slot_name: String, new_slot_label: String, current_item: Variant, validator: Callable) -> void:
+	slot_name = new_slot_name
+	slot_label = new_slot_label
+	item = current_item
+	accepts_item = validator
+	custom_minimum_size = Vector2(150.0, 56.0)
+	focus_mode = Control.FOCUS_ALL
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	queue_redraw()
+
+func _draw() -> void:
+	var border = Color(0.7, 0.58, 0.3) if item != null else Color(0.28, 0.29, 0.34)
+	var box = StyleBoxFlat.new()
+	box.bg_color = Color(0.08, 0.08, 0.1, 0.96)
+	box.border_color = border
+	box.set_border_width_all(1)
+	draw_style_box(box, Rect2(Vector2.ZERO, size))
+	draw_string(ThemeDB.fallback_font, Vector2(8.0, 18.0), slot_label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 16.0, 12, Color(0.75, 0.72, 0.66))
+	if item == null:
+		draw_string(ThemeDB.fallback_font, Vector2(8.0, 40.0), "Arrastra aquí", HORIZONTAL_ALIGNMENT_LEFT, size.x - 16.0, 12, Color(0.45, 0.46, 0.52))
+	else:
+		draw_circle(Vector2(20.0, 40.0), 11.0, item.get("icon_color", Color.WHITE))
+		draw_string(ThemeDB.fallback_font, Vector2(38.0, 44.0), str(item.get("name", "Objeto")), HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 11, Color.WHITE)
+		if int(item.get("max_durability", 0)) > 0:
+			draw_string(ThemeDB.fallback_font, Vector2(38.0, 54.0), "%d/%d dur." % [int(item.get("durability", 0)), int(item.get("max_durability", 0))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 9, Color(0.8, 0.75, 0.65))
+
+func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+	return data is Dictionary and data.has("item") and accepts_item.is_valid() and accepts_item.call(data["item"], slot_name)
+
+func _get_drag_data(_at_position: Vector2) -> Variant:
+	if item == null:
+		return null
+	var preview = InventorySlotControl.new()
+	preview.setup(slot_name, slot_label, item, accepts_item)
+	preview.modulate = Color(1.0, 1.0, 1.0, 0.8)
+	set_drag_preview(preview)
+	return {"item": item, "source_container": "equipped", "source_index": slot_name}
+
+func _drop_data(_at_position: Vector2, data: Variant) -> void:
+	if _can_drop_data(Vector2.ZERO, data):
+		item_dropped.emit(slot_name, data)

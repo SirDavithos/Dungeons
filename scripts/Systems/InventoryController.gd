@@ -1,6 +1,7 @@
 extends Node
 
 var inventory_system: InventorySystem = InventorySystem.new()
+signal inventory_changed
 
 func _ready() -> void:
 	# initialize the inventory as a shared data source for the UI
@@ -9,3 +10,6 @@ func _ready() -> void:
 
 func get_inventory_system() -> InventorySystem:
 	return inventory_system
+
+func notify_inventory_changed() -> void:
+	inventory_changed.emit()

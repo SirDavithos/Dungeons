@@ -137,6 +137,10 @@ func _on_delete_slot(slot_index: int) -> void:
 	refresh_characters()
 	build_slots()
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_on_back_pressed()
+
 func _on_back_pressed() -> void:
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null and game_state.current_mode == "multiplayer":
