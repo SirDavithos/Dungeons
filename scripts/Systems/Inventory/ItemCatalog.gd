@@ -4,9 +4,9 @@ extends RefCounted
 static func create_item(item_id: String) -> Dictionary:
 	match item_id:
 		"short_sword":
-			return ItemData.create(item_id, "Espada corta", "weapon", "weapon_1", 2.5, Color(0.65, 0.7, 0.8), 1, 4.0, 1.25, 0.0, 80, 45)
+			return ItemData.create(item_id, "Espada corta", "weapon", "weapon_1", 2.5, Color(0.15, 0.65, 0.95), 1, 4.0, 1.25, 0.0, 80, 45)
 		"greatsword":
-			return ItemData.create(item_id, "Mandoble", "weapon", "weapon_2", 7.5, Color(0.7, 0.75, 0.85), 2, 10.0, 0.8, 0.0, 120, 90)
+			return ItemData.create(item_id, "Mandoble", "weapon", "weapon_2", 7.5, Color(0.95, 0.45, 0.12), 2, 10.0, 0.8, 0.0, 120, 90)
 		"shield_wood":
 			return ItemData.create(item_id, "Escudo de madera", "shield", "weapon_1", 4.0, Color(0.45, 0.28, 0.12), 1, 0.0, 1.0, 5.0, 90, 50)
 		"helmet_iron":

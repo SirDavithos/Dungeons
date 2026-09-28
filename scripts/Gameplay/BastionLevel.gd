@@ -1,19 +1,9 @@
-extends Game
+extends "res://scripts/Gameplay/Game.gd"
 
 func _ready() -> void:
 	current_mission_id = "bastion"
 	current_mission_name = "La caída del bastión"
 	super._ready()
-
-func _setup_level_geometry() -> void:
-	var arena_floor = get_node_or_null("Floor")
-	if arena_floor != null and arena_floor is CSGBox3D:
-		arena_floor.size = Vector3(36.0, 1.0, 36.0)
-	var castle = get_node_or_null("Castle")
-	if castle != null and castle is CSGBox3D:
-		castle.position = Vector3(0.0, 2.0, 0.0)
-	if player != null:
-		player.position = Vector3(0.0, 1.2, 5.0)
 
 func _start_wave() -> void:
 	for enemy in enemies:

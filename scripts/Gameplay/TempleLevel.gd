@@ -11,6 +11,9 @@ func _ready() -> void:
 	
 	# Ahora sí inicializamos la clase base
 	super._ready()
+	var ritual_base = get_node_or_null("RitualBase") as CSGBox3D
+	if ritual_base != null:
+		goal_position = ritual_base.global_position + Vector3(0.0, 2.0, 0.0)
 	
 	# Inicializamos las variables de control del Templo
 	goal_reached = false
@@ -86,34 +89,6 @@ func _process(delta: float) -> void:
 	super._process(delta)
 
 	
-func _setup_level_geometry() -> void:
-	# El suelo, los escalones (0-9), la RitualBase y la RitualStone se manejan visualmente en la escena.
-	var ritual_base = get_node_or_null("RitualBase")
-	
-	if player != null:
-		player.position = Vector3(0.0, 1.2, 12.0)
-	if camera_3d != null and player != null:
-		camera_3d.position = player.position + Vector3(0.0, 6.0, 7.0)
-
-	if goal_marker == null:
-		goal_marker = MeshInstance3D.new()
-		var goal_mesh = SphereMesh.new()
-		goal_mesh.radius = 0.9
-		goal_mesh.height = 1.8
-		goal_marker.mesh = goal_mesh
-		var goal_material = StandardMaterial3D.new()
-		goal_material.albedo_color = Color(0.9, 0.8, 0.2)
-		goal_material.emission_enabled = true
-		goal_material.emission = Color(0.9, 0.8, 0.2)
-		goal_marker.material_override = goal_material
-		add_child(goal_marker)
-		
-	if ritual_base != null:
-		goal_position = ritual_base.position + Vector3(0.0, 2.0, 0.0)
-	else:
-		goal_position = Vector3(0.0, 12.8, -22.0)
-	goal_marker.position = goal_position
-
 func _spawn_wave_anchors() -> void:
 	for orb_data in health_orbs:
 		if orb_data != null and orb_data.has("node"):
@@ -224,26 +199,7 @@ func _spawn_ritual_boss() -> void:
 	boss.set_meta("defeated_by_player", false)
 	boss.set_meta("fell", false)
 
-	var mesh = MeshInstance3D.new()
-	var capsule = CapsuleMesh.new()
-	capsule.radius = 1.3
-	capsule.height = 3.2
-	mesh.mesh = capsule
-	var material = StandardMaterial3D.new()
-	material.albedo_color = Color(0.2, 0.7, 0.95)
-	material.emission_enabled = true
-	material.emission = Color(0.2, 0.7, 0.95)
-	mesh.material_override = material
-	boss.add_child(mesh)
-
-	var collider = CollisionShape3D.new()
-	var shape = CapsuleShape3D.new()
-	shape.radius = 1.3
-	shape.height = 3.2
-	collider.shape = shape
-	boss.add_child(collider)
-
-	_create_facing_indicator(boss, Color(0.2, 0.7, 0.95))
+	game_visuals.add_boss_model(boss, Color(0.2, 0.7, 0.95), 1.3, 3.2, true)
 	add_child(boss)
 	boss_enemy = boss
 	enemies.append(boss)

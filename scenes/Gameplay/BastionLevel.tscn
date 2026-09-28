@@ -15,6 +15,9 @@ shadow_enabled = true
 transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 4.8, 7.2)
 current = true
 
+[node name="PlayerSpawn" type="Marker3D" parent="."]
+position = Vector3(0, 1.2, 5)
+
 [node name="Floor" type="CSGBox3D" parent="."]
 use_collision = true
 size = Vector3(36, 1, 36)

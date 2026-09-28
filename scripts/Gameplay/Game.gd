@@ -1,6 +1,8 @@
 class_name Game
 extends Node3D
 
+const GameVisualsSystem = preload("res://scripts/Gameplay/Systems/GameVisuals.gd")
+
 @onready var camera_3d: Camera3D = $Camera3D
 
 const MISSION_TIME_LIMIT: float = 60.0
@@ -15,6 +17,8 @@ const CHARACTER_JUMP_SPEED: float = 6.2
 @onready var world_label: Label3D = $Label3D
 
 var player: CharacterBody3D
+var weapon_visual: MeshInstance3D
+var game_visuals = GameVisualsSystem.new()
 var enemies: Array[CharacterBody3D] = []
 var allied_bots: Array[CharacterBody3D] = []
 var player_health: float = 100.0
@@ -41,7 +45,6 @@ var wave_transition_timer: float = 0.0
 var wave_transition_active: bool = false
 var current_mission_name: String = "La caída del bastión"
 var current_mission_id: String = "bastion"
-var goal_marker: MeshInstance3D
 var goal_position: Vector3 = Vector3(0.0, 1.2, -18.0)
 var goal_reached: bool = false
 var boss_enemy: CharacterBody3D
@@ -104,7 +107,6 @@ func _ready() -> void:
 		world_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		world_label.font_size = 64
 		add_child(world_label)
-	_setup_level_geometry()
 	_apply_selected_character_stats()
 	_spawn_player()
 	_spawn_lobby_bots()
@@ -140,8 +142,15 @@ func _process(delta: float) -> void:
 		if ally != null and is_instance_valid(ally):
 			var ally_cooldown = float(ally.get_meta("attack_cooldown", 0.0))
 			ally.set_meta("attack_cooldown", max(0.0, ally_cooldown - delta))
+			game_visuals.update_combatant_attack_visual(ally)
 			if ally.has_meta("blocking"):
 				ally.set_meta("blocking", bool(ally.get_meta("blocking", false)))
+	for enemy in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		var enemy_cooldown = float(enemy.get_meta("attack_cooldown", 0.0))
+		enemy.set_meta("attack_cooldown", max(0.0, enemy_cooldown - delta))
+		game_visuals.update_combatant_attack_visual(enemy)
 
 	if current_mission_id == "gharok":
 		_update_gharok_objective()
@@ -201,7 +210,6 @@ func _apply_selected_character_stats() -> void:
 		return
 	var max_health_value = float(data.get("max_health", 100))
 	var power_value = float(data.get("power", 10))
-	var agility_value = float(data.get("agility", 10))
 	var resistance_value = float(data.get("resistance", 10))
 
 	player_max_health = max_health_value
@@ -249,6 +257,10 @@ func _handle_player_input(delta: float) -> void:
 	player.move_and_slide()
 
 func _handle_bandage_input(delta: float) -> bool:
+	if quick_inventory_category != 2:
+		bandage_active = false
+		bandage_progress = 0.0
+		return false
 	var healing_items = _get_quick_category_items(2)
 	var bandage = healing_items[0] if not healing_items.is_empty() else {}
 	if str(bandage.get("type", "")) != "bandage":
@@ -447,6 +459,9 @@ func _perform_attack() -> void:
 	if active_weapon.is_empty():
 		status_label.text = "No tienes un arma equipada"
 		return
+	var attack_speed = float(active_weapon.get("attack_speed", 1.0))
+	player_attack_cooldown = 0.45 / max(0.25, attack_speed)
+	game_visuals.update_weapon_visual(weapon_visual, active_weapon, player_attack_cooldown)
 	var target = _nearest_enemy()
 	if target == null:
 		status_label.text = "Sin objetivos"
@@ -468,12 +483,10 @@ func _perform_attack() -> void:
 		hit_direction = "Lateral"
 	var weapon_damage = float(active_weapon.get("damage", 0.0))
 	var damage = (player_attack_power + temporary_power_bonus + weapon_damage) * _damage_multiplier_for_direction(hit_direction)
-	var attack_speed = float(active_weapon.get("attack_speed", 1.0))
 	_degrade_item(active_weapon)
 	var health = float(target.get_meta("health", 12.0)) - damage
 	target.set_meta("health", health)
 	_show_hit_indicator(target, hit_direction, damage)
-	player_attack_cooldown = 0.45 / max(0.25, attack_speed)
 	status_label.text = "Golpe %s" % hit_direction
 	if health <= 0.0:
 		target.set_meta("alive", false)
@@ -551,14 +564,8 @@ func _update_player_visual_state() -> void:
 		target_color = base_color.lightened(0.25)
 	elif player_blocking:
 		target_color = base_color.darkened(0.35)
-	for child in player.get_children():
-		if child is MeshInstance3D:
-			var mesh = child as MeshInstance3D
-			if mesh.material_override is StandardMaterial3D:
-				var material = mesh.material_override as StandardMaterial3D
-				material.albedo_color = target_color
-				material.emission_enabled = true
-				material.emission = target_color
+	game_visuals.set_body_color(player, target_color)
+	game_visuals.update_weapon_visual(weapon_visual, _get_active_weapon(), player_attack_cooldown)
 
 func _get_enemy_avoidance_direction(enemy: CharacterBody3D, desired_dir: Vector3) -> Vector3:
 	if desired_dir.length_squared() < 0.0001:
@@ -653,7 +660,7 @@ func _handle_allied_ai(_delta: float) -> void:
 					ally.velocity.z = move_toward(ally.velocity.z, 0.0, 0.6)
 		else:
 			ally.set_meta("blocking", false)
-		_update_ally_health_bar(ally)
+		game_visuals.update_ally_health_bar(ally, player.global_position + Vector3(0.0, 1.5, 0.0))
 
 func _get_enemy_target(enemy: CharacterBody3D) -> CharacterBody3D:
 	var selected_target: CharacterBody3D = player
@@ -710,10 +717,10 @@ func _handle_enemy_ai(_delta: float) -> void:
 			move_speed = 0.8
 			if distance <= 3.0:
 				enemy.set_meta("blocking", true)
-				_set_enemy_color(enemy, Color(0.18, 0.42, 1.0))
+				game_visuals.set_enemy_color(enemy, Color(0.18, 0.42, 1.0))
 			else:
 				enemy.set_meta("blocking", false)
-				_set_enemy_color(enemy, Color(0.60, 0.20, 0.90))
+				game_visuals.set_enemy_color(enemy, Color(0.60, 0.20, 0.90))
 		var movement_direction = (avoidance_direction + separation * 1.8).normalized()
 		enemy.velocity.x = move_toward(enemy.velocity.x, movement_direction.x * move_speed, 0.9)
 		enemy.velocity.z = move_toward(enemy.velocity.z, movement_direction.z * move_speed, 0.9)
@@ -785,6 +792,7 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 		target = player
 	if target == null:
 		return
+	enemy.set_meta("attack_cooldown", 1.8 if enemy.get_meta("boss", false) else 1.0)
 
 	if target == player:
 		var attack_direction = _relative_hit_direction(enemy, player)
@@ -911,93 +919,9 @@ func _check_mission_end() -> void:
 
 
 
-func _setup_level_geometry() -> void:
-	var arena_floor = get_node_or_null("Floor")
-	if arena_floor != null and arena_floor is CSGBox3D:
-		arena_floor.size = Vector3(36.0, 1.0, 36.0)
-	var castle = get_node_or_null("Castle")
-	if castle != null and castle is CSGBox3D:
-		castle.position = Vector3(0.0, 2.0, 0.0)
-
-	if current_mission_id == "gharok":
-		for child in get_children():
-			if child.name.begins_with("GharokWall_"):
-				child.queue_free()
-
-		var gharok_final_room = get_node_or_null("GharokFinalRoom")
-		if goal_marker != null and goal_marker is MeshInstance3D:
-			goal_position = goal_marker.global_position
-		elif gharok_final_room != null and gharok_final_room is CSGBox3D:
-			goal_position = gharok_final_room.global_position + Vector3(0.0, 1.2, -1.5)
-		else:
-			goal_position = Vector3(0.0, 1.2, -30.0)
-
-		if arena_floor != null and arena_floor is CSGBox3D:
-			arena_floor.size = Vector3(8.0, 1.0, 42.0)
-			arena_floor.position = Vector3(0.0, 0.0, 0.0)
-
-		var left_wall = get_node_or_null("GharokLeftWall")
-		if left_wall == null:
-			left_wall = CSGBox3D.new()
-			left_wall.name = "GharokLeftWall"
-			add_child(left_wall)
-		if left_wall is CSGBox3D:
-			left_wall.size = Vector3(0.9, 4.0, 42.0)
-			left_wall.position = Vector3(-4.2, 2.0, 0.0)
-			if left_wall.material == null or not left_wall.material is StandardMaterial3D:
-				left_wall.material = StandardMaterial3D.new()
-			var left_wall_material = left_wall.material as StandardMaterial3D
-			left_wall_material.albedo_color = Color(0.28, 0.24, 0.22, 1.0)
-
-		var right_wall = get_node_or_null("GharokRightWall")
-		if right_wall == null:
-			right_wall = CSGBox3D.new()
-			right_wall.name = "GharokRightWall"
-			add_child(right_wall)
-		if right_wall is CSGBox3D:
-			right_wall.size = Vector3(0.9, 4.0, 42.0)
-			right_wall.position = Vector3(4.2, 2.0, 0.0)
-			if right_wall.material == null or not right_wall.material is StandardMaterial3D:
-				right_wall.material = StandardMaterial3D.new()
-			var right_wall_material = right_wall.material as StandardMaterial3D
-			right_wall_material.albedo_color = Color(0.28, 0.24, 0.22, 1.0)
-
-		if gharok_final_room != null and gharok_final_room is CSGBox3D:
-			gharok_final_room.position = Vector3(0.0, 1.92, -28.5)
-			gharok_final_room.size = Vector3(14.0, 1.0, 12.0)
-
-		var boss_door = get_node_or_null("GharokBossDoor")
-		if boss_door != null and boss_door is CSGBox3D:
-			boss_door.position = Vector3(0.22, 1.11, -20.94)
-			boss_door.size = Vector3(8.0, 4.0, 0.8)
-
-		if goal_marker == null:
-			goal_marker = MeshInstance3D.new()
-			var goal_sphere = SphereMesh.new()
-			goal_sphere.radius = 1.2
-			goal_sphere.height = 2.4
-			goal_marker.mesh = goal_sphere
-			var goal_material = StandardMaterial3D.new()
-			goal_material.albedo_color = Color(0.9, 0.75, 0.2)
-			goal_material.emission_enabled = true
-			goal_material.emission = Color(0.9, 0.75, 0.2)
-			goal_marker.material_override = goal_material
-			goal_marker.position = goal_position
-			add_child(goal_marker)
-		else:
-			goal_marker.position = goal_position
-			if goal_marker.get_parent() == null:
-				add_child(goal_marker)
-		if player != null:
-			player.position = Vector3(0.0, 1.2, 18.0)
-		if player != null and camera_3d != null:
-			camera_3d.position = player.position + Vector3(0.0, 6.0, 7.0)
-
 func _update_gharok_objective() -> void:
 	if player == null:
 		return
-	if goal_marker != null:
-		goal_marker.position = goal_position
 	if not goal_reached and player.global_position.distance_to(goal_position) < 3.8:
 		goal_reached = true
 		status_label.text = "Sala final: aparece el jefe"
@@ -1028,37 +952,12 @@ func _spawn_final_boss() -> void:
 	boss.set_meta("defeated_by_player", false)
 	boss.set_meta("fell", false)
 
-	var mesh = MeshInstance3D.new()
-	var capsule = CapsuleMesh.new()
-	capsule.radius = 1.1
-	capsule.height = 3.0
-	mesh.mesh = capsule
-	var material = StandardMaterial3D.new()
-	material.albedo_color = Color(0.8, 0.25, 0.9)
-	mesh.material_override = material
-	boss.add_child(mesh)
-
-	var collider = CollisionShape3D.new()
-	var shape = CapsuleShape3D.new()
-	shape.radius = 1.1
-	shape.height = 3.0
-	collider.shape = shape
-	boss.add_child(collider)
-	_create_facing_indicator(boss, Color(0.8, 0.25, 0.9))
+	game_visuals.add_boss_model(boss, Color(0.8, 0.25, 0.9), 1.1, 3.0)
 	add_child(boss)
 	boss_enemy = boss
 	enemies.append(boss)
 	world_label.text = current_mission_name + " - Jefe final"
 	status_label.text = "Jefe final: Gharok"
-
-func _set_enemy_color(enemy: CharacterBody3D, color: Color) -> void:
-	for child in enemy.get_children():
-		if child is MeshInstance3D:
-			var mesh = child as MeshInstance3D
-			if mesh.material_override is StandardMaterial3D:
-				(mesh.material_override as StandardMaterial3D).albedo_color = color
-				(mesh.material_override as StandardMaterial3D).emission_enabled = true
-				(mesh.material_override as StandardMaterial3D).emission = color
 
 func _get_enemy_spawn_position(index: int) -> Vector3:
 	var count = max(1, wave_total)
@@ -1086,32 +985,7 @@ func _spawn_enemy(is_brute: bool, index: int, is_blocker: bool = false) -> Chara
 	if is_blocker:
 		enemy.set_meta("damage", 12.0)
 
-	var mesh = MeshInstance3D.new()
-	var box = BoxMesh.new()
-	var size = Vector3(1.0, 1.6, 1.0)
-	if is_brute:
-		size = Vector3(1.4, 2.2, 1.4)
-	if is_blocker:
-		size = Vector3(1.2, 1.8, 1.2)
-	box.size = size
-	mesh.mesh = box
-	var material = StandardMaterial3D.new()
-	if is_blocker:
-		material.albedo_color = Color(0.60, 0.20, 0.90)
-	elif is_brute:
-		material.albedo_color = Color(0.7, 0.18, 0.18)
-	else:
-		material.albedo_color = Color(0.9, 0.22, 0.22)
-	mesh.material_override = material
-	enemy.add_child(mesh)
-
-	var collider = CollisionShape3D.new()
-	var shape = BoxShape3D.new()
-	shape.size = size
-	collider.shape = shape
-	enemy.add_child(collider)
-	var facing_color = Color(0.60, 0.20, 0.90) if is_blocker else (Color(0.7, 0.18, 0.18) if is_brute else Color(0.9, 0.2, 0.2))
-	_create_facing_indicator(enemy, facing_color)
+	game_visuals.add_enemy_visuals(enemy, is_brute, is_blocker)
 	add_child(enemy)
 	return enemy
 
@@ -1137,40 +1011,6 @@ func _start_wave() -> void:
 	goal_reached = false
 	return
 
-func _create_facing_indicator(character: CharacterBody3D, color: Color) -> Node3D:
-	var root = Node3D.new()
-	root.name = "FacingIndicator"
-	root.position = Vector3(0.0, 1.8, 0.0)
-
-	var shaft_mesh = MeshInstance3D.new()
-	var shaft = CylinderMesh.new()
-	shaft.top_radius = 0.04
-	shaft.bottom_radius = 0.04
-	shaft.height = 1.1
-	shaft_mesh.mesh = shaft
-	var shaft_material = StandardMaterial3D.new()
-	shaft_material.albedo_color = color
-	shaft_material.emission_enabled = true
-	shaft_material.emission = color
-	shaft_mesh.material_override = shaft_material
-	shaft_mesh.rotation_degrees.x = 90.0
-	root.add_child(shaft_mesh)
-
-	var tip_mesh = MeshInstance3D.new()
-	var tip = BoxMesh.new()
-	tip.size = Vector3(0.18, 0.18, 0.28)
-	tip_mesh.mesh = tip
-	var tip_material = StandardMaterial3D.new()
-	tip_material.albedo_color = color
-	tip_material.emission_enabled = true
-	tip_material.emission = color
-	tip_mesh.material_override = tip_material
-	tip_mesh.position = Vector3(0.0, 0.0, -0.8)
-	root.add_child(tip_mesh)
-
-	character.add_child(root)
-	return root
-
 func _spawn_player() -> void:
 	# Eliminar cualquier jugador existente antes de crear uno nuevo
 	if is_instance_valid(player):
@@ -1179,7 +1019,8 @@ func _spawn_player() -> void:
 	
 	player = CharacterBody3D.new()
 	player.name = "Player"
-	player.position = Vector3(0.0, 1.2, 5.0)
+	var spawn_marker = get_node_or_null("PlayerSpawn") as Marker3D
+	player.position = spawn_marker.position if spawn_marker != null else Vector3(0.0, 1.2, 5.0)
 
 	var character_data = _get_selected_character_data()
 	var player_color = Color(0.2, 0.7, 1.0)
@@ -1190,24 +1031,7 @@ func _spawn_player() -> void:
 		if character_data.has("scale"):
 			player_scale = character_data["scale"]
 
-	var mesh = MeshInstance3D.new()
-	var capsule = CapsuleMesh.new()
-	capsule.radius = 0.5
-	capsule.height = 1.6
-	mesh.mesh = capsule
-	var material = StandardMaterial3D.new()
-	material.albedo_color = player_color
-	mesh.material_override = material
-	mesh.scale = player_scale
-	player.add_child(mesh)
-
-	var collider = CollisionShape3D.new()
-	var shape = CapsuleShape3D.new()
-	shape.radius = 0.5
-	shape.height = 1.6
-	collider.shape = shape
-	player.add_child(collider)
-	_create_facing_indicator(player, player_color)
+	weapon_visual = game_visuals.add_player_visuals(player, player_color, player_scale)
 	add_child(player)
 	_update_player_visual_state()
 
@@ -1256,76 +1080,10 @@ func _spawn_lobby_bots() -> void:
 		ally.set_meta("move_speed", CHARACTER_MOVE_SPEED)
 		ally.set_meta("attack_cooldown", 0.0)
 		ally.set_meta("blocking", false)
-		var mesh = MeshInstance3D.new()
-		var capsule = CapsuleMesh.new()
-		capsule.radius = 0.48
-		capsule.height = 1.6
-		mesh.mesh = capsule
-		var material = StandardMaterial3D.new()
 		var bot_color = bot_data.get("color", Color(0.2, 0.7, 1.0))
-		material.albedo_color = bot_color
-		mesh.material_override = material
-		mesh.scale = _get_character_visual_scale(bot_data)
-		ally.add_child(mesh)
-		var collider = CollisionShape3D.new()
-		var shape = CapsuleShape3D.new()
-		shape.radius = 0.48
-		shape.height = 1.6
-		collider.shape = shape
-		ally.add_child(collider)
-		_create_facing_indicator(ally, bot_color)
-		_create_ally_health_bar(ally)
+		game_visuals.add_ally_visuals(ally, bot_color, _get_character_visual_scale(bot_data))
 		add_child(ally)
 		allied_bots.append(ally)
-
-func _create_ally_health_bar(ally: CharacterBody3D) -> void:
-	var root = Node3D.new()
-	root.name = "HealthBar"
-	root.position = Vector3(0.0, 2.05, 0.0)
-
-	var bg = MeshInstance3D.new()
-	var bg_mesh = BoxMesh.new()
-	bg_mesh.size = Vector3(1.25, 0.14, 0.04)
-	bg.mesh = bg_mesh
-	var bg_material = StandardMaterial3D.new()
-	bg_material.albedo_color = Color(0.1, 0.1, 0.1, 0.9)
-	bg.material_override = bg_material
-	root.add_child(bg)
-
-	var fill = MeshInstance3D.new()
-	var fill_mesh = BoxMesh.new()
-	fill_mesh.size = Vector3(1.15, 0.09, 0.03)
-	fill.mesh = fill_mesh
-	var fill_material = StandardMaterial3D.new()
-	fill_material.albedo_color = Color(0.2, 0.85, 0.35, 1.0)
-	fill.material_override = fill_material
-	fill.position = Vector3(-0.025, 0.0, 0.02)
-	root.add_child(fill)
-
-	ally.add_child(root)
-	ally.set_meta("health_bar_root", root)
-	ally.set_meta("health_bar_fill", fill)
-	_update_ally_health_bar(ally)
-
-func _update_ally_health_bar(ally: CharacterBody3D) -> void:
-	if ally == null or not is_instance_valid(ally):
-		return
-	var root = ally.get_meta("health_bar_root", null)
-	var fill = ally.get_meta("health_bar_fill", null)
-	if root == null or fill == null:
-		return
-	var current_health = float(ally.get_meta("health", 100.0))
-	var max_health = float(ally.get_meta("max_health", 100.0))
-	var ratio = clamp(current_health / max_health, 0.0, 1.0)
-	fill.scale.x = ratio
-	var fill_material = fill.material_override as StandardMaterial3D
-	if fill_material != null:
-		fill_material.albedo_color = Color(0.15, 0.85, 0.35, 1.0) if ratio > 0.4 else Color(0.9, 0.6, 0.2, 1.0)
-	
-	if root.is_inside_tree():
-		root.look_at(player.global_position + Vector3(0.0, 1.5, 0.0), Vector3.UP)
-		root.rotation_degrees.x = 0.0
-		root.rotation_degrees.y = root.rotation_degrees.y + 180.0
 
 func _spawn_health_orb(orb_position: Vector3, heal_amount: int = 40) -> void:
 	health_orb_system.spawn(orb_position, heal_amount)
