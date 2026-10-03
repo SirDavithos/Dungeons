@@ -29,6 +29,8 @@ var current_mode: String = "solo"
 var selected_character_name: String = "Personaje"
 var selected_character_slot: int = -1
 var lobby_bot_slots: Array = []
+var active_campaign_id: StringName = &""
+var campaign_mission_index: int = -1
 var selected_mission_id: String = "bastion"
 var selected_mission_name: String = "La caída del bastión"
 

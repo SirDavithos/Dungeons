@@ -1,0 +1,380 @@
+class_name GameplayHUD
+extends CanvasLayer
+
+const CampaignRouterSystem = preload("res://scripts/Campaign/CampaignRouter.gd")
+
+var game: Node
+var mission_kill_target: float = 10.0
+var player_health_bar: ProgressBar
+var enemy_health_bar: ProgressBar
+var objective_label: Label
+var status_label: Label
+var result_panel: PanelContainer
+var result_label: Label
+var next_mission_button: Button
+var return_button: Button
+var player_health_value_label: Label
+var enemy_health_value_label: Label
+var party_panel: VBoxContainer
+var quick_inventory_panel: HBoxContainer
+var quick_inventory_slots: Array[Button] = []
+var quick_inventory_message: Label
+
+func setup(game_owner: Node, kill_target: float) -> void:
+	game = game_owner
+	mission_kill_target = kill_target
+	game.add_child(self)
+	_create_party_hud()
+	_create_quick_inventory_hud()
+	_create_hud()
+	refresh()
+
+func _create_hud() -> void:
+	var root = MarginContainer.new()
+	root.offset_left = 20
+	root.offset_top = 178
+	root.offset_right = -20
+	root.offset_bottom = -20
+	add_child(root)
+
+	var vbox = VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(vbox)
+
+	objective_label = Label.new()
+	objective_label.text = "Derrota a los invasores"
+	objective_label.add_theme_font_size_override("font_size", 18)
+	vbox.add_child(objective_label)
+	game.set("objective_label", objective_label)
+
+	var battle_row = HBoxContainer.new()
+	battle_row.add_theme_constant_override("separation", 20)
+	vbox.add_child(battle_row)
+
+	var player_box = VBoxContainer.new()
+	player_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	player_box.add_theme_constant_override("separation", 6)
+	var player_label = Label.new()
+	player_label.text = "Jugador"
+	player_box.add_child(player_label)
+	player_health_bar = ProgressBar.new()
+	player_health_bar.max_value = float(game.get("player_max_health"))
+	player_health_bar.value = float(game.get("player_health"))
+	player_health_bar.custom_minimum_size = Vector2(220, 20)
+	player_box.add_child(player_health_bar)
+	player_health_value_label = Label.new()
+	player_health_value_label.add_theme_font_size_override("font_size", 14)
+	player_box.add_child(player_health_value_label)
+	battle_row.add_child(player_box)
+	player_box.visible = false
+
+	var enemy_box = VBoxContainer.new()
+	enemy_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	enemy_box.add_theme_constant_override("separation", 6)
+	var enemy_label = Label.new()
+	enemy_label.text = "Oleada"
+	enemy_box.add_child(enemy_label)
+	enemy_health_bar = ProgressBar.new()
+	enemy_health_bar.max_value = mission_kill_target
+	enemy_health_bar.value = 0.0
+	enemy_health_bar.custom_minimum_size = Vector2(220, 20)
+	enemy_box.add_child(enemy_health_bar)
+	enemy_health_value_label = Label.new()
+	enemy_health_value_label.add_theme_font_size_override("font_size", 14)
+	enemy_box.add_child(enemy_health_value_label)
+	battle_row.add_child(enemy_box)
+
+	status_label = Label.new()
+	status_label.text = "Derrota a los invasores"
+	status_label.add_theme_font_size_override("font_size", 16)
+	vbox.add_child(status_label)
+	game.set("status_label", status_label)
+
+	result_panel = PanelContainer.new()
+	result_panel.visible = false
+	result_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	result_panel.custom_minimum_size = Vector2(260, 120)
+	vbox.add_child(result_panel)
+
+	var result_vbox = VBoxContainer.new()
+	result_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	result_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	result_panel.add_child(result_vbox)
+
+	result_label = Label.new()
+	result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_label.add_theme_font_size_override("font_size", 24)
+	result_vbox.add_child(result_label)
+
+	next_mission_button = Button.new()
+	next_mission_button.text = "Siguiente nivel"
+	next_mission_button.visible = false
+	next_mission_button.pressed.connect(func(): game.call("_on_next_mission_pressed"))
+	result_vbox.add_child(next_mission_button)
+
+	return_button = Button.new()
+	return_button.text = "Volver al lobby"
+	return_button.visible = false
+	return_button.pressed.connect(func(): game.call("_on_return_to_lobby"))
+	result_vbox.add_child(return_button)
+
+	var retry_button = Button.new()
+	retry_button.text = "Reintentar"
+	retry_button.visible = false
+	retry_button.pressed.connect(func(): game.call("_on_retry_pressed"))
+	result_vbox.add_child(retry_button)
+	result_panel.set_meta("retry_button", retry_button)
+
+func _create_party_hud() -> void:
+	var party_root = PanelContainer.new()
+	party_root.position = Vector2(18.0, 18.0)
+	party_root.custom_minimum_size = Vector2(310.0, 0.0)
+	party_root.add_theme_stylebox_override("panel", _make_hud_panel_style())
+	add_child(party_root)
+	party_panel = VBoxContainer.new()
+	party_panel.add_theme_constant_override("separation", 6)
+	party_root.add_child(party_panel)
+	_add_party_member_hud(party_panel, true, "Jugador", game.get("player") as CharacterBody3D)
+	for ally in game.get("allied_bots") as Array:
+		_add_party_member_hud(party_panel, false, str(ally.get_meta("display_name", ally.name)), ally)
+
+func _add_party_member_hud(parent: VBoxContainer, is_player: bool, display_name: String, character: CharacterBody3D) -> void:
+	var member_box = VBoxContainer.new()
+	member_box.name = "PlayerFrame" if is_player else "AllyFrame_%s" % display_name
+	member_box.add_theme_constant_override("separation", 3)
+	var header = HBoxContainer.new()
+	var face = Label.new()
+	face.text = "◆" if is_player else "◇"
+	face.custom_minimum_size = Vector2(30.0, 30.0)
+	face.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	face.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	face.add_theme_font_size_override("font_size", 22 if is_player else 16)
+	header.add_child(face)
+	var name_label = Label.new()
+	name_label.text = display_name
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(name_label)
+	var item_label = Label.new()
+	item_label.text = _get_party_item_summary(character, is_player)
+	item_label.add_theme_font_size_override("font_size", 11)
+	item_label.modulate = Color(0.75, 0.7, 0.55)
+	header.add_child(item_label)
+	member_box.add_child(header)
+	var health_bar = ProgressBar.new()
+	health_bar.name = "HealthBar"
+	health_bar.show_percentage = false
+	health_bar.custom_minimum_size = Vector2(0.0, 14.0 if is_player else 10.0)
+	member_box.add_child(health_bar)
+	var resource_bar = ProgressBar.new()
+	resource_bar.name = "ResourceBar"
+	resource_bar.show_percentage = false
+	resource_bar.custom_minimum_size = Vector2(0.0, 9.0 if is_player else 7.0)
+	member_box.add_child(resource_bar)
+	parent.add_child(member_box)
+	character.set_meta("party_health_bar", health_bar)
+	character.set_meta("party_resource_bar", resource_bar)
+	character.set_meta("party_resource_kind", "mana" if is_player else "energy")
+	_update_party_member_hud(character)
+
+func _get_party_item_summary(character: CharacterBody3D, is_player: bool) -> String:
+	if is_player:
+		var active_weapon = game.call("_get_active_weapon")
+		return "[%s] [poc]" % active_weapon.get("name", "sin arma")
+	var bot_slot = int(character.get_meta("bot_slot", -1))
+	return "[esc] [poc]" if bot_slot >= 0 else "[arma]"
+
+func _make_hud_panel_style() -> StyleBoxFlat:
+	var style = StyleBoxFlat.new()
+	style.bg_color = Color(0.035, 0.04, 0.055, 0.9)
+	style.border_color = Color(0.45, 0.38, 0.25, 0.9)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(3)
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	return style
+
+func _create_quick_inventory_hud() -> void:
+	var quick_root = MarginContainer.new()
+	quick_root.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	quick_root.offset_left = -360.0
+	quick_root.offset_top = -86.0
+	quick_root.offset_right = -14.0
+	quick_root.offset_bottom = -14.0
+	quick_root.add_theme_constant_override("margin_left", 4)
+	quick_root.add_theme_constant_override("margin_top", 4)
+	quick_root.add_theme_constant_override("margin_right", 4)
+	quick_root.add_theme_constant_override("margin_bottom", 4)
+	quick_root.z_index = 10
+	add_child(quick_root)
+	quick_inventory_panel = HBoxContainer.new()
+	quick_inventory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quick_inventory_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	quick_inventory_panel.add_theme_constant_override("separation", 6)
+	quick_root.add_child(quick_inventory_panel)
+	quick_inventory_message = Label.new()
+	quick_inventory_message.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	quick_inventory_message.z_index = 10
+	quick_inventory_message.offset_left = -360.0
+	quick_inventory_message.offset_top = -112.0
+	quick_inventory_message.offset_right = -14.0
+	quick_inventory_message.offset_bottom = -88.0
+	quick_inventory_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(quick_inventory_message)
+	game.set("quick_inventory_message", quick_inventory_message)
+	var controller = game.get_node_or_null("/root/InventoryController")
+	if controller != null:
+		game.set("quick_inventory_items", controller.get_inventory_system().inventory.duplicate())
+	for index in range(4):
+		var slot = Button.new()
+		slot.custom_minimum_size = Vector2(0.0, 62.0)
+		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.pressed.connect(func(): game.call("_use_quick_inventory_item", index))
+		quick_inventory_panel.add_child(slot)
+		quick_inventory_slots.append(slot)
+	_update_quick_inventory_hud()
+
+func refresh() -> void:
+	_update_party_hud()
+	_update_quick_inventory_hud()
+	if player_health_bar != null:
+		player_health_bar.max_value = float(game.get("player_max_health"))
+		player_health_bar.value = float(game.get("player_health"))
+	if player_health_value_label != null:
+		player_health_value_label.text = "%d / %d" % [int(game.get("player_health")), int(game.get("player_max_health"))]
+	var enemy_health_bar_value = enemy_health_bar
+	var enemy_health_value_text = enemy_health_value_label
+	var current_mission_id = str(game.get("current_mission_id"))
+	var boss_enemy = game.get("boss_enemy") as CharacterBody3D
+	if enemy_health_bar_value != null:
+		if (current_mission_id == "gharok" or current_mission_id == "temple") and boss_enemy != null and is_instance_valid(boss_enemy):
+			var boss_max = max(1.0, float(boss_enemy.get_meta("max_health", boss_enemy.get_meta("health", 180.0))))
+			var boss_current = float(boss_enemy.get_meta("health", boss_max))
+			enemy_health_bar_value.max_value = boss_max
+			enemy_health_bar_value.value = boss_current
+		else:
+			enemy_health_bar_value.max_value = float(max(1, int(game.get("wave_total"))))
+			enemy_health_bar_value.value = float(game.get("wave_kills"))
+	if enemy_health_value_text != null:
+		if (current_mission_id == "gharok" or current_mission_id == "temple") and boss_enemy != null and is_instance_valid(boss_enemy):
+			enemy_health_value_text.text = "%d / %d" % [int(float(boss_enemy.get_meta("health", boss_enemy.get_meta("max_health", 180.0)))), int(float(boss_enemy.get_meta("max_health", 180.0)))]
+		else:
+			enemy_health_value_text.text = "%d / %d" % [int(game.get("wave_kills")), int(game.get("wave_total"))]
+	if objective_label != null:
+		if current_mission_id == "gharok" or current_mission_id == "temple":
+			if bool(game.get("goal_reached")) and boss_enemy != null and is_instance_valid(boss_enemy):
+				objective_label.text = "Objetivo: derrota la invocación | HP: %d/%d" % [int(boss_enemy.get_meta("health", 180.0)), int(boss_enemy.get_meta("max_health", 180.0))]
+			else:
+				objective_label.text = "Objetivo: sube la pirámide y activa el ritual"
+		else:
+			var total_waves = int(game.call("_get_total_waves_for_mission"))
+			objective_label.text = "Oleada %d/%d | Enemigos: %d/%d" % [int(game.get("current_wave")), total_waves, int(game.get("wave_kills")), int(game.get("wave_total"))]
+	_update_status_label()
+
+func _update_status_label() -> void:
+	if status_label == null:
+		return
+	if bool(game.get("victory")):
+		status_label.text = "Misión completada"
+	elif bool(game.get("defeat")):
+		status_label.text = "Derrota"
+	elif str(game.get("current_mission_id")) in ["gharok", "temple"]:
+		if not bool(game.get("goal_reached")):
+			status_label.text = "Objetivo: llega a la zona del ritual"
+		elif game.get("boss_enemy") != null and is_instance_valid(game.get("boss_enemy")):
+			status_label.text = "Objetivo: derrota al Boss Final"
+		else:
+			status_label.text = "Objetivo: aguanta las oleadas"
+	elif bool(game.get("wave_transition_active")):
+		status_label.text = "Preparando la siguiente oleada"
+	elif bool(game.get("player_blocking")):
+		status_label.text = "Defensa activa"
+	elif float(game.get("player_parry_timer")) > 0.0:
+		status_label.text = "Parry activo"
+	else:
+		status_label.text = "Oleada %d - %d enemigos" % [int(game.get("current_wave")), int(game.get("wave_total"))]
+
+func update_quick_inventory() -> void:
+	_update_quick_inventory_hud()
+
+func _update_quick_inventory_hud() -> void:
+	var current_category = int(game.get("quick_inventory_category"))
+	var quick_consumable_index = int(game.get("quick_consumable_index"))
+	for index in range(quick_inventory_slots.size()):
+		var slot = quick_inventory_slots[index]
+		var category_items = game.call("_get_quick_category_items", index)
+		var category_name = ["Arma 1", "Arma 2", "Curación", "Pociones / pergaminos"][index]
+		slot.modulate = Color(1.0, 0.85, 0.35) if index == current_category else Color.WHITE
+		if category_items.is_empty():
+			slot.text = "%d\n%s\nVacío" % [index + 1, category_name]
+			continue
+		var selected_item_index = 0
+		if index == 3:
+			selected_item_index = mini(quick_consumable_index, category_items.size() - 1)
+		var item = category_items[selected_item_index]
+		var selection_text = "%d/%d" % [selected_item_index + 1, category_items.size()] if index == 3 else ""
+		slot.text = "%d\n%s\n%s %s" % [index + 1, category_name, str(item.get("name", "Objeto")), selection_text]
+
+func show_result(result: String) -> void:
+	result_panel.visible = true
+	quick_inventory_panel.visible = false
+	quick_inventory_message.visible = false
+	result_label.text = result
+	result_label.modulate = Color(1.0, 0.85, 0.25, 1.0) if result == "Misión completada" else Color(1.0, 0.35, 0.35, 1.0)
+	var game_state = game.get_node_or_null("/root/GameState")
+	next_mission_button.visible = bool(game.get("victory")) and CampaignRouterSystem.has_next_mission(game_state)
+	return_button.visible = true
+	var retry_button = result_panel.get_meta("retry_button")
+	retry_button.visible = true
+
+func _update_party_hud() -> void:
+	var player = game.get("player") as CharacterBody3D
+	if player != null and is_instance_valid(player):
+		_update_party_member_hud(player)
+	for ally in game.get("allied_bots") as Array:
+		if ally != null and is_instance_valid(ally):
+			_update_party_member_hud(ally)
+
+func _update_party_member_hud(character: CharacterBody3D) -> void:
+	var health_bar = character.get_meta("party_health_bar", null) as ProgressBar
+	var resource_bar = character.get_meta("party_resource_bar", null) as ProgressBar
+	if health_bar == null or resource_bar == null:
+		return
+	var is_player = character == game.get("player")
+	var maximum_health = float(game.get("player_max_health")) if is_player else float(character.get_meta("max_health", 100.0))
+	var current_health = float(game.get("player_health")) if is_player else float(character.get_meta("health", maximum_health))
+	health_bar.max_value = maximum_health
+	health_bar.value = clamp(current_health, 0.0, maximum_health)
+	_style_party_bar(health_bar, _health_bar_color(current_health / max(1.0, maximum_health)))
+	var resource_maximum = 100.0
+	var resource_current = 100.0
+	if is_player:
+		var selected_data = game.call("_get_selected_character_data")
+		var resource_kind = "mana" if str(selected_data.get("archetype", "físico")) == "mágico" else "energy"
+		resource_maximum = float(selected_data.get("max_mana" if resource_kind == "mana" else "max_energy", 80.0 if resource_kind == "mana" else 100.0))
+		resource_current = float(selected_data.get("mana" if resource_kind == "mana" else "energy", resource_maximum))
+		_style_party_bar(resource_bar, Color(0.2, 0.48, 0.95) if resource_kind == "mana" else Color(0.95, 0.72, 0.16))
+	else:
+		_style_party_bar(resource_bar, Color(0.95, 0.72, 0.16))
+	resource_bar.max_value = resource_maximum
+	resource_bar.value = resource_current
+
+func _health_bar_color(ratio: float) -> Color:
+	if ratio <= 0.25:
+		return Color(0.85, 0.12, 0.1)
+	if ratio <= 0.55:
+		return Color(0.95, 0.68, 0.1)
+	return Color(0.2, 0.78, 0.25)
+
+func _style_party_bar(bar: ProgressBar, fill_color: Color) -> void:
+	var background = StyleBoxFlat.new()
+	background.bg_color = Color(0.04, 0.05, 0.06, 0.95)
+	background.set_corner_radius_all(2)
+	var fill = StyleBoxFlat.new()
+	fill.bg_color = fill_color
+	fill.set_corner_radius_all(2)
+	bar.add_theme_stylebox_override("background", background)
+	bar.add_theme_stylebox_override("fill", fill)

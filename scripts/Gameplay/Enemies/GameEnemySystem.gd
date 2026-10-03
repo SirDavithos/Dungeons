@@ -1,0 +1,374 @@
+class_name GameEnemySystem
+extends RefCounted
+
+const BRUTE_HEALTH_MULTIPLIER: float = 2.4
+
+var game: Node3D
+
+func setup(game_owner: Node3D) -> void:
+	game = game_owner
+
+func get_enemy_spawn_position(index: int) -> Vector3:
+	var wave_total = int(game.get("wave_total"))
+	var count = max(1, wave_total)
+	var angle = TAU * float(index) / float(count)
+	var radius = 12.0 + (index % 3) * 2.0
+	return Vector3(cos(angle) * radius, 1.2, sin(angle) * radius)
+
+func spawn_enemy(is_brute: bool, index: int, is_blocker: bool = false) -> CharacterBody3D:
+	var enemy = CharacterBody3D.new()
+	var enemy_type = "blocker" if is_blocker else ("brute" if is_brute else "raider")
+	enemy.name = "Enemy_%d_%s" % [index, enemy_type]
+	enemy.position = get_enemy_spawn_position(index)
+	enemy.set_meta("alive", true)
+	enemy.set_meta("blocking", false)
+	enemy.set_meta("blocker", is_blocker)
+	var health = 12.0 * (BRUTE_HEALTH_MULTIPLIER if is_brute else 1.0)
+	if is_blocker:
+		health = 18.0
+	enemy.set_meta("health", health)
+	enemy.set_meta("type", enemy_type)
+	enemy.set_meta("move_speed", 2.0 if not is_brute else 1.35)
+	if is_blocker:
+		enemy.set_meta("move_speed", 1.2)
+	enemy.set_meta("damage", 10.0 if not is_brute else 14.0)
+	if is_blocker:
+		enemy.set_meta("damage", 12.0)
+
+	var mesh = MeshInstance3D.new()
+	var box = BoxMesh.new()
+	var size = Vector3(1.0, 1.6, 1.0)
+	if is_brute:
+		size = Vector3(1.4, 2.2, 1.4)
+	if is_blocker:
+		size = Vector3(1.2, 1.8, 1.2)
+	box.size = size
+	mesh.mesh = box
+	var material = StandardMaterial3D.new()
+	if is_blocker:
+		material.albedo_color = Color(0.60, 0.20, 0.90)
+	elif is_brute:
+		material.albedo_color = Color(0.7, 0.18, 0.18)
+	else:
+		material.albedo_color = Color(0.9, 0.22, 0.22)
+	mesh.material_override = material
+	enemy.add_child(mesh)
+
+	var collider = CollisionShape3D.new()
+	var shape = BoxShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	enemy.add_child(collider)
+	var facing_color = Color(0.60, 0.20, 0.90) if is_blocker else (Color(0.7, 0.18, 0.18) if is_brute else Color(0.9, 0.2, 0.2))
+	var weapon_cube = MeshInstance3D.new()
+	weapon_cube.name = "WeaponColorCube"
+	var box_mesh = BoxMesh.new()
+	box_mesh.size = Vector3(0.28, 0.28, 0.28)
+	weapon_cube.mesh = box_mesh
+	weapon_cube.position = Vector3(0.58, 0.0, -0.3)
+	var weapon_material = StandardMaterial3D.new()
+	weapon_material.albedo_color = facing_color
+	weapon_material.emission_enabled = true
+	weapon_material.emission = facing_color
+	weapon_cube.material_override = weapon_material
+	enemy.add_child(weapon_cube)
+	enemy.set_meta("weapon_visual", weapon_cube)
+	game.call("_create_facing_indicator", enemy, facing_color)
+	game.add_child(enemy)
+	return enemy
+
+func spawn_final_boss() -> CharacterBody3D:
+	var boss_enemy = game.get("boss_enemy") as CharacterBody3D
+	if bool(game.get("boss_spawner_active")):
+		return boss_enemy
+	game.set("boss_spawner_active", true)
+	var boss = CharacterBody3D.new()
+	boss.name = "FinalBoss"
+	var goal_position: Vector3 = game.get("goal_position")
+	var spawn_position = goal_position + Vector3(0.0, 2.2, 0.0)
+	var final_room = game.get_node_or_null("GharokFinalRoom")
+	if final_room is CSGBox3D:
+		spawn_position = final_room.global_position + Vector3(0.0, 2.6, 0.0)
+	boss.position = spawn_position
+	boss.set_meta("alive", true)
+	boss.set_meta("health", 180.0)
+	boss.set_meta("max_health", 180.0)
+	boss.set_meta("damage", 22.0)
+	boss.set_meta("move_speed", 1.7)
+	boss.set_meta("boss", true)
+	boss.set_meta("attack_pattern", "slam")
+	boss.set_meta("defeated_by_player", false)
+	boss.set_meta("fell", false)
+
+	var mesh = MeshInstance3D.new()
+	var capsule = CapsuleMesh.new()
+	capsule.radius = 1.1
+	capsule.height = 3.0
+	mesh.mesh = capsule
+	var material = StandardMaterial3D.new()
+	material.albedo_color = Color(0.8, 0.25, 0.9)
+	mesh.material_override = material
+	boss.add_child(mesh)
+	var collider = CollisionShape3D.new()
+	var shape = CapsuleShape3D.new()
+	shape.radius = 1.1
+	shape.height = 3.0
+	collider.shape = shape
+	boss.add_child(collider)
+	game.call("_create_facing_indicator", boss, Color(0.8, 0.25, 0.9))
+	game.add_child(boss)
+	game.set("boss_enemy", boss)
+	var enemies: Array = game.get("enemies")
+	enemies.append(boss)
+	game.set("enemies", enemies)
+	var world_label = game.get("world_label") as Label3D
+	var status_label = game.get("status_label") as Label
+	if world_label != null:
+		world_label.text = str(game.get("current_mission_name")) + " - Jefe final"
+	if status_label != null:
+		status_label.text = "Jefe final: Gharok"
+	return boss
+
+func handle_allied_ai(delta: float) -> void:
+	var player = game.get("player") as CharacterBody3D
+	if player == null:
+		return
+	var allies: Array = game.get("allied_bots")
+	var enemies: Array = game.get("enemies")
+	for ally_index in range(allies.size()):
+		var ally = allies[ally_index] as CharacterBody3D
+		if ally == null or not is_instance_valid(ally):
+			continue
+		if not ally.has_meta("alive") or not ally.get_meta("alive", false):
+			continue
+		var attack_cooldown = float(ally.get_meta("attack_cooldown", 0.0))
+		ally.set_meta("attack_cooldown", max(0.0, attack_cooldown - delta))
+		var follow_offset = Vector3(-1.4 + (ally_index * 0.7), 0.0, 1.2 + (ally_index % 2) * 0.8)
+		var desired_position = player.global_position + follow_offset
+		var to_target = desired_position - ally.global_position
+		to_target.y = 0.0
+		var move_speed = float(ally.get_meta("move_speed", 2.4))
+		if to_target.length() > 0.5:
+			var direction = to_target.normalized()
+			ally.velocity.x = move_toward(ally.velocity.x, direction.x * move_speed, 0.9)
+			ally.velocity.z = move_toward(ally.velocity.z, direction.z * move_speed, 0.9)
+		else:
+			ally.velocity.x = move_toward(ally.velocity.x, 0.0, 0.8)
+			ally.velocity.z = move_toward(ally.velocity.z, 0.0, 0.8)
+		ally.velocity.y -= 18.0 * delta
+		if ally.is_on_floor() and ally.velocity.y < 0.0:
+			ally.velocity.y = 0.0
+		ally.move_and_slide()
+		var target_enemy: CharacterBody3D = null
+		var nearest_dist = INF
+		for enemy in enemies:
+			if enemy == null or not is_instance_valid(enemy):
+				continue
+			if not enemy.has_meta("alive") or not enemy.get_meta("alive", false):
+				continue
+			var dist = ally.global_position.distance_to(enemy.global_position)
+			if dist < nearest_dist:
+				nearest_dist = dist
+				target_enemy = enemy
+		if target_enemy != null and nearest_dist <= 2.8:
+			var to_enemy = target_enemy.global_position - ally.global_position
+			to_enemy.y = 0.0
+			if to_enemy.length() > 0.001:
+				ally.look_at(target_enemy.global_position, Vector3.UP)
+			if nearest_dist <= 1.8 and float(ally.get_meta("attack_cooldown", 0.0)) <= 0.0:
+				var incoming = float(ally.get_meta("damage", 8.0))
+				var target_health = float(target_enemy.get_meta("health", 12.0)) - incoming
+				target_enemy.set_meta("health", target_health)
+				ally.set_meta("attack_cooldown", 0.85)
+				if target_health <= 0.0:
+					target_enemy.set_meta("alive", false)
+					target_enemy.set_meta("defeated_by_player", true)
+					target_enemy.visible = false
+					target_enemy.position.y = -100.0
+					game.set("enemies_killed", int(game.get("enemies_killed")) + 1)
+					game.set("wave_kills", int(game.get("wave_kills")) + 1)
+					if game.get("boss_enemy") == target_enemy:
+						game.set("boss_enemy", null)
+						game.set("boss_spawner_active", false)
+				else:
+					if target_enemy.has_meta("blocker") and target_enemy.get_meta("blocker", false):
+						ally.set_meta("blocking", true)
+					else:
+						ally.set_meta("blocking", false)
+				if target_enemy.has_meta("blocking") and target_enemy.get_meta("blocking", false):
+					ally.velocity.x = move_toward(ally.velocity.x, 0.0, 0.6)
+					ally.velocity.z = move_toward(ally.velocity.z, 0.0, 0.6)
+		else:
+			ally.set_meta("blocking", false)
+		game.call("_update_ally_health_bar", ally)
+
+func handle_enemy_ai(delta: float) -> void:
+	var boss_enemy = game.get("boss_enemy") as CharacterBody3D
+	if boss_enemy != null and is_instance_valid(boss_enemy):
+		_boss_ai(delta)
+	var player = game.get("player") as CharacterBody3D
+	if player == null:
+		return
+	var enemies: Array = game.get("enemies")
+	for enemy in enemies:
+		if enemy == null or not is_instance_valid(enemy) or enemy == boss_enemy:
+			continue
+		if not enemy.has_meta("alive") or not enemy.get_meta("alive", false):
+			continue
+		if float(game.get("enemy_stagger_timer")) > 0.0:
+			enemy.velocity = Vector3.ZERO
+			enemy.move_and_slide()
+			continue
+		var target = _get_enemy_target(enemy)
+		if target == null:
+			continue
+		var delta_to_target = target.global_position - enemy.global_position
+		delta_to_target.y = 0.0
+		var distance = delta_to_target.length()
+		var desired_direction = delta_to_target.normalized() if distance > 0.01 else Vector3.ZERO
+		var avoidance_direction = _get_enemy_avoidance_direction(enemy, desired_direction)
+		var separation = Vector3.ZERO
+		for other_enemy in enemies:
+			if other_enemy == null or not is_instance_valid(other_enemy) or other_enemy == enemy:
+				continue
+			if not other_enemy.has_meta("alive") or not other_enemy.get_meta("alive", false):
+				continue
+			var diff = enemy.global_position - other_enemy.global_position
+			diff.y = 0.0
+			var dist = diff.length()
+			if dist > 0.0 and dist < 1.25:
+				separation += diff.normalized() * (1.25 - dist)
+		var move_speed = float(enemy.get_meta("move_speed", 2.2))
+		if enemy.get_meta("blocker", false):
+			move_speed = 0.8
+			if distance <= 3.0:
+				enemy.set_meta("blocking", true)
+				_set_enemy_color(enemy, Color(0.18, 0.42, 1.0))
+			else:
+				enemy.set_meta("blocking", false)
+				_set_enemy_color(enemy, Color(0.60, 0.20, 0.90))
+		var movement_direction = (avoidance_direction + separation * 1.8).normalized()
+		enemy.velocity.x = move_toward(enemy.velocity.x, movement_direction.x * move_speed, 0.9)
+		enemy.velocity.z = move_toward(enemy.velocity.z, movement_direction.z * move_speed, 0.9)
+		enemy.velocity.y -= 18.0 * delta
+		if enemy.is_on_floor() and enemy.velocity.y < 0.0:
+			enemy.velocity.y = 0.0
+		enemy.look_at(target.global_position, Vector3.UP)
+		enemy.move_and_slide()
+		if distance <= 2.3 and float(game.get("enemy_attack_timer")) <= 0.0:
+			game.call("_enemy_attack", enemy, target)
+
+func _get_enemy_target(enemy: CharacterBody3D) -> CharacterBody3D:
+	var player = game.get("player") as CharacterBody3D
+	var selected_target = player
+	var selected_distance = INF
+	if player != null:
+		selected_distance = enemy.global_position.distance_to(player.global_position)
+	for ally in game.get("allied_bots") as Array:
+		if ally == null or not is_instance_valid(ally):
+			continue
+		if not ally.has_meta("alive") or not ally.get_meta("alive", false):
+			continue
+		var distance = enemy.global_position.distance_to(ally.global_position)
+		if distance < selected_distance:
+			selected_distance = distance
+			selected_target = ally
+	return selected_target
+
+func _boss_ai(delta: float) -> void:
+	var boss_enemy = game.get("boss_enemy") as CharacterBody3D
+	if boss_enemy == null or not is_instance_valid(boss_enemy):
+		return
+	if not boss_enemy.has_meta("alive") or not boss_enemy.get_meta("alive", false):
+		return
+	if float(game.get("enemy_stagger_timer")) > 0.0:
+		boss_enemy.velocity = Vector3.ZERO
+		boss_enemy.move_and_slide()
+		return
+	var target = game.get("player") as CharacterBody3D
+	var target_distance = INF
+	if target != null:
+		target_distance = boss_enemy.global_position.distance_to(target.global_position)
+	for ally in game.get("allied_bots") as Array:
+		if ally == null or not is_instance_valid(ally):
+			continue
+		if not ally.has_meta("alive") or not ally.get_meta("alive", false):
+			continue
+		var distance_to_ally = boss_enemy.global_position.distance_to(ally.global_position)
+		if distance_to_ally < target_distance:
+			target_distance = distance_to_ally
+			target = ally
+	if target == null:
+		return
+	var delta_to_target = target.global_position - boss_enemy.global_position
+	delta_to_target.y = 0.0
+	var distance = delta_to_target.length()
+	var boss_attack_timer = max(0.0, float(game.get("boss_attack_timer")) - delta)
+	game.set("boss_attack_timer", boss_attack_timer)
+	boss_enemy.look_at(target.global_position, Vector3.UP)
+	if distance > 3.5:
+		var move_speed = float(boss_enemy.get_meta("move_speed", 1.7))
+		var direction = delta_to_target.normalized()
+		boss_enemy.velocity.x = move_toward(boss_enemy.velocity.x, direction.x * move_speed, 1.0)
+		boss_enemy.velocity.z = move_toward(boss_enemy.velocity.z, direction.z * move_speed, 1.0)
+	else:
+		boss_enemy.velocity.x = move_toward(boss_enemy.velocity.x, 0.0, 1.4)
+		boss_enemy.velocity.z = move_toward(boss_enemy.velocity.z, 0.0, 1.4)
+	boss_enemy.velocity.y -= 18.0 * delta
+	if boss_enemy.is_on_floor() and boss_enemy.velocity.y < 0.0:
+		boss_enemy.velocity.y = 0.0
+	boss_enemy.move_and_slide()
+	if distance <= 4.4 and boss_attack_timer <= 0.0:
+		var pattern = "slam"
+		if float(boss_enemy.get_meta("health", 180.0)) <= 80.0:
+			pattern = "charge"
+		elif float(boss_enemy.get_meta("health", 180.0)) <= 130.0:
+			pattern = "sweep"
+		boss_enemy.set_meta("attack_pattern", pattern)
+		game.call("_enemy_attack", boss_enemy, target)
+		game.set("boss_attack_timer", 1.8)
+
+func _get_enemy_avoidance_direction(enemy: CharacterBody3D, desired_direction: Vector3) -> Vector3:
+	if desired_direction.length_squared() < 0.0001:
+		return Vector3.ZERO
+	var samples: Array[Vector3] = [
+		desired_direction,
+		desired_direction.rotated(Vector3.UP, deg_to_rad(35.0)),
+		desired_direction.rotated(Vector3.UP, deg_to_rad(-35.0)),
+		Vector3(desired_direction.z, 0.0, -desired_direction.x).normalized(),
+		Vector3(-desired_direction.z, 0.0, desired_direction.x).normalized(),
+	]
+	var space_state = game.get_world_3d().direct_space_state
+	var enemies: Array = game.get("enemies")
+	var best_direction = desired_direction
+	for sample in samples:
+		var target_point = enemy.global_position + sample * 1.8
+		var query = PhysicsRayQueryParameters3D.create(enemy.global_position + Vector3(0.0, 0.5, 0.0), target_point + Vector3(0.0, 0.5, 0.0))
+		query.exclude = [enemy.get_rid()]
+		for other_enemy in enemies:
+			if other_enemy != null and is_instance_valid(other_enemy) and other_enemy != enemy:
+				query.exclude.append(other_enemy.get_rid())
+		var result = space_state.intersect_ray(query)
+		if not result.has("collider"):
+			best_direction = sample
+			break
+	return best_direction.normalized()
+
+func _set_enemy_color(enemy: CharacterBody3D, color: Color) -> void:
+	for child in enemy.get_children():
+		if child is MeshInstance3D:
+			var mesh = child as MeshInstance3D
+			if mesh.name == "WeaponColorCube":
+				var weapon_material = mesh.material_override as StandardMaterial3D
+				if weapon_material == null:
+					weapon_material = StandardMaterial3D.new()
+					mesh.material_override = weapon_material
+				weapon_material.albedo_color = color
+				weapon_material.emission_enabled = true
+				weapon_material.emission = color
+				continue
+			if mesh.material_override is StandardMaterial3D:
+				var material = mesh.material_override as StandardMaterial3D
+				material.albedo_color = color
+				material.emission_enabled = true
+				material.emission = color
