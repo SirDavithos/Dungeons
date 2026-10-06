@@ -105,6 +105,13 @@ func _on_next_pressed() -> void:
 	else:
 		_on_save_pressed()
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if current_step > 0:
+			_on_previous_pressed()
+		else:
+			_on_back_pressed()
+
 func update_step() -> void:
 	previous_button.disabled = current_step == 0
 	next_button.visible = current_step < 3

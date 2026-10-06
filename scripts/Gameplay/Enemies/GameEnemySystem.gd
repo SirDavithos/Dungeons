@@ -2,6 +2,9 @@ class_name GameEnemySystem
 extends RefCounted
 
 const BRUTE_HEALTH_MULTIPLIER: float = 2.4
+const ALLY_ENGAGE_RADIUS: float = 7.0
+const ALLY_FOLLOW_DISTANCE: float = 5.5
+const ALLY_ATTACK_DISTANCE: float = 1.8
 
 var game: Node3D
 
@@ -145,6 +148,36 @@ func handle_allied_ai(delta: float) -> void:
 		ally.set_meta("attack_cooldown", max(0.0, attack_cooldown - delta))
 		var follow_offset = Vector3(-1.4 + (ally_index * 0.7), 0.0, 1.2 + (ally_index % 2) * 0.8)
 		var desired_position = player.global_position + follow_offset
+		var target_enemy: CharacterBody3D = null
+		var nearest_dist = INF
+		for enemy in enemies:
+			if enemy == null or not is_instance_valid(enemy):
+				continue
+			if not enemy.has_meta("alive") or not enemy.get_meta("alive", false):
+				continue
+			if enemy.global_position.distance_to(player.global_position) > ALLY_ENGAGE_RADIUS:
+				continue
+			var dist = ally.global_position.distance_to(enemy.global_position)
+			if dist < nearest_dist:
+				nearest_dist = dist
+				target_enemy = enemy
+		var ally_to_player = ally.global_position.distance_to(player.global_position)
+		var ranged_weapon: Dictionary = ally.get_meta("ranged_weapon", {})
+		var ranged_mode = str(ranged_weapon.get("attack_mode", ""))
+		var archetype = str(ally.get_meta("archetype", "físico"))
+		var is_mage = archetype in ["mágico", "magical"]
+		var can_use_ranged = false
+		if ranged_mode == "bow" and archetype in ["físico", "physical"]:
+			can_use_ranged = int(ranged_weapon.get("ammo", 0)) > 0
+		elif ranged_mode == "arcane_focus" and is_mage:
+			can_use_ranged = float(ally.get_meta("mana", 0.0)) >= float(ranged_weapon.get("mana_cost", 0.0))
+		var attack_range = float(ranged_weapon.get("attack_range", ALLY_ATTACK_DISTANCE)) if can_use_ranged else ALLY_ATTACK_DISTANCE
+		var desired_attack_distance = minf(5.0, attack_range * 0.35) if can_use_ranged else ALLY_ATTACK_DISTANCE
+		if target_enemy != null and ally_to_player <= ALLY_FOLLOW_DISTANCE:
+			var to_enemy = target_enemy.global_position - ally.global_position
+			to_enemy.y = 0.0
+			if to_enemy.length() > desired_attack_distance:
+				desired_position = target_enemy.global_position - to_enemy.normalized() * desired_attack_distance
 		var to_target = desired_position - ally.global_position
 		to_target.y = 0.0
 		var move_speed = float(ally.get_meta("move_speed", 2.4))
@@ -159,27 +192,27 @@ func handle_allied_ai(delta: float) -> void:
 		if ally.is_on_floor() and ally.velocity.y < 0.0:
 			ally.velocity.y = 0.0
 		ally.move_and_slide()
-		var target_enemy: CharacterBody3D = null
-		var nearest_dist = INF
-		for enemy in enemies:
-			if enemy == null or not is_instance_valid(enemy):
-				continue
-			if not enemy.has_meta("alive") or not enemy.get_meta("alive", false):
-				continue
-			var dist = ally.global_position.distance_to(enemy.global_position)
-			if dist < nearest_dist:
-				nearest_dist = dist
-				target_enemy = enemy
-		if target_enemy != null and nearest_dist <= 2.8:
+		if target_enemy != null and is_instance_valid(target_enemy):
+			nearest_dist = ally.global_position.distance_to(target_enemy.global_position)
+		if target_enemy != null and nearest_dist <= attack_range:
 			var to_enemy = target_enemy.global_position - ally.global_position
 			to_enemy.y = 0.0
 			if to_enemy.length() > 0.001:
 				ally.look_at(target_enemy.global_position, Vector3.UP)
-			if nearest_dist <= 1.8 and float(ally.get_meta("attack_cooldown", 0.0)) <= 0.0:
+			if float(ally.get_meta("attack_cooldown", 0.0)) <= 0.0:
 				var incoming = float(ally.get_meta("damage", 8.0))
+				if can_use_ranged:
+					incoming += float(ranged_weapon.get("damage", 0.0))
+					if ranged_mode == "bow":
+						ranged_weapon["ammo"] = int(ranged_weapon.get("ammo", 0)) - 1
+					else:
+						ally.set_meta("mana", float(ally.get_meta("mana", 0.0)) - float(ranged_weapon.get("mana_cost", 0.0)))
+					ally.set_meta("ranged_weapon", ranged_weapon)
+					game.call("_show_ranged_projectile", target_enemy, ranged_weapon.get("icon_color", Color.WHITE), ally)
 				var target_health = float(target_enemy.get_meta("health", 12.0)) - incoming
 				target_enemy.set_meta("health", target_health)
-				ally.set_meta("attack_cooldown", 0.85)
+				var cooldown = 0.85 / maxf(0.25, float(ranged_weapon.get("attack_speed", 1.0))) if can_use_ranged else 0.85
+				ally.set_meta("attack_cooldown", cooldown)
 				if target_health <= 0.0:
 					target_enemy.set_meta("alive", false)
 					target_enemy.set_meta("defeated_by_player", true)

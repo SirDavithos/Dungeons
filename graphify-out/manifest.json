@@ -1,0 +1,80 @@
+{
+  ".vscode/settings.json": {
+    "mtime": 1790347466.0229578,
+    "seen": 1791038210.824878,
+    "ast_hash": "48d3053d22e02017f1095263b6d085ec",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1790693599.2663121,
+    "seen": 1791038210.824883,
+    "ast_hash": "72ced498cec4a4516d31fd131388d089",
+    "semantic_hash": ""
+  },
+  "Fundamentos.txt": {
+    "mtime": 1790690892.6462195,
+    "seen": 1791038210.8248851,
+    "ast_hash": "afdfc4665c798531368943bb88c886a7",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1790693599.2663121,
+    "seen": 1791038210.8248863,
+    "ast_hash": "61dceba55fa4e766ce12e667d09db4f2",
+    "semantic_hash": ""
+  },
+  "docs/CONTENT_ARCHITECTURE.md": {
+    "mtime": 1791037090.2407753,
+    "seen": 1791038210.8248873,
+    "ast_hash": "e3d87bbdb78d025330b1bcdf330d3d0b",
+    "semantic_hash": ""
+  },
+  "docs/DEVELOPMENT_ROADMAP.md": {
+    "mtime": 1791037090.2257378,
+    "seen": 1791038210.8248882,
+    "ast_hash": "0cadf0a336a8252ddccd1fdc46749451",
+    "semantic_hash": ""
+  },
+  "docs/PROJECT_STRUCTURE.md": {
+    "mtime": 1791037090.2237334,
+    "seen": 1791038210.82489,
+    "ast_hash": "bb5db0ab2b3f48b3f584fa6276799140",
+    "semantic_hash": ""
+  },
+  "extras/README.md": {
+    "mtime": 1789860332.9271657,
+    "seen": 1791038210.8248906,
+    "ast_hash": "110ab1892e76ff1ae777053e0b93a6a7",
+    "semantic_hash": ""
+  },
+  "icon.svg": {
+    "mtime": 1789848528.5250928,
+    "seen": 1791038210.8248918,
+    "ast_hash": "a16f2eed1b4496c4abf03d329708ba09",
+    "semantic_hash": ""
+  },
+  "extras/music/th06_01.wav": {
+    "mtime": 1789923085.1827009,
+    "seen": 1791038210.824893,
+    "ast_hash": "9fc00d1ea675ee1628c26110d1284317",
+    "semantic_hash": ""
+  },
+  "extras/music/th06_06.wav": {
+    "mtime": 1789923450.356892,
+    "seen": 1791038210.8248942,
+    "ast_hash": "e2a9bcaa1221631f0b137941f8d2c92d",
+    "semantic_hash": ""
+  },
+  "extras/music/th06_08.wav": {
+    "mtime": 1789923450.5396068,
+    "seen": 1791038210.8248951,
+    "ast_hash": "92aff692cd58aa00bad988fd6920730a",
+    "semantic_hash": ""
+  },
+  "extras/music/th06_12.wav": {
+    "mtime": 1789923450.630963,
+    "seen": 1791038210.8248963,
+    "ast_hash": "f7b5e95389ade49c6e28c129bd4332be",
+    "semantic_hash": ""
+  }
+}

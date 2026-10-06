@@ -19,15 +19,123 @@ var party_panel: VBoxContainer
 var quick_inventory_panel: HBoxContainer
 var quick_inventory_slots: Array[Button] = []
 var quick_inventory_message: Label
+var pause_overlay: ColorRect
+var pause_resume_button: Button
+var action_progress_panel: PanelContainer
+var action_progress_label: Label
+var action_progress_bar: ProgressBar
 
 func setup(game_owner: Node, kill_target: float) -> void:
 	game = game_owner
 	mission_kill_target = kill_target
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	game.add_child(self)
 	_create_party_hud()
 	_create_quick_inventory_hud()
 	_create_hud()
+	_create_action_progress()
+	_create_pause_menu()
 	refresh()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	if result_panel != null and result_panel.visible:
+		return
+	_set_paused(not get_tree().paused)
+	get_viewport().set_input_as_handled()
+
+func _set_paused(paused: bool) -> void:
+	get_tree().paused = paused
+	pause_overlay.visible = paused
+	if paused:
+		pause_resume_button.grab_focus()
+	else:
+		get_viewport().gui_release_focus()
+
+func _create_pause_menu() -> void:
+	pause_overlay = ColorRect.new()
+	pause_overlay.name = "PauseOverlay"
+	pause_overlay.color = Color(0.015, 0.02, 0.025, 0.82)
+	pause_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pause_overlay.visible = false
+	pause_overlay.z_index = 100
+	add_child(pause_overlay)
+
+	var center = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pause_overlay.add_child(center)
+
+	var panel = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(360.0, 0.0)
+	center.add_child(panel)
+
+	var content = VBoxContainer.new()
+	content.add_theme_constant_override("separation", 14)
+	panel.add_child(content)
+
+	var title = Label.new()
+	title.text = "Partida en pausa"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 30)
+	content.add_child(title)
+
+	pause_resume_button = _make_pause_button("Continuar")
+	pause_resume_button.pressed.connect(func(): _set_paused(false))
+	content.add_child(pause_resume_button)
+
+	var retry_button = _make_pause_button("Reintentar misión")
+	retry_button.pressed.connect(_retry_from_pause)
+	content.add_child(retry_button)
+
+	var lobby_button = _make_pause_button("Volver al lobby")
+	lobby_button.pressed.connect(_return_to_lobby_from_pause)
+	content.add_child(lobby_button)
+
+func _make_pause_button(button_text: String) -> Button:
+	var button = Button.new()
+	button.text = button_text
+	button.custom_minimum_size = Vector2(0.0, 48.0)
+	return button
+
+func _retry_from_pause() -> void:
+	_set_paused(false)
+	game.call("_on_retry_pressed")
+
+func _return_to_lobby_from_pause() -> void:
+	_set_paused(false)
+	game.call("_on_return_to_lobby")
+
+func _create_action_progress() -> void:
+	action_progress_panel = PanelContainer.new()
+	action_progress_panel.name = "ActionProgress"
+	action_progress_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	action_progress_panel.offset_left = -180.0
+	action_progress_panel.offset_top = -126.0
+	action_progress_panel.offset_right = 180.0
+	action_progress_panel.offset_bottom = -72.0
+	action_progress_panel.visible = false
+	action_progress_panel.z_index = 20
+	add_child(action_progress_panel)
+	var content = VBoxContainer.new()
+	content.add_theme_constant_override("separation", 4)
+	action_progress_panel.add_child(content)
+	action_progress_label = Label.new()
+	action_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(action_progress_label)
+	action_progress_bar = ProgressBar.new()
+	action_progress_bar.show_percentage = false
+	action_progress_bar.custom_minimum_size = Vector2(300.0, 16.0)
+	content.add_child(action_progress_bar)
+
+func set_action_progress(action_name: String, progress: float) -> void:
+	action_progress_label.text = action_name
+	action_progress_bar.value = clampf(progress, 0.0, 1.0) * 100.0
+	action_progress_panel.visible = true
+
+func clear_action_progress() -> void:
+	if action_progress_panel != null:
+		action_progress_panel.visible = false
 
 func _create_hud() -> void:
 	var root = MarginContainer.new()
@@ -316,9 +424,15 @@ func _update_quick_inventory_hud() -> void:
 			selected_item_index = mini(quick_consumable_index, category_items.size() - 1)
 		var item = category_items[selected_item_index]
 		var selection_text = "%d/%d" % [selected_item_index + 1, category_items.size()] if index == 3 else ""
-		slot.text = "%d\n%s\n%s %s" % [index + 1, category_name, str(item.get("name", "Objeto")), selection_text]
+		var resource_text = ""
+		if str(item.get("attack_mode", "")) == "bow":
+			resource_text = "Flechas: %d/%d" % [int(item.get("ammo", 0)), int(item.get("max_ammo", 15))]
+		elif str(item.get("attack_mode", "")) == "arcane_focus":
+			resource_text = "Maná: %.0f" % float(game.get("player_mana"))
+		slot.text = "%d\n%s\n%s %s\n%s" % [index + 1, category_name, str(item.get("name", "Objeto")), selection_text, resource_text]
 
 func show_result(result: String) -> void:
+	clear_action_progress()
 	result_panel.visible = true
 	quick_inventory_panel.visible = false
 	quick_inventory_message.visible = false
@@ -356,6 +470,8 @@ func _update_party_member_hud(character: CharacterBody3D) -> void:
 		var resource_kind = "mana" if str(selected_data.get("archetype", "físico")) == "mágico" else "energy"
 		resource_maximum = float(selected_data.get("max_mana" if resource_kind == "mana" else "max_energy", 80.0 if resource_kind == "mana" else 100.0))
 		resource_current = float(selected_data.get("mana" if resource_kind == "mana" else "energy", resource_maximum))
+		if resource_kind == "mana":
+			resource_current = float(game.get("player_mana"))
 		_style_party_bar(resource_bar, Color(0.2, 0.48, 0.95) if resource_kind == "mana" else Color(0.95, 0.72, 0.16))
 	else:
 		_style_party_bar(resource_bar, Color(0.95, 0.72, 0.16))

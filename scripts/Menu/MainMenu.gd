@@ -26,27 +26,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_quit_pressed()
 
 func _apply_language_labels() -> void:
-	var game_state = get_node_or_null("/root/GameState")
-	var selected_language = "Español"
-	if game_state != null and game_state.language in ["Español", "English"]:
-		selected_language = game_state.language
-
-	if selected_language == "English":
-		title_label.text = "DUNGEONS"
-		subtitle_label.text = "The Last Bastion"
-		start_button.text = "Play solo"
-		multiplayer_button.text = "Multiplayer"
-		settings_button.text = "Settings"
-		extras_button.text = "Extras"
-		quit_button.text = "Quit"
-	else:
-		title_label.text = "DUNGEONS"
-		subtitle_label.text = "The Last Bastion"
-		start_button.text = "Jugar solo"
-		multiplayer_button.text = "Multijugador"
-		settings_button.text = "Configuración"
-		extras_button.text = "Extras"
-		quit_button.text = "Salir"
+	title_label.text = tr("UI_GAME_TITLE")
+	subtitle_label.text = tr("UI_GAME_SUBTITLE")
+	start_button.text = tr("UI_PLAY_SOLO")
+	multiplayer_button.text = tr("UI_MULTIPLAYER")
+	settings_button.text = tr("UI_SETTINGS")
+	extras_button.text = tr("UI_EXTRAS")
+	quit_button.text = tr("UI_QUIT")
 
 func _on_start_pressed() -> void:
 	var game_state = get_node_or_null("/root/GameState")

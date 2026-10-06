@@ -32,6 +32,10 @@ func _init() -> void:
 		ItemCatalog.create_item("helmet_iron"),
 		ItemCatalog.create_item("armor_leather"),
 		ItemCatalog.create_item("ring_ruby"),
+		ItemCatalog.create_item("longbow"),
+		ItemCatalog.create_item("wand"),
+		ItemCatalog.create_item("staff"),
+		ItemCatalog.create_item("hatchet"),
 	])
 	# Legacy alias: chest remains available to old callers, but both are one container.
 	chest = inventory
@@ -85,7 +89,8 @@ func can_equip(item: Dictionary, slot_name: String) -> bool:
 		return false
 	var item_group = str(item.get("slot_type", "inventory"))
 	var slot_group = get_slot_group(slot_name)
-	if item_group != slot_group:
+	var compatible_slot = item_group == slot_group or (item_group == "weapon" and slot_group in ["weapon_1", "weapon_2"])
+	if not compatible_slot:
 		return false
 	var required_slots := int(item.get("occupied_slots", 1))
 	var group_slots: Array = []

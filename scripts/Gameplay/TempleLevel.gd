@@ -1,5 +1,7 @@
 extends Game
 
+const GameVisualsScript = preload("res://scripts/Gameplay/Systems/GameVisuals.gd")
+
 var temple_ritual_started: bool = false
 var guardians_defeated: bool = false
 
@@ -46,10 +48,6 @@ func _spawn_initial_guardians() -> void:
 		var guardian = _spawn_enemy(index == 0, index, false) # El primero será un Bruto (rojo)
 		guardian.position = guardian_positions[index]
 		enemies.append(guardian)
-		
-	if enemy_health_bar != null:
-		enemy_health_bar.max_value = float(wave_total)
-		enemy_health_bar.value = 0.0
 
 func _process(delta: float) -> void:
 	# FASE 1: Monitorear la derrota de la guardia inicial en el suelo
@@ -199,6 +197,7 @@ func _spawn_ritual_boss() -> void:
 	boss.set_meta("defeated_by_player", false)
 	boss.set_meta("fell", false)
 
+	var game_visuals = GameVisualsScript.new()
 	game_visuals.add_boss_model(boss, Color(0.2, 0.7, 0.95), 1.3, 3.2, true)
 	add_child(boss)
 	boss_enemy = boss

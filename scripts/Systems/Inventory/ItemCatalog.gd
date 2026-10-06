@@ -4,9 +4,17 @@ extends RefCounted
 static func create_item(item_id: String) -> Dictionary:
 	match item_id:
 		"short_sword":
-			return ItemData.create(item_id, "Espada corta", "weapon", "weapon_1", 2.5, Color(0.15, 0.65, 0.95), 1, 4.0, 1.25, 0.0, 80, 45)
+			return ItemData.create(item_id, "Espada corta", "weapon", "weapon", 2.5, Color(0.15, 0.65, 0.95), 1, 4.0, 1.25, 0.0, 80, 45)
 		"greatsword":
 			return ItemData.create(item_id, "Mandoble", "weapon", "weapon_2", 7.5, Color(0.95, 0.45, 0.12), 2, 10.0, 0.8, 0.0, 120, 90)
+		"longbow":
+			return ItemData.create(item_id, "Arco largo", "weapon", "weapon", 2.5, Color(0.55, 0.34, 0.17), 1, 8.0, 1.0, 0.0, 80, 65, {}, 18.0, "bow", 15)
+		"wand":
+			return ItemData.create(item_id, "Varita arcana", "weapon", "weapon", 0.8, Color(0.35, 0.62, 0.95), 1, 7.0, 1.0, 0.0, 55, 70, {}, 14.0, "arcane_focus", 0, 8.0)
+		"staff":
+			return ItemData.create(item_id, "Bastón arcano", "weapon", "weapon", 3.5, Color(0.48, 0.38, 0.75), 2, 11.0, 0.8, 0.0, 90, 110, {}, 17.0, "arcane_focus", 0, 12.0)
+		"hatchet":
+			return ItemData.create(item_id, "Hacha de mano", "weapon", "weapon", 1.8, Color(0.58, 0.38, 0.2), 1, 6.0, 1.1, 0.0, 65, 35, {}, 2.8)
 		"shield_wood":
 			return ItemData.create(item_id, "Escudo de madera", "shield", "weapon_1", 4.0, Color(0.45, 0.28, 0.12), 1, 0.0, 1.0, 5.0, 90, 50)
 		"helmet_iron":
@@ -29,6 +37,7 @@ static func shop_stock() -> Array:
 	return [
 		create_item("potion_strength"), create_item("potion_swiftness"),
 		create_item("bandage"), create_item("short_sword"),
-		create_item("greatsword"), create_item("shield_wood"), create_item("helmet_iron"),
+		create_item("greatsword"), create_item("longbow"), create_item("wand"),
+		create_item("staff"), create_item("shield_wood"), create_item("helmet_iron"),
 		create_item("armor_leather"), create_item("scroll_fire"),
 	]

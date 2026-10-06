@@ -1,7 +1,5 @@
 extends Control
 
-const CampaignRouterResource = preload("res://scripts/Campaign/CampaignRouter.gd")
-
 @onready var title_label: Label = $Margin/VBox/Title
 @onready var character_button: Button = %CharacterButton
 @onready var inventory_button: Button = %InventoryButton
@@ -315,16 +313,11 @@ func _update_mission_text() -> void:
 
 func _start_selected_mission() -> void:
 	var game_state = get_node_or_null("/root/GameState")
-	if game_state == null:
-		push_error("GameState no está disponible para iniciar la campaña")
-		return
-	var mission = CampaignRouterResource.get_current_mission(game_state)
-	if mission == null:
-		if not CampaignRouterResource.start_campaign(game_state, &"last_bastion", StringName(game_state.selected_mission_id)):
-			push_error("No se encontró un nivel válido para iniciar")
-			return
-		mission = CampaignRouterResource.get_current_mission(game_state)
-	if mission == null or mission.scene == null:
-		push_error("La definición del nivel no tiene una escena asignada")
-		return
-	get_tree().change_scene_to_packed(mission.scene)
+	var target_scene = "res://scenes/Gameplay/BastionLevel.tscn"
+	if game_state != null:
+		match game_state.selected_mission_id:
+			"gharok":
+				target_scene = "res://scenes/Gameplay/GharokLevel.tscn"
+			"temple":
+				target_scene = "res://scenes/Gameplay/TempleLevel.tscn"
+	get_tree().change_scene_to_file(target_scene)

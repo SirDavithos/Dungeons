@@ -17,6 +17,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+LocalizationManager="*res://scripts/Core/LocalizationManager.gd"
 GameState="*res://scripts/Core/GameState.gd"
 CharacterManager="*res://scripts/Core/CharacterManager.gd"
 AudioManager="*res://scripts/Core/AudioManager.gd"
@@ -32,6 +33,10 @@ window/stretch/aspect="expand"
 [dotnet]
 
 project/assembly_name="Dungeons"
+
+[internationalization]
+
+locale/translations=PackedStringArray("res://translations/ui.en.translation", "res://translations/ui.es.translation")
 
 [physics]
 

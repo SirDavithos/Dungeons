@@ -139,7 +139,6 @@ func _update_player_inventory() -> void:
 		var icon = InventoryItemIcon.new()
 		icon.setup(system.inventory[item_index], "inventory", item_index)
 		player_inventory_list.add_child(icon)
-	var separator = Label.new()
 
 func _get_item_description(item: Dictionary) -> String:
 	var item_type = str(item.get("type", ""))

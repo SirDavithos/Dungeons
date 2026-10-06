@@ -6,9 +6,15 @@ Guía rápida para localizar responsabilidades, decidir dónde añadir código y
 
 ```text
 assets/                         Recursos del juego: audio, fuentes, modelos y texturas
-extras/                         Contenido opcional: galería, lore y música
+extras/                         Contenido opcional: galería, lore, música y coleccionables desbloqueables
+  lore/                         Páginas, libros y documentos del mundo
+  gallery/                      Imágenes y rollos de pintura
+  music/                        Temas de zona y pistas desbloqueables
+  catalog/                      Catálogo de extras y estado de descubrimiento
+mods/                           Paquetes de mods por ID, con manifiesto y contenido
 resources/                      Definiciones y recursos de contenido por dominio
   campaigns/                    Campañas y misiones en formato .tres
+translations/                    Catálogos CSV de traducción; claves estables por idioma
 scenes/                         Escenas Godot organizadas por flujo o dominio
   Campaign/                     Flujo de campaña, lobby, misiones y equipo
   Character/                    Creación, selección y ficha de personaje
@@ -16,24 +22,43 @@ scenes/                         Escenas Godot organizadas por flujo o dominio
   Menu/                         Menú principal y extras
   Multiplayer/                  Salas y selección multijugador
   Settings/                     Pantallas de configuración
+    ModsManager.tscn             Administrador de mods (objetivo, aún no implementado)
 scripts/                        Código GDScript organizado por responsabilidad
   Campaign/                     Catálogo, definición y router de campaña
-    Data/                       Definiciones de campaña y misión
+    Data/                       Definiciones de campaña, misión y eventos
   Character/                    Datos y flujo de personajes
-  Core/                         Estado global y servicios de sesión
+  Core/                         Estado global, servicios de sesión y LocalizationManager
+    GameState.gd                Estado persistido de sesión, dificultad y desbloqueos
   Gameplay/                     Coordinación de partida y reglas de nivel
+    Director/                   Dirección de la partida, presión, perfiles y modo activo
+      GameDirector.gd           Director del juego: presión, horda, dieta de amenaza y decisiones de spawn
+      GameModeDefinition.gd     Definición de arena, versus u otro modo
+      DirectorProfile.gd        Perfil de ritmo, presión y composición de especials
+      DifficultyDefinition.gd   Perfil de dificultad: fácil, normal, difícil, experto
+      MatchRules.gd             Reglas de victoria, equipos, duración y objetivos
     Enemies/                    IA, fábrica/spawn y tipos de enemigo
+      EnemySpecialRole.gd       Roles de apoyo: grabber, horde-puller, disruptor, igniter, tank
     HUD/                        HUD de partida y paneles de estado
-    Missions/                    Flujo objetivo y lógica por misión
+    Missions/                    Flujo objetivo, segmentos, eventos y cierre de misión
     Systems/                    Cámara, oclusión, orbes y utilidades visuales
+    Combat/                     Daño, estados temporales y reacciones comunes de actores
   Menu/                         Menús y configuración
   Multiplayer/                  Interfaz y coordinación de salas
   Systems/                      Sistemas compartidos del juego
     Inventory/                  Catálogo, datos y widgets del inventario
+    CurrencySystem.gd           Conversión y normalización de oro, plata y cobre
+    Mods/                       Descubrimiento, manifiestos, carga y compatibilidad de mods
+    Extras/                     Catálogo de lore, galería y música desbloqueables
+      ExtrasCatalog.gd          Datos del contenido por tipo y regla de desbloqueo
+      ExtrasUnlockManager.gd    Persistencia y validación de elementos desbloqueados
   UI/                           Controles reutilizables sin reglas de dominio
 ```
 
-`project.godot` declara los autoloads globales: `GameState`, `CharacterManager`, `AudioManager`, `MenuTheme`, `RoomManager` e `InventoryController`. Si se añade o elimina uno, actualizar este mapa y revisar quién depende de él.
+`project.godot` declara los autoloads globales: `LocalizationManager`, `GameState`, `CharacterManager`, `AudioManager`, `MenuTheme`, `RoomManager` e `InventoryController`. Si se añade o elimina uno, actualizar este mapa y revisar quién depende de él.
+
+### Localización
+
+El idioma se selecciona en Ajustes y lo administra `LocalizationManager.gd`, que configura `TranslationServer` y persiste el locale en `user://settings.cfg`. Los locales iniciales son `es` (Español) y `en` (English). `GameState.language` conserva una propiedad compatible para los scripts existentes; los textos nuevos deben usar claves estables con `tr("UI_KEY")` y sus traducciones deben agregarse a `translations/ui.csv`, no mediante condicionales por idioma en cada pantalla. Migrar los textos existentes por módulos, sin mezclar claves de traducción con IDs de contenido o de guardado.
 
 Para la estructura propuesta de objetos, recursos `.tres` y personalización, consultar [docs/CONTENT_ARCHITECTURE.md](CONTENT_ARCHITECTURE.md). Esa guía separa el destino de la arquitectura de las carpetas que ya existen hoy.
 
@@ -43,13 +68,55 @@ Dentro de `assets/models/`, mantener las piezas cosméticas de personajes separa
 
 La estructura ya no está centrada en un único `Game.gd` con toda la lógica. El estado actual del prototipo es:
 
-- `CampaignCatalog.gd` carga campañas y misiones desde `resources/campaigns/*.tres`.
+- `CampaignCatalog.gd` carga campañas, misiones y eventos desde `resources/campaigns/*.tres`.
 - `CampaignRouter.gd` selecciona la campaña activa, encuentra la misión actual y avanza al siguiente nivel.
-- `GameState.gd` conserva `active_campaign_id`, `campaign_mission_index`, `selected_mission_id` y demás estado de sesión.
-- `Game.gd` sigue siendo el coordinador de nivel, pero delega en `GameEnemySystem.gd`, `MissionFlow.gd` y `GameplayHUD.gd`.
+- `GameState.gd` conserva `active_campaign_id`, `campaign_mission_index`, `selected_mission_id`, `selected_mode_id`, `selected_difficulty_id` y demás estado de sesión.
+- `Game.gd` sigue siendo el coordinador de nivel, pero delega en `GameDirector.gd`, `GameEnemySystem.gd`, `MissionFlow.gd`, `GameplayHUD.gd` y `GameVisuals.gd`.
+- `GameDirector.gd` lee la presión del equipo, el estado del objetivo y la composición del mapa para decidir spawns, reglas por oleada y aparición de specials según el `GameModeDefinition` activo y la `DifficultyDefinition` seleccionada.
+- `DifficultyDefinition.gd` encapsula la progresión de dificultad (`easy`, `normal`, `hard`, `expert`); el Director aplica multiplicadores de salud, daño, presión y recompensas sobre la base del modo.
+- `ExtrasCatalog.gd` y `ExtrasUnlockManager.gd` gestionan el catálogo de lore, galería y música, con datos persistidos para cada elemento desbloqueado y condiciones de aparición.
 - `GameVisuals.gd` crea y actualiza los elementos visuales del personaje: cuerpo, indicador de dirección, salud de aliados y cubo de color del arma.
+- `GameEnemySystem.gd` se encarga de generar hordas, elite/specials y agentes de tipos de enemigo, con roles como `grabber`, `tank`, `horde_puller` o `disruptor`.
+
+La estructura de campaña separa giros globales de eventos locales y convierte cada misión en una secuencia de segmentos del nivel. Cada `CampaignDefinition` debe seguir este esquema:
+
+- `campaign_id`, `title`, `ambientación`, `difficulty_tier`, `mode_id`, `twist_id` (opcional) y `mission_order`.
+- `MissionDefinition` incluye `mission_id`, `scene_path`, `mission_type`, `objective`, `segment_sequence` y `event_sequence`.
+- `LevelEventDefinition` configura un evento local reutilizable (Crescendo, Gauntlet, Scavenge/Search o Climax/Escape) con su activador, fases, spawns, objetivo y condición de salida.
+- `CampaignTwistDefinition` define un modificador de gameplay de alcance de campaña; no define oleadas, búsqueda, puzles, parkour, climax ni rescates.
+- `GameModeDefinition` define si la partida es `arena` o `versus` y sus reglas de equipo, objetivo y victoria.
+
+Regla práctica: puzzles, parkour, climax, holdout, gauntlet y exploración son segmentos del nivel. Los “descansos” representan el cierre del nivel o la transición entre misiones; no son giros ni mecánicas de juego activas. La primera campaña no tendrá giro (`twist_id = none`). El mismo evento de nivel puede ejecutarse con o sin giro; ambas capas se pueden configurar independientemente.
 
 La campaña y la misión ya son datos, no scripts hardcodeados por nombre de nivel. La ruta de misión se resuelve con `CampaignDefinition` y `MissionDefinition`, y el router comparte el mismo punto de entrada para cualquier campaña nueva.
+
+La lógica de modos comparte el mismo director del juego: `GameDirector.gd` interpreta `GameModeDefinition`, `DirectorProfile` y `MatchRules` para decidir horda, presión, objetivos y aparición de enemigos especiales. El objetivo no cambia de un lado a otro del código; solo cambia la regla de victoria y la composición del grupo.
+
+El sistema de mods previsto mantiene el catálogo/carga en `scripts/Systems/Mods/` y la ventana de gestión en Settings. Al crear una sala, el servidor local del host carga sus mods de gameplay; el navegador muestra una etiqueta cuando esos mods cambian las reglas. Los cosméticos locales no se sincronizan ni activan la etiqueta. La dirección simple es que el host sea autoridad; si los clientes deberán instalar los mismos mods o recibir scripts/assets queda por definir. Consultar [docs/CONTENT_ARCHITECTURE.md](CONTENT_ARCHITECTURE.md) para las alternativas pendientes.
+
+## Sistema de armas, mochila y intercambio
+
+El flujo de armas debe seguir una separación clara entre dato, instancia y presentación:
+
+- `ItemDefinition` describe la arma: ID, daño, velocidad, rango, peso, slot compatible, durabilidad máxima y referencia visual.
+- `ItemInstance` guarda la copia real que el personaje tiene: durabilidad actual, daño acumulado, estado de desgaste, si está equipada o rota, y si pertenece al inventario o a un pickup en el mundo.
+- `InventorySystem` valida la capacidad, la compatibilidad de slots y el intercambio.
+- `GameVisuals.gd` y el socket del personaje manipulan el mesh 3D del arma, sin tocar los stats del objeto.
+
+El flujo de intercambio tiene que seguir la lógica de “apuntar y recoger”:
+
+- Un pickup de arma en el suelo aparece con su mesh y un `ItemInstance` asociado.
+- Si el jugador apunta al pickup e interactúa, el sistema intenta añadir el arma al inventario o a la mochila.
+- Si la mochila está equipada, ocupa el slot de espalda y libera solo el slot 2 para armas activas.
+- En ese régimen, el arma equipada real se cambia por apuntar la nueva arma y confirmar el intercambio; el arma vieja pasa al inventario o a la mochila si hay espacio, y se rompe si no cumple el slot compatible.
+
+La regla de slots debe quedar explícita:
+
+- `back_slot`: mochila/cargamento de espalda, ocupa el slot de arma 1 físico del personaje.
+- `weapon_slot_2`: arma activa disponible para cambiar al apuntar e intercambiar.
+- `weapon_slot_1` solo puede alojar una arma si no hay mochila equipada; la mochila se considera una pieza de equipo que ocupa esa ranura corporal.
+
+Esto permite que la colección de armas sea más parecida a un sistema de “tomar, equipar y cambiar” que a un inventario clásico de cajón, sin perder la lógica de durabilidad ni la gestión de slots de espalda.
 
 ## Dónde va el código
 
@@ -59,13 +126,18 @@ La campaña y la misión ya son datos, no scripts hardcodeados por nombre de niv
 | Implementa una pantalla o paso de campaña | `scripts/Campaign/` | `Lobby.gd`, `MissionsBoard.gd`, `TeamManager.gd`, `CampaignCatalog.gd`, `CampaignRouter.gd` |
 | Define datos de la campaña o la misión | `scripts/Campaign/Data/` | `CampaignDefinition.gd`, `MissionDefinition.gd` |
 | Define datos o flujo del personaje | `scripts/Character/` | `CharacterData.gd`, `CharacterCreation.gd`, `CharacterSelect.gd` |
-| Coordina partida, combate y flujo de nivel | `scripts/Gameplay/Game.gd` | `_ready()`, `_process()`, `_handle_player_input()`, ` _start_wave()` |
-| Gestiona enemigos, spawns y IA | `scripts/Gameplay/Enemies/` | `GameEnemySystem.gd` |
+| Coordina partida, combate y flujo de nivel | `scripts/Gameplay/Game.gd` | `_ready()`, `_process()`, `_handle_player_input()`, `_start_wave()` |
+| Define el modo activo y las reglas de victoria | `scripts/Gameplay/Director/` | `GameModeDefinition.gd`, `DirectorProfile.gd`, `MatchRules.gd` |
+| Lee presión, amenaza, rutas y composición del equipo | `scripts/Gameplay/Director/GameDirector.gd` | `evaluate_pressure()`, `choose_enemy_mix()`, `trigger_special()`, `update_spawn_budget()` |
+| Gestiona enemigos, spawns y IA | `scripts/Gameplay/Enemies/` | `GameEnemySystem.gd`, `EnemySpecialRole.gd` |
 | Gestiona el HUD y los paneles de misión | `scripts/Gameplay/HUD/` | `GameplayHUD.gd` |
-| Gestiona objetivos y reglas por misión | `scripts/Gameplay/Missions/` | `MissionFlow.gd` |
+| Gestiona objetivos y reglas por misión | `scripts/Gameplay/Missions/` | `MissionFlow.gd`, `LevelEventDefinition.gd`, `CampaignTwistDefinition.gd` |
 | Es comportamiento visual/físico auxiliar | `scripts/Gameplay/Systems/` | `GameVisuals.gd`, `GameCamera.gd`, `GameWallOcclusion.gd`, `GameHealthOrbs.gd` |
+| Resuelve daño, estados, habilidades y reacciones compartidas entre actores | `scripts/Gameplay/Combat/` | `DamageResolver.gd`, `StatusEffectController.gd`, `ActorReactionController.gd`, `ActorAnimationAdapter.gd`, `AbilityExecutor.gd`, `TalentController.gd` |
 | Es una regla exclusiva de un nivel | Script de ese nivel en `scripts/Gameplay/` | `BastionLevel.gd`, `GharokLevel.gd`, `TempleLevel.gd` |
+| Define campañas, misiones y eventos reutilizables | `scripts/Campaign/Data/` | `CampaignDefinition.gd`, `MissionDefinition.gd`, `LevelEventDefinition.gd`, `CampaignTwistDefinition.gd` |
 | Es lógica compartida del inventario/tienda | `scripts/Systems/` o `scripts/Systems/Inventory/` | `InventorySystem.gd`, `ItemCatalog.gd`, `Shop.gd` |
+| Convierte y presenta monedas | `scripts/Systems/CurrencySystem.gd` | `add_coins()`, `normalize()`, `can_afford()`, `spend()` |
 | Es un control genérico, reutilizable y sin reglas de dominio | `scripts/UI/` | `InventoryDropArea.gd`, `RpgScreenStyle.gd` |
 | Es el árbol, layout, geometría fija o punto de entrada de una escena | `scenes/<dominio>/` | `PlayerSpawn`, `Floor`, `GharokFinalRoom`, `RitualBase` |
 
@@ -73,10 +145,12 @@ La campaña y la misión ya son datos, no scripts hardcodeados por nombre de niv
 
 - Mantener la geometría estática, los `Marker3D` y la composición visual fija en `.tscn`; el script consulta esos nodos por nombre. No reconstruir en GDScript una pared, plataforma o spawn que ya pertenece a la escena.
 - `Game.gd` coordina sistemas y estado de partida, pero debe delegar comportamiento específico a los módulos propios de dominio.
+- El `GameDirector.gd` no debe conocer detalles de cada arma, sino solo la presión, el control del objetivo, la composición de enemigos y la fase actual del nivel. La lógica de decisiones de ataque y horda vive en el Director; la lógica de ataque de cada unidad vive en el enemigo o en la IA.
 - Un sistema auxiliar debe tener una responsabilidad clara y una API pública pequeña. Ponerlo junto al dominio que lo usa; no crear carpetas genéricas como `Utils` sin un dueño concreto.
 - Mantener las reglas exclusivas de una misión en su script de nivel o en `MissionFlow.gd` cuando corresponda; no mezclar lógica de campaña con lógica de combate.
 - Los archivos `.uid` son metadatos de Godot: no editarlos manualmente ni usarlos para documentar lógica.
 - Al mover o renombrar scripts, actualizar referencias `preload`, `extends`, recursos en `.tscn` y esta guía en el mismo cambio.
+- Los modos `arena` y `versus` comparten la base del mismo flujo del juego; solo cambian `GameModeDefinition`, `DirectorProfile`, objetivos y `MatchRules`.
 
 ## Estado real del refactor
 
@@ -97,7 +171,10 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 | Funcionalidad | Archivo y funciones principales |
 | --- | --- |
 | Carga y selección de campañas/misiones | [`CampaignCatalog.gd`](../scripts/Campaign/CampaignCatalog.gd), [`CampaignRouter.gd`](../scripts/Campaign/CampaignRouter.gd): `get_campaigns()`, `start_campaign()`, `advance_to_next_mission()` |
-| Estado global de sesión | [`GameState.gd`](../scripts/Core/GameState.gd): `active_campaign_id`, `campaign_mission_index`, `selected_mission_id`, `reset_input_bindings()` |
+| Estado global de sesión | [`GameState.gd`](../scripts/Core/GameState.gd): `active_campaign_id`, `campaign_mission_index`, `selected_mission_id`, `selected_difficulty_id`, `reset_input_bindings()` |
+| Selección, aplicación y persistencia del idioma | `scripts/Core/LocalizationManager.gd`: `set_language_name()`, `set_locale()`, `get_language_names()` |
+| Perfil de dificultad y progresión de tensión | `scripts/Gameplay/Director/DifficultyDefinition.gd`: `enemy_health_multiplier`, `enemy_damage_multiplier`, `special_spawn_chance`, `reward_multiplier` |
+| Extras desbloqueables | `scripts/Systems/Extras/ExtrasCatalog.gd`, `scripts/Systems/Extras/ExtrasUnlockManager.gd`: `is_unlocked()`, `unlock_entry()`, `get_entries_by_type()` |
 | Inicialización, loop y coordinación general | [`Game.gd`](../scripts/Gameplay/Game.gd): `_ready()`, `_process()`, `_handle_player_input()`, `_check_mission_end()` |
 | IA, spawn y composición de enemigos | [`GameEnemySystem.gd`](../scripts/Gameplay/Enemies/GameEnemySystem.gd): `spawn_enemy()`, `spawn_final_boss()`, `handle_enemy_ai()` |
 | Objetivos de misión y reglas por nivel | [`MissionFlow.gd`](../scripts/Gameplay/Missions/MissionFlow.gd): `update_objective()`, `setup_level_geometry()`, `is_mission_complete()` |
@@ -108,6 +185,7 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 | Creación/selección/datos de personaje | [`CharacterCreation.gd`](../scripts/Character/CharacterCreation.gd), [`CharacterSelect.gd`](../scripts/Character/CharacterSelect.gd), [`CharacterData.gd`](../scripts/Character/CharacterData.gd) |
 | Inventario, equipo y objetos | [`Inventory.gd`](../scripts/Systems/Inventory.gd), [`InventorySystem.gd`](../scripts/Systems/InventorySystem.gd), [`ItemCatalog.gd`](../scripts/Systems/Inventory/ItemCatalog.gd) |
 | Menú y ajustes | [`MainMenu.gd`](../scripts/Menu/MainMenu.gd), [`Settings.gd`](../scripts/Menu/Settings.gd), [`ControlsSettings.gd`](../scripts/Menu/ControlsSettings.gd) |
+| Administración y validación de mods | `scripts/Systems/Mods/`, `scenes/Settings/ModsManager.tscn`: propuesta pendiente para manifiestos, activación/desactivación y compatibilidad online |
 | Salas multijugador | [`RoomManager.gd`](../scripts/Multiplayer/RoomManager.gd), [`RoomBrowser.gd`](../scripts/Multiplayer/RoomBrowser.gd), [`RoomCreation.gd`](../scripts/Multiplayer/RoomCreation.gd) |
 
 ## Escenas

@@ -5,6 +5,8 @@ const GameplayHUDSystem = preload("res://scripts/Gameplay/HUD/GameplayHUD.gd")
 const CampaignRouterSystem = preload("res://scripts/Campaign/CampaignRouter.gd")
 const GameEnemySystemScript = preload("res://scripts/Gameplay/Enemies/GameEnemySystem.gd")
 const MissionFlowScript = preload("res://scripts/Gameplay/Missions/MissionFlow.gd")
+const ItemCatalogResource = preload("res://scripts/Systems/Inventory/ItemCatalog.gd")
+const GameVisualsScript = preload("res://scripts/Gameplay/Systems/GameVisuals.gd")
 
 @onready var camera_3d: Camera3D = $Camera3D
 
@@ -16,6 +18,9 @@ const FIRST_WAVE_SIZE: int = 6
 const BRUTE_HEALTH_MULTIPLIER: float = 2.4
 const CHARACTER_MOVE_SPEED: float = 5.5
 const CHARACTER_JUMP_SPEED: float = 6.2
+const ALLY_REVIVE_TIME: float = 3.0
+const ALLY_INTERACTION_RANGE: float = 2.2
+const HOLD_INTERACTION_RANGE: float = 2.0
 
 @onready var world_label: Label3D = $Label3D
 
@@ -24,6 +29,8 @@ var enemies: Array[CharacterBody3D] = []
 var allied_bots: Array[CharacterBody3D] = []
 var player_health: float = 100.0
 var player_max_health: float = 100.0
+var player_mana: float = 0.0
+var player_max_mana: float = 0.0
 var player_attack_power: float = 8.0
 var player_move_speed: float = 5.5
 var player_block_multiplier: float = 0.2
@@ -54,6 +61,7 @@ var boss_spawner_active: bool = false
 var gameplay_hud
 var enemy_system
 var mission_flow
+var game_visuals = GameVisualsScript.new()
 
 var objective_label: Label
 var status_label: Label
@@ -68,6 +76,9 @@ var quick_consumable_index: int = 0
 var quick_category_changed_at: int = 0
 var bandage_active: bool = false
 var bandage_progress: float = 0.0
+var interaction_target: Node3D
+var interaction_progress: float = 0.0
+var interaction_wait_for_release: bool = false
 var temporary_power_bonus: float = 0.0
 var temporary_speed_bonus: float = 0.0
 var temporary_buff_time: float = 0.0
@@ -106,6 +117,7 @@ func _ready() -> void:
 	mission_flow.setup(self)
 	mission_flow.setup_level_geometry()
 	_apply_selected_character_stats()
+	_apply_selected_character_loadout()
 	_spawn_player()
 	_spawn_lobby_bots()
 	enemy_system = GameEnemySystemScript.new()
@@ -202,14 +214,35 @@ func _apply_selected_character_stats() -> void:
 	if data.is_empty():
 		return
 	var max_health_value = float(data.get("max_health", 100))
+	var max_mana_value = float(data.get("max_mana", 80))
 	var power_value = float(data.get("power", 10))
 	var resistance_value = float(data.get("resistance", 10))
 
 	player_max_health = max_health_value
 	player_health = clamp(float(data.get("health", max_health_value)), 0.0, player_max_health)
+	player_max_mana = max_mana_value
+	player_mana = clamp(float(data.get("mana", max_mana_value)), 0.0, player_max_mana)
 	player_attack_power = 6.0 + (power_value * 0.8)
 	player_move_speed = CHARACTER_MOVE_SPEED
 	player_block_multiplier = max(0.15, 0.45 - (resistance_value * 0.02))
+
+func _apply_selected_character_loadout() -> void:
+	var data = _get_selected_character_data()
+	var loadout: Dictionary = data.get("loadout", {})
+	if loadout.is_empty():
+		return
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller == null:
+		return
+	var inventory_system = controller.get_inventory_system()
+	for slot_name in inventory_system.equipped.keys():
+		if str(slot_name).begins_with("weapon_"):
+			inventory_system.equipped[slot_name] = null
+	for slot_name in loadout:
+		var item = ItemCatalogResource.create_item(str(loadout[slot_name]))
+		if item.is_empty() or not inventory_system.equip_item(item, str(slot_name)):
+			push_warning("No se pudo equipar %s en %s" % [str(loadout[slot_name]), str(slot_name)])
+	controller.notify_inventory_changed()
 
 func _get_total_waves_for_mission() -> int:
 	if current_mission_id == "temple":
@@ -219,6 +252,10 @@ func _get_total_waves_for_mission() -> int:
 func _handle_player_input(delta: float) -> void:
 	_handle_quick_inventory_input()
 	if _handle_bandage_input(delta):
+		return
+	if _handle_interaction_input(delta):
+		player.velocity = Vector3.ZERO
+		player.move_and_slide()
 		return
 	if Input.is_action_just_pressed("attack_primary"):
 		_perform_attack()
@@ -250,28 +287,117 @@ func _handle_player_input(delta: float) -> void:
 	player.move_and_slide()
 
 func _handle_bandage_input(delta: float) -> bool:
+	if quick_inventory_category != 2 or player_health >= player_max_health:
+		bandage_active = false
+		bandage_progress = 0.0
+		_clear_action_progress()
+		return false
 	var healing_items = _get_quick_category_items(2)
 	var bandage = healing_items[0] if not healing_items.is_empty() else {}
 	if str(bandage.get("type", "")) != "bandage":
 		bandage_active = false
 		bandage_progress = 0.0
+		_clear_action_progress()
 		return false
 	if not Input.is_action_pressed("attack_primary"):
 		if bandage_active:
 			bandage_active = false
 			bandage_progress = 0.0
+			_clear_action_progress()
 		return false
 	bandage_active = true
 	bandage_progress += delta
-	status_label.text = "Vendaje %.1f / 2.0" % bandage_progress
-	if bandage_progress >= float(bandage.get("effects", {}).get("use_time", 2.0)):
+	var use_time = float(bandage.get("effects", {}).get("use_time", 2.0))
+	_set_action_progress("Usando venda", bandage_progress / use_time)
+	if bandage_progress >= use_time:
 		var heal_amount = float(bandage.get("effects", {}).get("heal", 40.0))
 		player_health = min(player_max_health, player_health + heal_amount)
 		_consume_quick_item(bandage)
 		status_label.text = "Vendaje completado"
 		bandage_active = false
 		bandage_progress = 0.0
+		_clear_action_progress()
 	return true
+
+func _handle_interaction_input(delta: float) -> bool:
+	if not Input.is_action_pressed("interact"):
+		interaction_wait_for_release = false
+		_cancel_held_interaction()
+		return false
+	if interaction_wait_for_release:
+		return true
+	var target = _find_interaction_target()
+	if target == null:
+		_cancel_held_interaction()
+		return false
+	if interaction_target != target:
+		_cancel_held_interaction()
+		interaction_target = target
+	interaction_progress += delta
+	var is_ally = bool(target.get_meta("ally", false))
+	var duration = ALLY_REVIVE_TIME if is_ally else maxf(0.1, float(target.get_meta("interaction_duration", 1.0)))
+	var action_name = "Levantando a %s" % target.name if is_ally else str(target.get_meta("interaction_label", "Interactuando"))
+	_set_action_progress(action_name, interaction_progress / duration)
+	if interaction_progress >= duration:
+		if is_ally:
+			_revive_ally(target as CharacterBody3D)
+		elif target.has_method("interact"):
+			target.call("interact", player)
+		_cancel_held_interaction()
+		interaction_wait_for_release = true
+	return true
+
+func _find_interaction_target() -> Node3D:
+	var nearest_target: Node3D
+	var nearest_distance := INF
+	for ally in allied_bots:
+		if ally == null or not is_instance_valid(ally) or not ally.get_meta("downed", false):
+			continue
+		var distance = player.global_position.distance_to(ally.global_position)
+		if distance <= ALLY_INTERACTION_RANGE and distance < nearest_distance:
+			nearest_target = ally
+			nearest_distance = distance
+	if nearest_target != null:
+		return nearest_target
+	for node in get_tree().get_nodes_in_group("hold_interactables"):
+		if not node is Node3D or not is_instance_valid(node) or not node.has_method("interact"):
+			continue
+		var distance = player.global_position.distance_to(node.global_position)
+		if distance <= HOLD_INTERACTION_RANGE and distance < nearest_distance:
+			nearest_target = node as Node3D
+			nearest_distance = distance
+	return nearest_target
+
+func _revive_ally(ally: CharacterBody3D) -> void:
+	if ally == null or not is_instance_valid(ally) or not ally.get_meta("downed", false):
+		return
+	ally.set_meta("downed", false)
+	ally.set_meta("alive", true)
+	ally.set_meta("health", maxf(1.0, float(ally.get_meta("max_health", 100.0)) * 0.35))
+	ally.rotation.z = 0.0
+	ally.position.y = maxf(ally.position.y, 0.9)
+	ally.velocity = Vector3.ZERO
+	var collider = ally.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collider != null:
+		collider.set_deferred("disabled", false)
+	var body_mesh = ally.get_node_or_null("BodyMesh") as MeshInstance3D
+	if body_mesh != null:
+		body_mesh.visible = true
+	_update_ally_health_bar(ally)
+	status_label.text = "%s vuelve al combate" % ally.name
+
+func _cancel_held_interaction() -> void:
+	interaction_target = null
+	interaction_progress = 0.0
+	_clear_action_progress()
+
+func _set_action_progress(action_name: String, progress: float) -> void:
+	if gameplay_hud != null:
+		gameplay_hud.set_action_progress(action_name, progress)
+
+func _clear_action_progress() -> void:
+	if gameplay_hud != null:
+		gameplay_hud.clear_action_progress()
 
 func _update_temporary_buffs(delta: float) -> void:
 	if temporary_buff_time <= 0.0:
@@ -288,6 +414,7 @@ func _consume_quick_item(item: Dictionary) -> void:
 		var shared_index = shared_inventory.find(item)
 		if shared_index >= 0:
 			shared_inventory.remove_at(shared_index)
+		controller.notify_inventory_changed()
 	var local_index = quick_inventory_items.find(item)
 	if local_index >= 0:
 		quick_inventory_items.remove_at(local_index)
@@ -398,6 +525,24 @@ func _nearest_enemy() -> CharacterBody3D:
 			closest_enemy = enemy
 	return closest_enemy
 
+func _nearest_aimed_enemy(max_distance: float, aim_direction: Vector3) -> CharacterBody3D:
+	var closest_enemy: CharacterBody3D = null
+	var closest_distance: float = INF
+	for enemy in enemies:
+		if enemy == null or not is_instance_valid(enemy) or not enemy.get_meta("alive", false):
+			continue
+		var to_enemy = enemy.global_position - player.global_position
+		to_enemy.y = 0.0
+		var distance = to_enemy.length()
+		if distance > max_distance or distance <= 0.001:
+			continue
+		if aim_direction.dot(to_enemy / distance) < 0.75:
+			continue
+		if distance < closest_distance:
+			closest_distance = distance
+			closest_enemy = enemy
+	return closest_enemy
+
 func _relative_hit_direction(attacker: CharacterBody3D, target: CharacterBody3D) -> String:
 	if attacker == null or target == null:
 		return "Frontal"
@@ -448,15 +593,33 @@ func _perform_attack() -> void:
 	if active_weapon.is_empty():
 		status_label.text = "No tienes un arma equipada"
 		return
-	var target = _nearest_enemy()
-	if target == null:
-		status_label.text = "Sin objetivos"
+	var selected_data = _get_selected_character_data()
+	var archetype = str(selected_data.get("archetype", "físico")).to_lower()
+	var is_mage = archetype in ["mágico", "magical"]
+	var attack_mode = str(active_weapon.get("attack_mode", "melee"))
+	if attack_mode == "bow" and archetype not in ["físico", "physical"]:
+		status_label.text = "El arco requiere un arquetipo físico"
 		return
-	if player.global_position.distance_to(target.global_position) > 2.8:
+	var is_bow = attack_mode == "bow"
+	var is_magic_ranged = attack_mode == "arcane_focus" and is_mage
+	var is_ranged = is_bow or is_magic_ranged
+	var attack_range = float(active_weapon.get("attack_range", 2.8)) if is_ranged else 2.8
+	var aim_direction = _get_mouse_world_direction()
+	var target = _nearest_aimed_enemy(attack_range, aim_direction) if is_ranged else _nearest_enemy()
+	if target == null:
+		status_label.text = "Apunta a un enemigo dentro del alcance" if is_ranged else "Sin objetivos"
+		return
+	if player.global_position.distance_to(target.global_position) > attack_range:
 		status_label.text = "Fuera de rango"
 		return
+	if is_bow and int(active_weapon.get("ammo", 0)) <= 0:
+		status_label.text = "Sin flechas"
+		return
+	var mana_cost = float(active_weapon.get("mana_cost", 0.0)) if is_magic_ranged else 0.0
+	if player_mana < mana_cost:
+		status_label.text = "No tienes maná suficiente"
+		return
 
-	var aim_direction = _get_mouse_world_direction()
 	var aim_to_target = (target.global_position - player.global_position)
 	aim_to_target.y = 0.0
 	var dot = aim_direction.dot(aim_to_target.normalized())
@@ -470,12 +633,24 @@ func _perform_attack() -> void:
 	var weapon_damage = float(active_weapon.get("damage", 0.0))
 	var damage = (player_attack_power + temporary_power_bonus + weapon_damage) * _damage_multiplier_for_direction(hit_direction)
 	var attack_speed = float(active_weapon.get("attack_speed", 1.0))
+	if is_bow:
+		active_weapon["ammo"] = int(active_weapon.get("ammo", 0)) - 1
+	if mana_cost > 0.0:
+		player_mana -= mana_cost
 	_degrade_item(active_weapon)
 	var health = float(target.get_meta("health", 12.0)) - damage
 	target.set_meta("health", health)
 	_show_hit_indicator(target, hit_direction, damage)
+	if is_ranged:
+		var projectile_color: Color = active_weapon.get("icon_color", Color.WHITE)
+		_show_ranged_projectile(target, projectile_color)
 	player_attack_cooldown = 0.45 / max(0.25, attack_speed)
-	status_label.text = "Golpe %s" % hit_direction
+	if is_bow:
+		status_label.text = "Flecha %s | %d/%d" % [hit_direction, int(active_weapon.get("ammo", 0)), int(active_weapon.get("max_ammo", 15))]
+	elif is_magic_ranged:
+		status_label.text = "Hechizo %s | %.0f maná" % [hit_direction, mana_cost]
+	else:
+		status_label.text = "Golpe %s" % hit_direction
 	if health <= 0.0:
 		target.set_meta("alive", false)
 		target.visible = false
@@ -487,6 +662,26 @@ func _perform_attack() -> void:
 			boss_enemy.set_meta("alive", false)
 			# Forzamos la llamada inmediata para asegurar que el panel se abra en el mismo frame
 			_check_mission_end()
+	_update_hud()
+
+func _show_ranged_projectile(target: CharacterBody3D, color: Color, source: CharacterBody3D = null) -> void:
+	var projectile = MeshInstance3D.new()
+	var orb = SphereMesh.new()
+	orb.radius = 0.14
+	orb.height = 0.28
+	projectile.mesh = orb
+	var material = StandardMaterial3D.new()
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	projectile.material_override = material
+	add_child(projectile)
+	var projectile_source = source if source != null else player
+	projectile.global_position = projectile_source.global_position + Vector3(0.0, 1.0, 0.0)
+	var target_position = target.global_position + Vector3(0.0, 1.0, 0.0)
+	var tween = create_tween()
+	tween.tween_property(projectile, "global_position", target_position, 0.18)
+	tween.tween_callback(projectile.queue_free)
 
 func _get_active_weapon() -> Dictionary:
 	var controller = get_node_or_null("/root/InventoryController")
@@ -659,11 +854,27 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 	var target_attack_direction = _relative_hit_direction(enemy, target)
 	var incoming_damage_to_target: float = float(enemy.get_meta("damage", 8.0)) * _damage_multiplier_for_direction(target_attack_direction)
 	var target_health = float(target.get_meta("health", 100.0)) - incoming_damage_to_target
-	target.set_meta("health", target_health)
-	if target_health <= 0.0:
-		target.set_meta("alive", false)
-		target.visible = false
-		target.position.y = -100.0
+	if target.get_meta("ally", false):
+		if target.get_meta("downed", false):
+			return
+		target.set_meta("health", maxf(0.0, target_health))
+		if target_health <= 0.0:
+			target.set_meta("alive", false)
+			target.set_meta("downed", true)
+			target.velocity = Vector3.ZERO
+			target.rotation.z = PI * 0.5
+			target.position.y = 0.5
+			var collider = target.get_node_or_null("CollisionShape3D") as CollisionShape3D
+			if collider != null:
+				collider.set_deferred("disabled", true)
+			status_label.text = "%s ha caído; mantén E para levantarlo" % target.name
+			_update_ally_health_bar(target)
+	else:
+		target.set_meta("health", target_health)
+		if target_health <= 0.0:
+			target.set_meta("alive", false)
+			target.visible = false
+			target.position.y = -100.0
 	enemy_attack_timer = 1.0
 
 func _check_mission_end() -> void:
@@ -814,7 +1025,6 @@ func _setup_level_geometry() -> void:
 func _update_gharok_objective() -> void:
 	if mission_flow != null:
 		mission_flow.update_objective()
-		var player = get("player") as CharacterBody3D
 		if player != null and not bool(get("goal_reached")):
 			return
 		if bool(get("goal_reached")) and get("boss_enemy") == null:
@@ -923,6 +1133,7 @@ func _spawn_player() -> void:
 			player_scale = character_data["scale"]
 
 	var mesh = MeshInstance3D.new()
+	mesh.name = "BodyMesh"
 	var capsule = CapsuleMesh.new()
 	capsule.radius = 0.5
 	capsule.height = 1.6
@@ -950,8 +1161,26 @@ func _spawn_player() -> void:
 	player.add_child(collider)
 	_create_facing_indicator(player, player_color)
 	add_child(player)
+	_update_player_equipment_visuals()
 	_update_player_visual_state()
 	_update_weapon_visual()
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller != null and not controller.inventory_changed.is_connected(_on_inventory_changed):
+		controller.inventory_changed.connect(_on_inventory_changed)
+
+func _on_inventory_changed() -> void:
+	_update_player_equipment_visuals()
+	_update_weapon_visual()
+	_update_quick_inventory_hud()
+
+func _update_player_equipment_visuals() -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller == null:
+		return
+	var inventory_system = controller.get_inventory_system()
+	game_visuals.update_player_equipment_visuals(player, inventory_system.equipped, inventory_system.inventory)
 
 func _get_character_visual_scale(character_data: Dictionary) -> Vector3:
 	if character_data.has("scale"):
@@ -991,6 +1220,7 @@ func _spawn_lobby_bots() -> void:
 		ally.position = player.position + Vector3(1.6 + bot_slot_index * 1.6, 1.2, 0.0)
 		ally.set_meta("alive", true)
 		ally.set_meta("ally", true)
+		ally.set_meta("downed", false)
 		ally.set_meta("bot_slot", source_slot)
 		ally.set_meta("health", float(bot_data.get("max_health", 100.0)))
 		ally.set_meta("max_health", float(bot_data.get("max_health", 100.0)))
@@ -998,7 +1228,17 @@ func _spawn_lobby_bots() -> void:
 		ally.set_meta("move_speed", CHARACTER_MOVE_SPEED)
 		ally.set_meta("attack_cooldown", 0.0)
 		ally.set_meta("blocking", false)
+		ally.set_meta("archetype", str(bot_data.get("archetype", "físico")).to_lower())
+		ally.set_meta("mana", float(bot_data.get("mana", bot_data.get("max_mana", 0.0))))
+		var ranged_weapon: Dictionary = {}
+		for item_id in bot_data.get("loadout", {}).values():
+			var bot_weapon = ItemCatalogResource.create_item(str(item_id))
+			if str(bot_weapon.get("attack_mode", "")) in ["bow", "arcane_focus"]:
+				ranged_weapon = bot_weapon
+				break
+		ally.set_meta("ranged_weapon", ranged_weapon)
 		var mesh = MeshInstance3D.new()
+		mesh.name = "BodyMesh"
 		var capsule = CapsuleMesh.new()
 		capsule.radius = 0.48
 		capsule.height = 1.6
@@ -1018,6 +1258,12 @@ func _spawn_lobby_bots() -> void:
 		_create_facing_indicator(ally, bot_color)
 		_create_ally_health_bar(ally)
 		add_child(ally)
+		var bot_equipped: Dictionary = {}
+		for slot_name in bot_data.get("loadout", {}):
+			var bot_item = ItemCatalogResource.create_item(str(bot_data["loadout"][slot_name]))
+			if not bot_item.is_empty():
+				bot_equipped[slot_name] = bot_item
+		game_visuals.update_player_equipment_visuals(ally, bot_equipped, bot_data.get("inventory", []))
 		allied_bots.append(ally)
 
 func _create_ally_health_bar(ally: CharacterBody3D) -> void:

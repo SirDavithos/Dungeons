@@ -1,6 +1,8 @@
 class_name CharacterData
 extends RefCounted
 
+const CurrencySystem = preload("res://scripts/Systems/CurrencySystem.gd")
+
 const RACE_DATA = {
     "humano": {
         "health": 0,
@@ -68,6 +70,8 @@ var power: int = 10
 var agility: int = 10
 
 var gold: int = 0
+var silver: int = 0
+var copper: int = 0
 var inventory: Array = []
 var equipped: Dictionary = {
     "weapon": null,
@@ -137,7 +141,20 @@ func gain_level() -> void:
     talent_points += 1
 
 func gain_gold(amount: int) -> void:
-    gold += amount
+    _add_currency("gold", amount)
+
+func gain_silver(amount: int) -> void:
+    _add_currency("silver", amount)
+
+func gain_copper(amount: int) -> void:
+    _add_currency("copper", amount)
+
+func _add_currency(denomination: String, amount: int) -> void:
+    var balance: Dictionary = {"gold": gold, "silver": silver, "copper": copper}
+    CurrencySystem.add_coins(balance, denomination, amount)
+    gold = int(balance["gold"])
+    silver = int(balance["silver"])
+    copper = int(balance["copper"])
 
 func add_talent(talent_id: String) -> void:
     if talent_id in unlocked_talents:
@@ -184,6 +201,8 @@ func to_dictionary() -> Dictionary:
         "power": power,
         "agility": agility,
         "gold": gold,
+        "silver": silver,
+        "copper": copper,
         "inventory": inventory,
         "equipped": equipped,
     }

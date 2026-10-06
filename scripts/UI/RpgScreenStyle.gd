@@ -1,6 +1,8 @@
 class_name RpgScreenStyle
 extends RefCounted
 
+const CurrencySystem = preload("res://scripts/Systems/CurrencySystem.gd")
+
 static func panel_style() -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
 	style.bg_color = Color(0.08, 0.06, 0.05, 0.96)
@@ -75,4 +77,4 @@ static func get_selected_character() -> Dictionary:
 
 static func gold_text() -> String:
 	var data = get_selected_character()
-	return "Oro: %d" % int(data.get("gold", 0))
+	return CurrencySystem.format_balance(data)

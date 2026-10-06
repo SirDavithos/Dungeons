@@ -38,7 +38,16 @@ var graphics_quality: String = "Media"
 var window_resolution: String = "1280x720"
 var window_mode: String = "Ventana"
 var fullscreen_enabled: bool = false
-var language: String = "Español"
+var language: String:
+	get:
+		var localization_manager = get_node_or_null("/root/LocalizationManager")
+		if localization_manager != null:
+			return localization_manager.get_language_name()
+		return "Español"
+	set(value):
+		var localization_manager = get_node_or_null("/root/LocalizationManager")
+		if localization_manager != null:
+			localization_manager.set_language_name(value)
 var master_volume: float = 80.0
 var music_volume: float = 70.0
 var sfx_volume: float = 85.0
