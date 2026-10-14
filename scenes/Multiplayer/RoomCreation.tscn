@@ -37,15 +37,15 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/margin_left = 64
-theme_override_constants/margin_top = 64
+theme_override_constants/margin_top = 40
 theme_override_constants/margin_right = 64
-theme_override_constants/margin_bottom = 64
+theme_override_constants/margin_bottom = 40
 
 [node name="Center" type="CenterContainer" parent="Content"]
 layout_mode = 2
 
 [node name="Panel" type="Panel" parent="Content/Center"]
-custom_minimum_size = Vector2(560, 500)
+custom_minimum_size = Vector2(560, 600)
 layout_mode = 2
 
 [node name="Margin" type="MarginContainer" parent="Content/Center/Panel"]
@@ -63,7 +63,7 @@ theme_override_constants/margin_bottom = 32
 [node name="VBox" type="VBoxContainer" parent="Content/Center/Panel/Margin"]
 layout_mode = 2
 alignment = 1
-theme_override_constants/separation = 14
+theme_override_constants/separation = 8
 
 [node name="Title" type="Label" parent="Content/Center/Panel/Margin/VBox"]
 layout_mode = 2
@@ -95,6 +95,19 @@ text = "Tamano del grupo"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
+
+[node name="PortLabel" type="Label" parent="Content/Center/Panel/Margin/VBox"]
+layout_mode = 2
+text = "Puerto LAN"
+
+[node name="PortSpinBox" type="SpinBox" parent="Content/Center/Panel/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+min_value = 1024.0
+max_value = 65535.0
+step = 1.0
+value = 24561.0
 
 [node name="StatusLabel" type="Label" parent="Content/Center/Panel/Margin/VBox"]
 unique_name_in_owner = true

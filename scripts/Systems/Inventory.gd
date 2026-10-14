@@ -4,18 +4,30 @@ extends Control
 @onready var right_items: VBoxContainer = $Margin/VBox/Body/RightItems
 @onready var capacity_label: Label = $Margin/VBox/CapacityLabel
 @onready var back_button: Button = %BackButton
+@onready var title_label: Label = $Margin/VBox/Title
 
 var inventory_system: InventorySystem
 var message_label: Label
 var right_equipment_slots: VBoxContainer
 var character_preview: PanelContainer
+var preview_title: Label
+var preview_portrait: Label
 var gold_label: Label
+var character_button: Button
+var shop_button: Button
+var lobby_button: Button
 
 func _ready() -> void:
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller != null:
+		var game_state = get_node_or_null("/root/GameState")
+		if game_state != null and game_state.selected_character_slot >= 0:
+			if not controller.activate_selected_character():
+				push_error("Cannot open inventory: selected character inventory could not be activated.")
+				return
 		inventory_system = controller.get_inventory_system()
-		controller.inventory_changed.connect(_refresh)
+		if not controller.inventory_changed.is_connected(_refresh):
+			controller.inventory_changed.connect(_refresh)
 	else:
 		inventory_system = InventorySystem.new()
 	message_label = Label.new()
@@ -26,7 +38,29 @@ func _ready() -> void:
 	back_button.visible = false
 	back_button.focus_mode = Control.FOCUS_NONE
 	back_button.pressed.connect(_on_back_pressed)
+	var localization_manager = get_node_or_null("/root/LocalizationManager")
+	if localization_manager != null and localization_manager.has_signal("language_changed"):
+		localization_manager.language_changed.connect(_on_language_changed)
+	_apply_language_labels()
 	_refresh()
+
+func _on_language_changed(_locale_code: String) -> void:
+	_apply_language_labels()
+	_refresh()
+
+func _apply_language_labels() -> void:
+	title_label.text = tr("UI_EQUIPMENT_INVENTORY_TITLE")
+	back_button.text = tr("UI_BACK")
+	if preview_title != null:
+		preview_title.text = tr("UI_CHARACTER")
+	if preview_portrait != null:
+		preview_portrait.text = "◆\n\n" + tr("UI_EQUIPMENT")
+	if character_button != null:
+		character_button.text = tr("UI_MY_CHARACTER")
+	if shop_button != null:
+		shop_button.text = tr("UI_SHOP")
+	if lobby_button != null:
+		lobby_button.text = tr("UI_TEAM_LOBBY")
 
 func _build_rpg_layout() -> void:
 	var body = $Margin/VBox/Body
@@ -40,16 +74,15 @@ func _build_rpg_layout() -> void:
 	right_equipment_slots = VBoxContainer.new()
 	right_equipment_slots.custom_minimum_size = Vector2(150.0, 0.0)
 	right_equipment_slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	character_preview = RpgScreenStyle.make_panel("Personaje")
+	character_preview = RpgScreenStyle.make_panel("")
+	preview_title = character_preview.get_child(0).get_child(0) as Label
 	character_preview.custom_minimum_size = Vector2(180.0, 260.0)
-	var preview_box = character_preview.get_child(0)
-	var portrait = Label.new()
-	portrait.text = "◆\n\nEquipo"
-	portrait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	portrait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	portrait.add_theme_font_size_override("font_size", 30)
-	preview_box.add_child(portrait)
+	preview_portrait = Label.new()
+	preview_portrait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	preview_portrait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	preview_portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview_portrait.add_theme_font_size_override("font_size", 30)
+	character_preview.get_child(0).add_child(preview_portrait)
 	var left_scroll = ScrollContainer.new()
 	left_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -77,9 +110,9 @@ func _build_rpg_layout() -> void:
 	nav.name = "Navigation"
 	nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nav.add_theme_constant_override("separation", 8)
-	var character_button = RpgScreenStyle.make_nav_button("Mi personaje")
-	var shop_button = RpgScreenStyle.make_nav_button("Tienda")
-	var lobby_button = RpgScreenStyle.make_nav_button("Lobby")
+	character_button = RpgScreenStyle.make_nav_button("")
+	shop_button = RpgScreenStyle.make_nav_button("")
+	lobby_button = RpgScreenStyle.make_nav_button("")
 	character_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Character/CharacterSheet.tscn"))
 	shop_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Gameplay/Shop.tscn"))
 	lobby_button.pressed.connect(_on_back_pressed)
@@ -90,10 +123,21 @@ func _build_rpg_layout() -> void:
 	character_button.grab_focus()
 
 func _refresh() -> void:
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller != null:
+		inventory_system = controller.get_inventory_system()
 	render_slots()
 	render_items()
-	capacity_label.text = "Inventario: %.1f / %.1f kg" % [inventory_system.get_inventory_weight(), inventory_system.bag_weight_limit]
-	gold_label.text = RpgScreenStyle.gold_text()
+	capacity_label.text = tr("UI_INVENTORY_CAPACITY") % [
+		inventory_system.get_inventory_weight(),
+		inventory_system.bag_weight_limit,
+	]
+	var balance = RpgScreenStyle.get_selected_character()
+	gold_label.text = tr("UI_CURRENCY_BALANCE") % [
+		int(balance.get("gold", 0)),
+		int(balance.get("silver", 0)),
+		int(balance.get("copper", 0)),
+	]
 
 func render_slots() -> void:
 	for child in left_slots.get_children():
@@ -116,11 +160,11 @@ func render_items() -> void:
 	drop_area.custom_minimum_size = Vector2(0.0, 52.0)
 	drop_area.item_dropped.connect(_on_unequip_drop)
 	var drop_label = Label.new()
-	drop_label.text = "Arrastra aquí para desequipar"
+	drop_label.text = tr("UI_DROP_TO_UNEQUIP")
 	drop_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	drop_area.add_child(drop_label)
 	right_items.add_child(drop_area)
-	_add_section_label("Objetos del personaje", right_items)
+	_add_section_label(tr("UI_CHARACTER_ITEMS"), right_items)
 	for item_index in range(inventory_system.inventory.size()):
 		_add_item_icon(inventory_system.inventory[item_index], "inventory", item_index)
 
@@ -144,7 +188,7 @@ func _on_item_dropped(slot_name: String, drag_data: Dictionary) -> void:
 	if not inventory_system.equip_item(item, slot_name):
 		if source_container == "equipped":
 			inventory_system.equip_item(item, str(source_index))
-		_show_message("Esa ranura no acepta este objeto")
+		_show_message("UI_SLOT_REJECTS_ITEM")
 		return
 	source_index = int(source_index)
 	if source_container == "inventory" and source_index >= 0 and source_index < inventory_system.inventory.size():
@@ -158,9 +202,9 @@ func _notify_changed() -> void:
 	else:
 		_refresh()
 
-func _show_message(text: String) -> void:
+func _show_message(translation_key: String) -> void:
 	if message_label != null:
-		message_label.text = text
+		message_label.text = tr(translation_key)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):

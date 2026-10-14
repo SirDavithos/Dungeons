@@ -18,7 +18,7 @@ func update_objective() -> void:
 		_update_temple_objective(status_label, objective_label)
 		return
 	if objective_label != null:
-		objective_label.text = "Oleada %d/%d | Enemigos: %d/%d" % [
+		objective_label.text = tr("UI_WAVE_ENEMIES") % [
 			int(game.get("current_wave")),
 			int(game.call("_get_total_waves_for_mission")),
 			int(game.get("wave_kills")),
@@ -36,21 +36,21 @@ func _update_gharok_objective(status_label: Label, objective_label: Label, world
 	if not bool(game.get("goal_reached")) and player.global_position.distance_to(goal_position) < 3.8:
 		game.set("goal_reached", true)
 		if status_label != null:
-			status_label.text = "Sala final: aparece el jefe"
+			status_label.text = tr("UI_GHAROK_FINAL_ROOM_BOSS")
 		return
 	if not bool(game.get("goal_reached")):
 		if status_label != null:
-			status_label.text = "Recorre el pasillo de las minas"
+			status_label.text = tr("UI_GHAROK_CORRIDOR_STATUS")
 		if world_label != null:
-			world_label.text = str(game.get("current_mission_name")) + " - Pasillo de acceso"
+			world_label.text = tr("UI_MISSION_GHAROK") + " - " + tr("UI_GHAROK_ACCESS_CORRIDOR")
 	if objective_label != null:
-		objective_label.text = "Objetivo: llega a la sala del jefe"
+		objective_label.text = tr("UI_GHAROK_REACH_BOSS_ROOM")
 
 func _update_temple_objective(status_label: Label, objective_label: Label) -> void:
 	if objective_label != null:
-		objective_label.text = "Objetivo: alcanza la zona del ritual"
+		objective_label.text = tr("UI_OBJECTIVE_REACH_RITUAL_AREA")
 	if status_label != null:
-		status_label.text = "Objetivo: activa el ritual"
+		status_label.text = tr("UI_OBJECTIVE_ACTIVATE_RITUAL")
 
 func is_mission_complete() -> bool:
 	if bool(game.get("victory")) or bool(game.get("defeat")):

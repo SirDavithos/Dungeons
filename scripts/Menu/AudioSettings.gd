@@ -10,6 +10,31 @@ extends Control
 @onready var microphone_test_button: Button = %MicrophoneTestButton
 @onready var microphone_status_label: Label = %MicrophoneStatusLabel
 @onready var back_button: Button = %BackButton
+@onready var title_label: Label = $Margin/VBox/Title
+@onready var game_volume_label: Label = $Margin/VBox/GameVolumeLabel
+@onready var master_label: Label = $Margin/VBox/MasterLabel
+@onready var music_label: Label = $Margin/VBox/MusicLabel
+@onready var sfx_label: Label = $Margin/VBox/SfxLabel
+@onready var microphone_section_label: Label = $Margin/VBox/MicrophoneSectionLabel
+@onready var microphone_label: Label = $Margin/VBox/MicrophoneLabel
+@onready var microphone_device_label: Label = $Margin/VBox/MicrophoneDeviceLabel
+@onready var microphone_sensitivity_label: Label = $Margin/VBox/MicrophoneSensitivityLabel
+
+const MICROPHONE_DEVICES: Array[String] = [
+	"Predeterminado",
+	"Micrófono del sistema",
+	"Entrada de audio USB",
+	"Entrada de voz 2",
+]
+const MICROPHONE_DEVICE_KEYS: Array[String] = [
+	"UI_MIC_DEVICE_DEFAULT",
+	"UI_MIC_DEVICE_SYSTEM",
+	"UI_MIC_DEVICE_USB",
+	"UI_MIC_DEVICE_VOICE_2",
+]
+
+var microphone_status_key: String = "UI_MIC_STATUS_READY"
+var microphone_status_value: int = 0
 
 func _ready() -> void:
 	_ensure_audio_buses()
@@ -40,7 +65,32 @@ func _ready() -> void:
 	microphone_test_button.pressed.connect(_on_test_microphone_pressed)
 	back_button.pressed.connect(_on_back_pressed)
 	_apply_microphone_state()
+	var localization_manager = get_node_or_null("/root/LocalizationManager")
+	if localization_manager != null and localization_manager.has_signal("language_changed"):
+		localization_manager.language_changed.connect(_on_language_changed)
+	_apply_language_labels()
 	master_slider.grab_focus()
+
+func _on_language_changed(_locale_code: String) -> void:
+	_apply_language_labels()
+	_populate_microphone_devices()
+	_refresh_microphone_status()
+
+func _apply_language_labels() -> void:
+	title_label.text = tr("UI_AUDIO_SETTINGS_TITLE")
+	game_volume_label.text = tr("UI_GAME_VOLUME")
+	master_label.text = tr("UI_MASTER_VOLUME")
+	music_label.text = tr("UI_MUSIC_VOLUME")
+	sfx_label.text = tr("UI_SFX_VOLUME")
+	microphone_section_label.text = tr("UI_MICROPHONE")
+	microphone_label.text = tr("UI_MICROPHONE_VOLUME")
+	microphone_enabled_check.text = tr("UI_MICROPHONE_ENABLED")
+	microphone_device_label.text = tr("UI_MICROPHONE_DEVICE")
+	microphone_sensitivity_label.text = tr("UI_MICROPHONE_SENSITIVITY")
+	microphone_test_button.text = tr("UI_MICROPHONE_TEST")
+	back_button.text = tr("UI_BACK")
+	for index in MICROPHONE_DEVICE_KEYS.size():
+		microphone_device_button.set_item_text(index, tr(MICROPHONE_DEVICE_KEYS[index]))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
@@ -62,23 +112,23 @@ func _ensure_audio_buses() -> void:
 				AudioServer.set_bus_volume_db(AudioServer.get_bus_count() - 1, -6.0)
 
 func _populate_microphone_devices() -> void:
-	microphone_device_button.clear()
-	var devices: PackedStringArray = ["Predeterminado", "Micrófono del sistema", "Entrada de audio USB", "Entrada de voz 2"]
-	for device_name in devices:
-		microphone_device_button.add_item(device_name)
-
+	var selected_device = "Predeterminado"
 	var game_state = get_node_or_null("/root/GameState")
-	var fallback_device = "Predeterminado"
 	if game_state != null and game_state.microphone_device != "":
-		fallback_device = game_state.microphone_device
-
-	var selected_index = devices.find(fallback_device)
+		selected_device = game_state.microphone_device
+	var selected_index = MICROPHONE_DEVICES.find(selected_device)
 	if selected_index == -1:
 		selected_index = 0
+
+	microphone_device_button.clear()
+	for key in MICROPHONE_DEVICE_KEYS:
+		microphone_device_button.add_item(tr(key))
 	microphone_device_button.select(selected_index)
 	if game_state != null:
-		game_state.microphone_device = devices[selected_index]
-	microphone_status_label.text = "Dispositivo listo: %s" % devices[selected_index]
+		game_state.microphone_device = MICROPHONE_DEVICES[selected_index]
+	if microphone_status_key == "UI_MIC_STATUS_READY":
+		microphone_status_value = selected_index
+		_refresh_microphone_status()
 
 func _on_master_changed(value: float) -> void:
 	var game_state = get_node_or_null("/root/GameState")
@@ -115,25 +165,42 @@ func _on_microphone_sensitivity_changed(value: float) -> void:
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null:
 		game_state.microphone_sensitivity = value
-	microphone_status_label.text = "Sensibilidad: %d%%" % int(value)
+	microphone_status_key = "UI_MIC_STATUS_SENSITIVITY"
+	microphone_status_value = int(value)
+	_refresh_microphone_status()
 
 func _on_microphone_device_selected(index: int) -> void:
-	var selected_device = microphone_device_button.get_item_text(index)
+	var selected_device = MICROPHONE_DEVICES[index]
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null:
 		game_state.microphone_device = selected_device
-	microphone_status_label.text = "Dispositivo seleccionado: %s" % selected_device
+	microphone_status_key = "UI_MIC_STATUS_SELECTED"
+	microphone_status_value = index
+	_refresh_microphone_status()
 
 func _on_test_microphone_pressed() -> void:
-	var selected_device = microphone_device_button.get_item_text(microphone_device_button.selected)
+	var selected_index = microphone_device_button.selected
+	var selected_device = MICROPHONE_DEVICES[selected_index]
 	if selected_device == "" or selected_device == "No disponible":
-		microphone_status_label.text = "Sin dispositivo disponible"
+		microphone_status_key = "UI_MIC_STATUS_UNAVAILABLE"
+		_refresh_microphone_status()
 		return
 
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null:
 		game_state.microphone_device = selected_device
-	microphone_status_label.text = "Prueba del micrófono: %s listo para usar" % selected_device
+	microphone_status_key = "UI_MIC_STATUS_TESTED"
+	microphone_status_value = selected_index
+	_refresh_microphone_status()
+
+func _refresh_microphone_status() -> void:
+	match microphone_status_key:
+		"UI_MIC_STATUS_READY", "UI_MIC_STATUS_SELECTED", "UI_MIC_STATUS_TESTED":
+			microphone_status_label.text = tr(microphone_status_key) % tr(MICROPHONE_DEVICE_KEYS[microphone_status_value])
+		"UI_MIC_STATUS_SENSITIVITY":
+			microphone_status_label.text = tr(microphone_status_key) % microphone_status_value
+		_:
+			microphone_status_label.text = tr(microphone_status_key)
 
 func _apply_microphone_state() -> void:
 	var bus_index = AudioServer.get_bus_index("Microphone")

@@ -25,14 +25,35 @@ func _draw() -> void:
 	box.border_color = border
 	box.set_border_width_all(1)
 	draw_style_box(box, Rect2(Vector2.ZERO, size))
-	draw_string(ThemeDB.fallback_font, Vector2(8.0, 18.0), slot_label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 16.0, 12, Color(0.75, 0.72, 0.66))
+	draw_string(ThemeDB.fallback_font, Vector2(8.0, 18.0), _localized_slot_label(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 16.0, 12, Color(0.75, 0.72, 0.66))
 	if item == null:
-		draw_string(ThemeDB.fallback_font, Vector2(8.0, 40.0), "Arrastra aquí", HORIZONTAL_ALIGNMENT_LEFT, size.x - 16.0, 12, Color(0.45, 0.46, 0.52))
+		draw_string(ThemeDB.fallback_font, Vector2(8.0, 40.0), tr("UI_DRAG_ITEM_HERE"), HORIZONTAL_ALIGNMENT_LEFT, size.x - 16.0, 12, Color(0.45, 0.46, 0.52))
 	else:
 		draw_circle(Vector2(20.0, 40.0), 11.0, item.get("icon_color", Color.WHITE))
 		draw_string(ThemeDB.fallback_font, Vector2(38.0, 44.0), str(item.get("name", "Objeto")), HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 11, Color.WHITE)
 		if int(item.get("max_durability", 0)) > 0:
-			draw_string(ThemeDB.fallback_font, Vector2(38.0, 54.0), "%d/%d dur." % [int(item.get("durability", 0)), int(item.get("max_durability", 0))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 9, Color(0.8, 0.75, 0.65))
+			draw_string(ThemeDB.fallback_font, Vector2(38.0, 54.0), tr("UI_ITEM_DURABILITY_SHORT") % [int(item.get("durability", 0)), int(item.get("max_durability", 0))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 9, Color(0.8, 0.75, 0.65))
+
+func _localized_slot_label() -> String:
+	var slot_translation_keys: Dictionary = {
+		"head": "UI_EQUIPMENT_SLOT_HEAD",
+		"body": "UI_EQUIPMENT_SLOT_BODY",
+		"arms": "UI_EQUIPMENT_SLOT_ARMS",
+		"boots": "UI_EQUIPMENT_SLOT_BOOTS",
+		"weapon_1_1": "UI_EQUIPMENT_SLOT_WEAPON_BELT",
+		"weapon_1_2": "UI_EQUIPMENT_SLOT_WEAPON_BELT",
+		"weapon_2_1": "UI_EQUIPMENT_SLOT_WEAPON_BACK",
+		"weapon_2_2": "UI_EQUIPMENT_SLOT_WEAPON_BACK",
+		"belt_1": "UI_EQUIPMENT_SLOT_BELT",
+		"belt_2": "UI_EQUIPMENT_SLOT_BELT",
+		"belt_3": "UI_EQUIPMENT_SLOT_BELT",
+		"necklace": "UI_EQUIPMENT_SLOT_NECK",
+		"ring_1": "UI_EQUIPMENT_SLOT_FINGER",
+		"ring_2": "UI_EQUIPMENT_SLOT_FINGER",
+	}
+	if slot_translation_keys.has(slot_name):
+		return tr(slot_translation_keys[slot_name])
+	return slot_label
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	return data is Dictionary and data.has("item") and accepts_item.is_valid() and accepts_item.call(data["item"], slot_name)

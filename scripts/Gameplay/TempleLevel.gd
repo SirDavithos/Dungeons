@@ -1,7 +1,5 @@
 extends Game
 
-const GameVisualsScript = preload("res://scripts/Gameplay/Systems/GameVisuals.gd")
-
 var temple_ritual_started: bool = false
 var guardians_defeated: bool = false
 
@@ -23,11 +21,11 @@ func _ready() -> void:
 	guardians_defeated = false
 	
 	# Actualizamos la interfaz para la fase inicial de limpieza
-	world_label.text = current_mission_name + " - Limpia la entrada"
+	world_label.text = "%s - %s" % [tr("UI_TEMPLE_RITUAL_PYRAMID"), tr("UI_TEMPLE_CLEAR_ENTRANCE")]
 	if status_label != null:
-		status_label.text = "Derrota a los guardianes de la base"
+		status_label.text = tr("UI_TEMPLE_DEFEAT_GUARDIANS")
 	if objective_label != null:
-		objective_label.text = "Objetivo: elimina a la guardia inicial para poder subir"
+		objective_label.text = tr("UI_TEMPLE_CLEAR_GUARDIANS")
 		
 	_spawn_wave_anchors()
 	_spawn_initial_guardians()
@@ -63,11 +61,11 @@ func _process(delta: float) -> void:
 			wave_kills = 0  
 			wave_total = 0 # <--- Ponemos la cuota a 0 para congelar el sistema de la clase padre
 			
-			world_label.text = current_mission_name + " - Ascenso"
+			world_label.text = "%s - %s" % [tr("UI_TEMPLE_RITUAL_PYRAMID"), tr("UI_TEMPLE_ASCENT")]
 			if status_label != null:
-				status_label.text = "Sube a la cima de la pirámide"
+				status_label.text = tr("UI_TEMPLE_CLIMB_PYRAMID")
 			if objective_label != null:
-				objective_label.text = "Objetivo: ve al altar ceremonial en la cima"
+				objective_label.text = tr("UI_TEMPLE_REACH_ALTAR")
 
 	# FASE 2: Desatar el ritual cuando los guardianes estén muertos Y el jugador pise el altar
 	if guardians_defeated and not temple_ritual_started and player != null and goal_position != Vector3.ZERO:
@@ -75,11 +73,11 @@ func _process(delta: float) -> void:
 			temple_ritual_started = true
 			goal_reached = true
 			
-			world_label.text = current_mission_name + " - Oleada 1"
+			world_label.text = "%s - %s" % [tr("UI_TEMPLE_RITUAL_PYRAMID"), tr("UI_WAVE_NUMBER") % 1]
 			if status_label != null:
-				status_label.text = "Ritual activado: la primera oleada empieza"
+				status_label.text = tr("UI_TEMPLE_RITUAL_STARTED")
 			if objective_label != null:
-				objective_label.text = "Ritual: aguanta la oleada 1/4"
+				objective_label.text = tr("UI_TEMPLE_HOLD_WAVE") % [1, _get_total_waves_for_mission()]
 				
 			current_wave = 1
 			_start_wave() 
@@ -156,11 +154,11 @@ func _start_wave() -> void:
 		wave_total = 6
 
 	if world_label != null:
-		world_label.text = current_mission_name + " - Oleada %d" % current_wave
+		world_label.text = "%s - %s" % [tr("UI_TEMPLE_RITUAL_PYRAMID"), tr("UI_WAVE_NUMBER") % current_wave]
 	if status_label != null:
-		status_label.text = "Oleada %d - %d enemigos" % [current_wave, wave_total]
+		status_label.text = tr("UI_WAVE_ENEMIES_COUNT") % [current_wave, wave_total]
 	if objective_label != null:
-		objective_label.text = "Ritual: aguanta la ola %d/%d" % [current_wave, _get_total_waves_for_mission()]
+		objective_label.text = tr("UI_TEMPLE_HOLD_WAVE") % [current_wave, _get_total_waves_for_mission()]
 	if current_wave < _get_total_waves_for_mission():
 		_spawn_wave_anchors()
 
@@ -197,15 +195,14 @@ func _spawn_ritual_boss() -> void:
 	boss.set_meta("defeated_by_player", false)
 	boss.set_meta("fell", false)
 
-	var game_visuals = GameVisualsScript.new()
 	game_visuals.add_boss_model(boss, Color(0.2, 0.7, 0.95), 1.3, 3.2, true)
 	add_child(boss)
 	boss_enemy = boss
 	enemies.append(boss)
 	
 	if world_label != null:
-		world_label.text = current_mission_name + " - Invocación"
+		world_label.text = "%s - %s" % [tr("UI_TEMPLE_RITUAL_PYRAMID"), tr("UI_TEMPLE_SUMMONING")]
 	if status_label != null:
-		status_label.text = "Invocación final: aguanta y derrota al boss"
+		status_label.text = tr("UI_TEMPLE_FINAL_SUMMON_STATUS")
 	if objective_label != null:
-		objective_label.text = "Boss final: destruye la invocación ritual"
+		objective_label.text = tr("UI_TEMPLE_FINAL_BOSS_OBJECTIVE")

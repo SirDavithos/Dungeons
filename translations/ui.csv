@@ -5,10 +5,412 @@ UI_PLAY_SOLO,Play solo,Jugar solo
 UI_MULTIPLAYER,Multiplayer,Multijugador
 UI_SETTINGS,Settings,Configuración
 UI_EXTRAS,Extras,Extras
+UI_EXTRAS_MUSIC,Music,Música
+UI_EXTRAS_LORE,Lore,Lore
+UI_EXTRAS_GALLERY,Gallery,Galería
+UI_EXTRAS_OPEN_FOLDER,Open folder,Abrir carpeta
+UI_EXTRAS_UNLOCKED_COUNT,%d/%d unlocked,%d/%d desbloqueados
+UI_EXTRAS_LOCKED_MARKER,[Locked],[Bloqueado]
+UI_EXTRAS_LOCKED_DESCRIPTION,It is still locked. Complete specific in-game objectives to unlock it.,Aún no está desbloqueado. Completa objetivos específicos del juego para liberarlo.
+UI_RESTORE_DEFAULT_DATA,Restore initial data,Restaurar datos iniciales
+UI_RESTORE_DEFAULT_DATA_CONFIRM,This replaces saved characters and gameplay progress with the prototype's initial data. Settings will be kept.,Esto reemplazará los personajes y el progreso guardados con los datos iniciales del prototipo. La configuración se conservará.
+UI_RESTORE,Restore,Restaurar
 UI_QUIT,Quit,Salir
 UI_SETTINGS_TITLE,Settings,Configuración
 UI_GRAPHICS,Graphics,Gráficos
+UI_GRAPHICS_SETTINGS_TITLE,Graphics settings,Configuración gráfica
+UI_GRAPHICS_QUALITY,Graphics quality,Calidad de gráficos
+UI_RESOLUTION,Resolution,Resolución
+UI_WINDOW_MODE,Window mode,Modo de ventana
+UI_APPLY,Apply,Aplicar
+UI_QUALITY_LOW,Low,Bajo
+UI_QUALITY_MEDIUM,Medium,Medio
+UI_QUALITY_HIGH,High,Alto
+UI_WINDOWED,Windowed,Ventana
+UI_FULLSCREEN,Fullscreen,Pantalla completa
+UI_BORDERLESS,Borderless,Sin bordes
 UI_AUDIO,Audio,Sonido
+UI_AUDIO_SETTINGS_TITLE,Audio settings,Configuración de sonido
+UI_GAME_VOLUME,Game volume,Volumen del juego
+UI_MASTER_VOLUME,Master volume,Volumen general
+UI_MUSIC_VOLUME,Music volume,Volumen de música
+UI_SFX_VOLUME,Sound effects volume,Volumen de efectos
+UI_MICROPHONE,Microphone,Micrófono
+UI_MICROPHONE_VOLUME,Microphone volume,Volumen del micrófono
+UI_MICROPHONE_ENABLED,Enable microphone,Activar micrófono
+UI_MICROPHONE_DEVICE,Select device,Seleccionar dispositivo
+UI_MICROPHONE_SENSITIVITY,Sensitivity,Sensibilidad
+UI_MICROPHONE_TEST,Test device,Probar dispositivo
+UI_MIC_DEVICE_DEFAULT,Default,Predeterminado
+UI_MIC_DEVICE_SYSTEM,System microphone,Micrófono del sistema
+UI_MIC_DEVICE_USB,USB audio input,Entrada de audio USB
+UI_MIC_DEVICE_VOICE_2,Voice input 2,Entrada de voz 2
+UI_MIC_STATUS_READY,Device ready: %s,Dispositivo listo: %s
+UI_MIC_STATUS_SELECTED,Selected device: %s,Dispositivo seleccionado: %s
+UI_MIC_STATUS_SENSITIVITY,Sensitivity: %d%%,Sensibilidad: %d%%
+UI_MIC_STATUS_UNAVAILABLE,No device available,Sin dispositivo disponible
+UI_MIC_STATUS_TESTED,Microphone test: %s ready to use,Prueba del micrófono: %s listo para usar
 UI_CONTROLS,Controls,Controles
+UI_RESET_CONTROLS,Reset controls,Restablecer controles
+UI_CONTROLS_PRESS_PROMPT,Press a key or click...,Pulsa una tecla o haz clic...
+UI_CONTROLS_UNASSIGNED,Unassigned,Sin asignar
+UI_CONTROLS_LEFT_CLICK,Left Click,Clic izquierdo
+UI_CONTROLS_RIGHT_CLICK,Right Click,Clic derecho
+UI_CONTROLS_MOUSE,Mouse,Ratón
+UI_ACTION_MOVE_LEFT,Move left,Movimiento izquierda
+UI_ACTION_MOVE_RIGHT,Move right,Movimiento derecha
+UI_ACTION_MOVE_FORWARD,Move forward,Movimiento adelante
+UI_ACTION_MOVE_BACK,Move back,Movimiento atrás
+UI_ACTION_INTERACT,Interact,Interactuar
+UI_ACTION_SWAP_WEAPON,Swap weapon,Cambiar arma
+UI_ACTION_MICROPHONE,Microphone,Micrófono
+UI_ACTION_INVENTORY,Inventory,Inventario
+UI_ACTION_SKILLS,Skills,Habilidades
+UI_ACTION_QUICK_SLOT_1,Quick slot 1,Slot rápido 1
+UI_ACTION_QUICK_SLOT_2,Quick slot 2,Slot rápido 2
+UI_ACTION_QUICK_SLOT_3,Quick slot 3,Slot rápido 3
+UI_ACTION_QUICK_SLOT_4,Quick slot 4,Slot rápido 4
+UI_ACTION_QUICK_PING,Quick ping,Ping rápido
+UI_ACTION_SKILL_1,First skill,Primera habilidad
+UI_ACTION_SKILL_2,Second skill,Segunda habilidad
+UI_ACTION_SKILL_3,Third skill,Tercera habilidad
+UI_ACTION_SKILL_4,Fourth skill,Cuarta habilidad
+UI_ACTION_TEXT_CHAT,Text chat,Chat de texto
+UI_ACTION_PRIMARY_ATTACK,Primary attack,Ataque principal
+UI_ACTION_PARRY_DEFEND,Parry / defend,Parry / defender
 UI_LANGUAGE,Language,Idioma
 UI_BACK,Back,Atrás
+UI_LOCAL_SIMULATED_ROOM,Simulated local room,Sala local simulada
+UI_MULTIPLAYER_LOCAL_SUBTITLE,Local demo • no online network,Demo local • sin red online
+UI_FRIENDS_UNAVAILABLE,The friends list will be available when multiplayer is connected.,La lista de amigos estará disponible cuando se conecte el servicio multijugador.
+UI_CLOSE,Close,Cerrar
+UI_CREATE_LOCAL_ROOM,Create local room,Crear sala local
+UI_LOCAL_DEMO,Local demo,Demo local
+UI_CREATE_LOCAL_ROOM_SUBTITLE,Local demo • no online network,Demo local • sin red online
+UI_LOCAL_ROOM_NOTICE,Local mode: these rooms are not synced with other devices.,Modo local: estas salas no se sincronizan con otros equipos.
+UI_ROOM_NAME,Room name,Nombre de la sala
+UI_GROUP_SIZE,Group size,Tamaño del grupo
+UI_ROOM_NAME_PLACEHOLDER,Example: The Bastion Guard,Ej.: La guardia del bastión
+UI_CREATE_ROOM,Create room,Crear sala
+UI_CANCEL,Cancel,Cancelar
+UI_ENTER_ROOM_NAME,Enter a name for the room.,Escribe un nombre para la sala.
+UI_SEARCH_LOCAL_ROOM,Search local rooms,Buscar salas locales
+UI_LOCAL_ROOM_MODE,Local mode,Modo local
+UI_NO_LOCAL_ROOMS,No rooms are available in this local demo.,No hay salas disponibles en esta demo local.
+UI_LOCAL_ROOMS_AVAILABLE,Local rooms available: %d,Salas locales disponibles: %d
+UI_ROOM_HOST,Host: %s,Anfitrión: %s
+UI_ROOM_MODE,Mode: local,Modo: local
+UI_ROOM_FULL,Full,Llena
+UI_JOIN,Join,Unirse
+UI_ROOM_UNAVAILABLE,The room is full or no longer exists.,La sala está llena o ya no existe.
+UI_LOCAL_ROOM_LIST_UPDATED,Local room list updated,Lista de salas locales actualizada
+UI_YOU,You,Tú
+UI_PLAYERS_COUNT,%d players,%d jugadores
+UI_REFRESH,Refresh,Actualizar
+UI_FRIENDS,Friends,Amigos
+UI_SELECT_CHARACTER,Select your character,Selecciona tu personaje
+UI_SELECT_CHARACTER_MULTIPLAYER,Select your character for the party,Selecciona tu personaje para el grupo
+UI_SLOT_NUMBER,Slot %d,Espacio %d
+UI_CREATE_CHARACTER,Create character,Crear personaje
+UI_CHARACTER_RACE,Race: %s,Raza: %s
+UI_CHARACTER_ARCHETYPE,Archetype: %s,Arquetipo: %s
+UI_CHARACTER_STATS,Res: %s  Power: %s  Agi: %s,Res: %s  Poder: %s  Agi: %s
+UI_SELECT,Select,Seleccionar
+UI_DELETE,Delete,Eliminar
+UI_RACE_HUMAN,Human,Humano
+UI_RACE_ELF,Elf,Elfo
+UI_RACE_DWARF,Dwarf,Enano
+UI_ARCHETYPE_PHYSICAL,Physical,Físico
+UI_ARCHETYPE_MAGICAL,Magical,Mágico
+UI_CREATE_CHARACTER_IN_SLOT,Create character in slot %d,Crear personaje en el espacio %d
+UI_TEAM_LOBBY,Team lobby,Lobby del equipo
+UI_MY_CHARACTER,My character,Mi personaje
+UI_INVENTORY,Inventory,Inventario
+UI_SHOP,Shop,Tienda
+UI_MISSION,Mission,Misión
+UI_READY,Ready,Listo
+UI_TEAM_SIZE,Team: 4 players,Equipo: 4 jugadores
+UI_MISSION_NAME,Mission: %s,Misión: %s
+UI_DIFFICULTY_SELECTED,Difficulty: selected on mission board,Dificultad: seleccionada en el tablero
+UI_PREPARATION_READY,Preparation: armor and potions ready,Preparación: armadura y pociones listas
+UI_MISSION_BOARD,Mission board,Tablero de misiones
+UI_CAMPAIGN_MODE_TITLE,Game mode,Modo de juego
+UI_CAMPAIGN,Campaign,Campaña
+UI_SURVIVAL,Survival,Supervivencia
+UI_LEVEL_SELECTION_TITLE,Level / episode / chapter,Nivel / episodio / capítulo
+UI_CHAPTER_MISSION,Chapter %d: %s,Capítulo %d: %s
+UI_PLAY,Play,Jugar
+UI_MISSION_BASTION,The Fall of the Bastion,La caída del bastión
+UI_MISSION_GHAROK,Gharok Mines,Minas de Gharok
+UI_MISSION_TEMPLE,The Forgotten Temple,El templo olvidado
+UI_MISSION_DIFFICULTY,Difficulty: %s,Dificultad: %s
+UI_MISSION_REWARD,Reward: %d gold,Recompensa: %d oro
+UI_DIFFICULTY_TITLE,Difficulty,Dificultad
+UI_DIFFICULTY_EASY,Easy,Fácil
+UI_DIFFICULTY_NORMAL,Normal,Normal
+UI_DIFFICULTY_HIGH,High,Alta
+UI_DIFFICULTY_EPIC,Epic,Épica
+UI_DIFFICULTY_HARD,Hard,Difícil
+UI_CONTINUE,Continue,Continuar
+UI_GAME_PAUSED,Game paused,Partida en pausa
+UI_RETRY_MISSION,Retry mission,Reintentar misión
+UI_RETURN_TO_LOBBY,Return to lobby,Volver al lobby
+UI_NEXT_LEVEL,Next level,Siguiente nivel
+UI_MISSION_COMPLETED,Mission completed,Misión completada
+UI_DEFEAT,Defeat,Derrota
+UI_DEFEAT_INVADERS,Defeat the invaders,Derrota a los invasores
+UI_WAVE,Wave,Oleada
+UI_OBJECTIVE_SUMMON_HP,Objective: defeat the summoning | HP: %d/%d,Objetivo: derrota la invocación | HP: %d/%d
+UI_OBJECTIVE_CLIMB_PYRAMID,Objective: climb the pyramid and activate the ritual,Objetivo: sube la pirámide y activa el ritual
+UI_WAVE_ENEMIES,Wave %d/%d | Enemies: %d/%d,Oleada %d/%d | Enemigos: %d/%d
+UI_OBJECTIVE_REACH_RITUAL,Objective: reach the ritual area,Objetivo: llega a la zona del ritual
+UI_OBJECTIVE_DEFEAT_FINAL_BOSS,Objective: defeat the final boss,Objetivo: derrota al jefe final
+UI_OBJECTIVE_SURVIVE_WAVES,Objective: survive the waves,Objetivo: aguanta las oleadas
+UI_PREPARING_NEXT_WAVE,Preparing the next wave,Preparando la siguiente oleada
+UI_DEFENSE_ACTIVE,Defense active,Defensa activa
+UI_PARRY_ACTIVE,Parry active,Parry activo
+UI_WAVE_ENEMIES_COUNT,Wave %d - %d enemies,Oleada %d - %d enemigos
+UI_ACTION_USING_BANDAGE,Using bandage,Usando venda
+UI_ACTION_REVIVING_ALLY,Reviving %s,Reanimando a %s
+UI_ACTION_INTERACTING,Interacting,Interactuando
+UI_BANDAGE_COMPLETED,Bandage complete,Vendaje completado
+UI_ALLY_REVIVED,%s is back in the fight,%s vuelve al combate
+UI_MISSION_FAILED,Mission failed,Misión fallida
+UI_WAVE_COMPLETED,Wave %d completed,Oleada %d completada
+UI_NO_EQUIPPED_WEAPON,No weapon equipped,No tienes un arma equipada
+UI_BOW_REQUIRES_PHYSICAL,The bow requires a physical archetype,El arco requiere un arquetipo físico
+UI_AIM_ENEMY_IN_RANGE,Aim at an enemy within range,Apunta a un enemigo dentro del alcance
+UI_NO_TARGETS,No targets,Sin objetivos
+UI_OUT_OF_RANGE,Out of range,Fuera de alcance
+UI_NO_ARROWS,No arrows,Sin flechas
+UI_NOT_ENOUGH_MANA,Not enough mana,No tienes maná suficiente
+UI_HIT_DIRECTION_FRONT,Front,Frontal
+UI_HIT_DIRECTION_BACK,Rear,Trasero
+UI_HIT_DIRECTION_SIDE,Side,Lateral
+UI_ARROW_ATTACK_STATUS,Arrow %s | %d/%d,Flecha %s | %d/%d
+UI_SPELL_ATTACK_STATUS,Spell %s | %.0f mana,Hechizo %s | %.0f maná
+UI_MELEE_HIT_STATUS,Strike %s,Golpe %s
+UI_ENEMY_FALLEN,Enemy down,Invasor caído
+UI_PERFECT_PARRY,Perfect parry,Parry perfecto
+UI_GHAROK_CHARGE_ATTACK,Gharok charges with a rush,Gharok carga con un embate
+UI_GHAROK_SWEEP_ATTACK,Gharok swings in a wide arc,Gharok golpea en abanico
+UI_GHAROK_SLAM_ATTACK,Gharok performs a crushing slam,Gharok lanza un aplastamiento
+UI_BLOCKING,Blocking,Bloqueo
+UI_DAMAGE_RECEIVED_DIRECTION,Hit received from %s,Golpe recibido %s
+UI_ALLY_DOWNED_HOLD_INTERACT,%s is down; hold E to revive,%s ha caído; mantén E para levantarlo
+UI_QUICK_SLOT_EMPTY_MESSAGE,That slot is empty,Ese espacio está vacío
+UI_QUICK_SLOT_SELECTED,Selected slot: %s,Espacio seleccionado: %s
+UI_QUICK_ITEM_USED,Used %s,Usaste %s
+UI_TEMPORARY_EFFECT_ACTIVE,Active effect: %s (%.0f s),Efecto activo: %s (%.0f s)
+UI_MISSION_WAVE_PROGRESS,Mission: %s | Wave %d/%d,Misión: %s | Oleada %d/%d
+UI_WAVE_NUMBER,Wave %d,Oleada %d
+UI_GHAROK_ACCESS_CORRIDOR,Access corridor,Pasillo de acceso
+UI_GHAROK_CORRIDOR_STATUS,Advance through the corridor,Avanza por el pasillo
+UI_GHAROK_FINAL_ROOM_BOSS,Final chamber: the boss appears,Sala final: aparece el jefe
+UI_GHAROK_REACH_BOSS_ROOM,Objective: reach the boss room,Objetivo: llega a la sala del jefe
+UI_GHAROK_REACH_FINAL_ROOM,Gharok Mines: reach the final chamber,Minas de Gharok: llega a la sala final
+UI_GHAROK_FINAL_BOSS,Final boss: Gharok,Jefe final: Gharok
+UI_TEMPLE_RITUAL_PYRAMID,Ritual Pyramid,Pirámide del ritual
+UI_TEMPLE_CLEAR_ENTRANCE,Clear the entrance,Limpia la entrada
+UI_TEMPLE_ASCENT,Ascent,Ascenso
+UI_TEMPLE_SUMMONING,Summoning,Invocación
+UI_OBJECTIVE_REACH_RITUAL_AREA,Objective: reach the ritual area,Objetivo: alcanza la zona del ritual
+UI_OBJECTIVE_ACTIVATE_RITUAL,Objective: activate the ritual,Objetivo: activa el ritual
+UI_TEMPLE_DEFEAT_GUARDIANS,Defeat the base guardians,Derrota a los guardianes de la base
+UI_TEMPLE_CLEAR_GUARDIANS,Objective: eliminate the initial guards to proceed,Objetivo: elimina a la guardia inicial para poder subir
+UI_TEMPLE_CLIMB_PYRAMID,Climb to the top of the pyramid,Sube a la cima de la pirámide
+UI_TEMPLE_REACH_ALTAR,Objective: reach the ceremonial altar at the summit,Objetivo: ve al altar ceremonial en la cima
+UI_TEMPLE_RITUAL_STARTED,Ritual activated: the first wave begins,Ritual activado: la primera oleada empieza
+UI_TEMPLE_HOLD_WAVE,Ritual: survive wave %d/%d,Ritual: aguanta la oleada %d/%d
+UI_TEMPLE_FINAL_SUMMON_STATUS,Final summoning: survive and defeat the boss,Invocación final: aguanta y derrota al jefe
+UI_TEMPLE_FINAL_BOSS_OBJECTIVE,Final boss: destroy the ritual summoning,Jefe final: destruye la invocación ritual
+UI_QUICK_CATEGORY_WEAPON_1,Weapon 1,Arma 1
+UI_QUICK_CATEGORY_WEAPON_2,Weapon 2,Arma 2
+UI_QUICK_CATEGORY_HEALING,Healing,Curación
+UI_QUICK_CATEGORY_POTIONS_SCROLLS,Potions / scrolls,Pociones / pergaminos
+UI_QUICK_AMMO,Arrows: %d/%d,Flechas: %d/%d
+UI_QUICK_MANA,Mana: %.0f,Maná: %.0f
+UI_NO_WEAPON,No weapon,Sin arma
+UI_PARTY_PLAYER_ITEM_SUMMARY,[%s] [pot],[%s] [poc]
+UI_PARTY_ALLY_EQUIPMENT_SUMMARY,[sh] [pot],[esc] [poc]
+UI_PARTY_ALLY_WEAPON_SUMMARY,[weapon],[arma]
+UI_ROOM_CREATOR,Room creator,Creador de la sala
+UI_PLAYER,Player,Jugador
+UI_SLOT_OPEN,Open,Abierto
+UI_SLOT_CLOSED,Closed,Cerrado
+UI_CUSTOM_BOT,Custom ally,Aliado personalizado
+UI_PRESET_BOT,Preset ally,Aliado prediseñado
+UI_BOT_OPTION,Bot: %s,Bot: %s
+UI_CHARACTER,Character,Personaje
+UI_SLOT_EMPTY,Empty,Vacío
+UI_CHANGE_CHARACTER,Change character,Cambiar personaje
+UI_MANAGE_CHARACTER,Manage character,Administrar personaje
+UI_MANAGE_TEAM,Manage team,Administrar equipo
+UI_TEAM_MEMBERS,Team members,Miembros del equipo
+UI_TEAM_PRIMARY_CHARACTER,Main character,Personaje principal
+UI_TEAM_MANAGEMENT_HINT,"You can change, add, or remove any member before starting.","Puedes cambiar, añadir o sacar a cualquier miembro antes de empezar."
+UI_ADD_TEAM_MEMBER,Add member,Añadir miembro
+UI_REMOVE_TEAM_MEMBER,Remove member,Eliminar miembro
+UI_PRESET_HEALER,Healer,Sanador
+UI_PRESET_ROGUE,Rogue,Pícaro
+UI_CHARACTER_SLOT,Character %d,Personaje %d
+UI_CHARACTER_SLOT_SELECTED,Selected: %s,Seleccionado: %s
+UI_REMOVE_BOT,Remove ally,Eliminar aliado
+UI_YOUR_CHARACTER,Your character,Tu personaje
+UI_GUARD,Guard,Guardia
+UI_ROLE_PARTY_LEADER,Party leader,Líder del grupo
+UI_ROLE_PLAYER_ALLY,Player's ally,Aliado del jugador
+UI_ROLE_TANK,Tank,Tanque
+UI_ROLE_ARCANE,Arcane,Arcano
+UI_ROLE_STEALTH,Stealth,Sigilo
+UI_ROLE_DEFENSE,Defense,Defensa
+UI_PRESET_GUARDIAN,Guardian,Guardian
+UI_PRESET_MAGE,Mage,Mago
+UI_PRESET_RANGER,Ranger,Ranger
+UI_PRESET_PALADIN,Paladin,Paladín
+UI_STAT_HEALTH,Health: %s,Vida: %s
+UI_STAT_MANA,Mana: %s,Maná: %s
+UI_STAT_ENERGY,Energy: %s,Energía: %s
+UI_STAT_SHIELD,Shield: %s,Escudo: %s
+UI_STAT_RESISTANCE,Resistance: %s,Resistencia: %s
+UI_STAT_POWER,Power: %s,Poder: %s
+UI_STAT_AGILITY,Agility: %s,Agilidad: %s
+UI_CHARACTER_INFORMATION,Character information,Información del personaje
+UI_PORTRAIT,Portrait,Retrato
+UI_CHARACTER_TALENT_TREE,Talent tree: %s,Árbol de talentos: %s
+UI_AVAILABLE_TALENT_POINTS,Available points: %d,Puntos disponibles: %d
+UI_CHARACTER_TALENTS_PLACEHOLDER,This talent tree is a placeholder. Talents and abilities will be added here.,Este árbol es un espacio provisional. Aquí se añadirán sus talentos y habilidades.
+UI_CURRENCY_BALANCE,Gold: %d | Silver: %d | Copper: %d,Oro: %d | Plata: %d | Cobre: %d
+UI_NO_TALENT_TREE,Not selected,Sin seleccionar
+UI_TALENTS,Talents,Talentos
+UI_EQUIPMENT_INVENTORY_TITLE,Equipment and inventory,Equipo e inventario
+UI_EQUIPMENT,Equipment,Equipo
+UI_INVENTORY_CAPACITY,Inventory: %.1f / %.1f kg,Inventario: %.1f / %.1f kg
+UI_DROP_TO_UNEQUIP,Drag here to unequip,Arrastra aquí para desequipar
+UI_CHARACTER_ITEMS,Character items,Objetos del personaje
+UI_SLOT_REJECTS_ITEM,This slot cannot equip that item,Esa ranura no acepta este objeto
+UI_DRAG_ITEM_HERE,Drag item here,Arrastra aquí
+UI_ITEM_DURABILITY_SHORT,%d/%d durability,%d/%d durabilidad
+UI_ITEM_WEIGHT_SHORT,%.1f kg,%.1f kg
+UI_CONSUMABLE,Consumable,Consumible
+UI_EQUIPMENT_SLOT_HEAD,Head,Cabeza
+UI_EQUIPMENT_SLOT_BODY,Body,Cuerpo
+UI_EQUIPMENT_SLOT_ARMS,Arms,Brazos
+UI_EQUIPMENT_SLOT_BOOTS,Boots,Botas
+UI_EQUIPMENT_SLOT_WEAPON_BELT,Weapon 1 (belt),Arma 1 (cintura)
+UI_EQUIPMENT_SLOT_WEAPON_BACK,Weapon 2 (back),Arma 2 (espalda)
+UI_EQUIPMENT_SLOT_BELT,Belt,Cinturón
+UI_EQUIPMENT_SLOT_NECK,Neck,Cuello
+UI_EQUIPMENT_SLOT_FINGER,Finger,Dedo
+UI_CAMPAIGN_SHOP,Campaign shop,Tienda de campaña
+UI_AVAILABLE_ITEMS,Available items,Objetos disponibles
+UI_YOUR_INVENTORY,Your inventory,Tu inventario
+UI_SHOP_ITEM_LINE,"%s (%d gold, %.1f kg)","%s (%d oro, %.1f kg)"
+UI_BUY,Buy,Comprar
+UI_SELECT_CHARACTER_BEFORE_BUYING,Select a character before buying,Selecciona un personaje antes de comprar
+UI_NOT_ENOUGH_GOLD,Not enough gold,No tienes suficiente oro
+UI_NOT_ENOUGH_INVENTORY_CAPACITY,Not enough inventory capacity,No tienes suficiente capacidad
+UI_PURCHASED_ITEM,Purchased %s,Compraste %s
+UI_SHOP_WEAPON_DESCRIPTION,Damage: %.0f | Speed: %.2f | Durability: %d/%d,Daño: %.0f | Velocidad: %.2f | Durabilidad: %d/%d
+UI_SHOP_ARMOR_DESCRIPTION,Resistance: %.0f | Durability: %d/%d,Resistencia: %.0f | Durabilidad: %d/%d
+UI_SHOP_ITEM_WEIGHT,Weight: %.1f kg,Peso: %.1f kg
+UI_SHOP_EFFECTS,Effects: %s,Efectos: %s
+UI_EFFECT_HEAL,Healing: %s,Curación: %s
+UI_EFFECT_POWER,Power: %s,Poder: %s
+UI_EFFECT_AGILITY,Agility: %s,Agilidad: %s
+UI_EFFECT_DURATION,Duration: %s,Duración: %s
+UI_EFFECT_USE_TIME,Use time: %s,Tiempo de uso: %s
+UI_ITEM_UNKNOWN,Unknown item,Objeto desconocido
+UI_ITEM_SHORT_SWORD,Short sword,Espada corta
+UI_ITEM_GREATSWORD,Greatsword,Mandoble
+UI_ITEM_LONGBOW,Longbow,Arco largo
+UI_ITEM_WAND,Arcane wand,Varita arcana
+UI_ITEM_STAFF,Arcane staff,Bastón arcano
+UI_ITEM_HATCHET,Hand axe,Hacha de mano
+UI_ITEM_WOODEN_SHIELD,Wooden shield,Escudo de madera
+UI_ITEM_IRON_HELMET,Iron helmet,Casco de hierro
+UI_ITEM_LEATHER_ARMOR,Leather armor,Armadura de cuero
+UI_ITEM_BANDAGE,Bandage,Venda
+UI_ITEM_STRENGTH_POTION,Strength potion,Poción de fuerza
+UI_ITEM_SWIFTNESS_POTION,Swiftness potion,Poción de agilidad
+UI_ITEM_FIRE_SCROLL,Fire scroll,Pergamino de fuego
+UI_ITEM_RUBY_RING,Ruby ring,Anillo rubí
+UI_PREVIOUS,Previous,Anterior
+UI_NEXT,Next,Siguiente
+UI_SAVE_CHARACTER,Save character,Guardar personaje
+UI_CHARACTER_NAME_PLACEHOLDER,Character name,Nombre del personaje
+UI_SEX_MALE,Male,Hombre
+UI_SEX_FEMALE,Female,Mujer
+UI_NEW_ADVENTURER,New adventurer,Nuevo aventurero
+UI_CHARACTER_CREATION_STEP_RACE,Step 1: Choose a race,Paso 1: Selecciona la raza
+UI_CHARACTER_CREATION_STEP_ARCHETYPE,Step 2: Choose an archetype,Paso 2: Selecciona el arquetipo
+UI_CHARACTER_CREATION_STEP_TALENTS,Step 3: Talent tree,Paso 3: Árbol de talentos
+UI_CHARACTER_CREATION_STEP_APPEARANCE,Step 4: Appearance and identity,Paso 4: Apariencia e identidad
+UI_RACE_HUMAN_DESCRIPTION,"Balanced, adaptable, and reliable, with good overall endurance and a flexible style for any adventure.","Equilibrado, adaptable y fiable. Buena resistencia general y un estilo flexible para cualquier aventura."
+UI_RACE_HUMAN_PREVIEW,Light clothing\nNatural skin tones\nVersatile appearance,Ropa clara\nTonos de piel naturales\nApariencia versátil
+UI_RACE_ELF_DESCRIPTION,"Light and skilled, with more mana and agility. Less hardy than a dwarf, but with stronger arcane aptitude.","Ligero y hábil, con más maná y agilidad. Menos resistente que un enano, pero con mayor capacidad arcana."
+UI_RACE_ELF_PREVIEW,Light robe\nLong hair\nEthereal appearance,Túnica fina\nCabello largo\nApariencia etérea
+UI_RACE_DWARF_DESCRIPTION,"More resilient and sturdy. Less agile and magical, but better suited to survival and physical combat.","Más resistente y robusto. Menos ágil y mágico, pero mejor preparado para sobrevivir y combatir cuerpo a cuerpo."
+UI_RACE_DWARF_PREVIEW,Sturdy armor\nShort hair\nReinforced appearance,Armadura sólida\nPelo corto\nApariencia robusta
+UI_ARCHETYPE_PHYSICAL_DESCRIPTION,Defines a direct combat and skill style without changing base stats.,Define el estilo de habilidades y combate directo sin modificar los atributos base.
+UI_ARCHETYPE_PHYSICAL_PREVIEW,Battle clothing\nLight mail\nHardy style,Ropa de batalla\nCota ligera\nEstilo recio
+UI_ARCHETYPE_MAGICAL_DESCRIPTION,"Defines a style focused on magic, control, and support without changing base stats.","Define un estilo centrado en magia, control y apoyo sin modificar los atributos base."
+UI_ARCHETYPE_MAGICAL_PREVIEW,Long robe\nMagic embroidery\nArcane style,Túnica larga\nBordados mágicos\nEstilo arcano
+UI_TALENT_TREE_ELEMENTAL,Elemental,Elemental
+UI_TALENT_TREE_ARCANO,Arcane,Arcano
+UI_TALENT_TREE_SACERDOTE,Priest,Sacerdote
+UI_TALENT_TREE_ARQUERO_CAZADOR,Archer / Hunter,Arquero / Cazador
+UI_TALENT_TREE_CABALLERO,Knight,Caballero
+UI_TALENT_TREE_PICARO,Rogue,Pícaro
+UI_TALENT_TREE_DESCRIPTION_ELEMENTAL,Elemental spells and buffs.,Hechizos y mejoras elementales.
+UI_TALENT_TREE_DESCRIPTION_ARCANO,Arcane missiles and control spells.,Misiles arcanos y hechizos de control.
+UI_TALENT_TREE_DESCRIPTION_SACERDOTE,Equipment improvements and healing.,Mejoras de equipo y curación.
+UI_TALENT_TREE_DESCRIPTION_ARQUERO_CAZADOR,Archery techniques and experience with the bow.,Técnicas de disparo y experiencia con el arco.
+UI_TALENT_TREE_DESCRIPTION_CABALLERO,Versatile weapons and refined techniques.,Armas variadas y técnicas refinadas.
+UI_TALENT_TREE_DESCRIPTION_PICARO,"Tricks, street smarts, and underhanded techniques.","Mañas, experiencia callejera y técnicas poco honorables."
+UI_TALENTS_PLACEHOLDER,Expandable placeholder: talents will be added here.,Espacio ampliable: aquí se añadirán los talentos.
+UI_TALENT_TREE_PREVIEW,Talent tree: %s\nMaximum level: 10\nPoints per level,Árbol: %s\nNivel máximo: 10\nPuntos por nivel
+UI_APPEARANCE_DESCRIPTION,"Define the character's identity: name, sex, and appearance. Everything is saved in the same profile.","Define la identidad del personaje: nombre, sexo y apariencia. Todo se guarda en el mismo perfil."
+UI_APPEARANCE_FACE_TITLE,Face,Rostro
+UI_APPEARANCE_SKIN_TITLE,Skin,Piel
+UI_APPEARANCE_HAIRSTYLE_TITLE,Hairstyle,Peinado
+UI_APPEARANCE_HAIR_COLOR_TITLE,Hair color,Color del pelo
+UI_APPEARANCE_TITLE,Appearance,Apariencia
+UI_APPEARANCE_FACE,Face %d,Rostro %d
+UI_APPEARANCE_SKIN,Skin %d,Piel %d
+UI_APPEARANCE_HAIRSTYLE,Hairstyle %d,Peinado %d
+UI_HAIR_BLACK,Black,Negro
+UI_HAIR_BROWN,Brown,Castaño
+UI_HAIR_BLONDE,Blonde,Rubio
+UI_HAIR_RED,Red,Rojo
+UI_HAIR_WHITE,White,Blanco
+UI_CHARACTER_APPEARANCE_PREVIEW,Name: %s\nSex: %s\nFace: %s\nSkin: %s\nHairstyle: %s\nHair color: %s,Nombre: %s\nSexo: %s\nRostro: %s\nPiel: %s\nPeinado: %s\nColor del pelo: %s
+UI_LAN_CONNECTION,LAN / direct IP,LAN / IP directa
+UI_LAN_CONNECTION_DESCRIPTION,Find rooms on your local network or connect directly by IP address.,Busca salas en tu red local o conéctate directamente por dirección IP.
+UI_LAN_DISCOVERY_FAILED,LAN discovery failed: %s,Error al buscar salas LAN: %s
+UI_LAN_ROOM_NOTICE,LAN room. Share the host IP and UDP port; remote play requires port forwarding.,Sala LAN. Comparte la IP y el puerto UDP del anfitrión; el juego remoto requiere redirección de puertos.
+UI_CREATE_LAN_ROOM,Create LAN room,Crear sala LAN
+UI_CREATE_LAN_ROOM_SUBTITLE,Host a room on your local network. Remote play requires UDP port forwarding.,Aloja una sala en tu red local. El juego remoto requiere redirección del puerto UDP.
+UI_ROOM_PORT,Network port,Puerto de red
+UI_INVALID_PORT,Enter a port between 1024 and 65535.,El puerto debe estar entre 1024 y 65535.
+UI_ROOM_HOST_FAILED,Could not host the room: %s,No se pudo alojar la sala: %s
+UI_ENTER_HOST_ADDRESS,Enter the host's IP address or hostname.,Escribe la dirección IP o el nombre del anfitrión.
+UI_ROOM_JOIN_FAILED,Could not connect to the room: %s,No se pudo conectar a la sala: %s
+UI_CONNECTION_FAILED,Connection failed. Check the host address, port, and firewall.,Falló la conexión. Comprueba la dirección, el puerto y el cortafuegos.
+UI_SERVER_DISCONNECTED,The host disconnected.,El anfitrión se desconectó.
+UI_SEARCH_LAN_ROOM,Find LAN rooms,Buscar salas LAN
+UI_NO_LAN_ROOMS,No rooms found on the local network.,No se encontraron salas en la red local.
+UI_LAN_ROOMS_AVAILABLE,LAN rooms found: %d,Salas LAN encontradas: %d
+UI_HOST_ADDRESS_PLACEHOLDER,Host IP address,Dirección IP del anfitrión
+UI_DIRECT_CONNECTION,Direct connection,Conexión directa
+UI_LAN_DIRECT_JOIN,LAN join address: %s:%d,Dirección para unirse por LAN: %s:%d
+UI_LAN_PORT_ONLY,LAN room port: UDP %d,Sala LAN en el puerto UDP %d
+UI_CONNECT_BY_IP,Connect by IP,Conectar por IP
+UI_CONNECTING_TO_ROOM,Connecting to room...,Conectando a la sala...
+UI_SEARCHING_LAN_ROOMS,Searching the local network...,Buscando en la red local...
+UI_START_MISSION,Start mission,Iniciar misión
+UI_MARK_READY,Ready,Estoy listo
+UI_WAITING_FOR_HOST,Waiting for host...,Esperando al anfitrión...
+UI_WAITING_FOR_PLAYERS,Waiting for all players to be ready.,Esperando a que todos estén listos.
+UI_PLAYER_READY,Ready,Listo
+UI_PLAYER_NOT_READY,Not ready,No está listo

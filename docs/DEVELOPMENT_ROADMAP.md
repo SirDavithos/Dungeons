@@ -4,7 +4,7 @@ Esta hoja convierte las conversaciones archivadas en `Fundamentos.txt` en trabaj
 
 ## Cómo leerla
 
-- `[x]` Implementado y comprobable en el prototipo actual; no significa terminado para producción.
+- `[x]` Implementado y comprobable en el prototipo actual; para tareas de diseño/documentación, decisión acordada y registrada. No significa terminado para producción.
 - `[~]` Existe una primera versión, pero falta integración, validación o pulido.
 - `[ ]` Pendiente.
 - `[?]` Requiere una decisión de diseño antes de implementarse.
@@ -15,6 +15,7 @@ Esta hoja convierte las conversaciones archivadas en `Fundamentos.txt` en trabaj
 
 - Juego 3D medieval dark fantasy de baja fantasía, vista isométrica y cooperativo objetivo de hasta cuatro jugadores. El equipo, la ropa, las criaturas y los entornos mantienen una base grounded con estilización ligera.
 - Combate en tiempo real centrado en posición, dirección del ataque, defensa, cooperación y entorno. La identidad es táctica, no una carrera por inflar estadísticas.
+- Dirección online: primero sesiones LAN/IP con ENet; Steam usará lobbies y P2P al integrar Steamworks. El chat de voz de proximidad se abordará después de cerrar y probar los transportes de juego.
 - Razas actuales: humano, elfo y enano. Arquetipos actuales: físico y mágico; el enano no puede elegir mágico.
 - Los cinco valores mostrados como base son vida, recurso (maná o energía según arquetipo), resistencia, poder y agilidad. El recurso es una categoría con dos variantes, no dos atributos funcionales simultáneos.
 - El arquetipo elegido al crear el personaje fija el recurso (maná para mágico, energía para físico) y los árboles de talentos disponibles; no se puede acceder al árbol del otro arquetipo.
@@ -24,15 +25,16 @@ Esta hoja convierte las conversaciones archivadas en `Fundamentos.txt` en trabaj
 - Progresión propuesta: máximo nivel 10; subir nivel concede puntos de talento, no aumentos automáticos de atributos. El árbol actual es solo un placeholder.
 - Dirección económica: oro escaso y valioso, con pagos moderados y gastos que compiten entre consumibles, equipo nuevo y reparación. La conversión es `1 oro = 12 platas = 960 cobres`, con normalización automática; una armadura puede servir como referencia de escala entre 1 y 30 oros según su calidad. Los precios y pagos finales quedan sujetos a pruebas para evitar acumulación e inflación.
 - Equipo libre de restricciones raciales/de arquetipo salvo reglas físicas del objeto (por ejemplo, manos y ranuras), todavía por cerrar.
+- El primer vertical slice será una campaña local de cuatro niveles, “Rescate en el bosque goblin”, con progresión de eventos y presión dirigida por el Director. Bastión, Gharok y Templo son escenas de prueba de mecánicas básicas con eventos definidos: no representan esos cuatro niveles ni tienen todavía el Director o la escala de mapa del slice. El diseño de la campaña y su roster goblin se desarrolla en `CONTENT_ARCHITECTURE.md`.
 
 ## Estado actual comprobado
 
 ### Base funcional
 
-- [x] Menú principal, rutas de selección de personaje, campaña, lobby, ajustes, extras y pantallas multijugador. Son pantallas de prototipo; la lista de salas no equivale a red online.
-- [x] Creación de personaje con nombre, sexo, raza, arquetipo, selector placeholder de árbol y opciones de apariencia; perfiles en cuatro slots durante la sesión.
+- [x] Menú principal, rutas de selección de personaje, campaña, lobby, ajustes, extras y pantallas multijugador. Son pantallas de prototipo; el flujo online LAN se registra en la Fase 2.
+- [~] Creación de personaje con nombre, sexo, raza, arquetipo, selector placeholder de árbol y opciones de apariencia; cuatro perfiles y sus inventarios se guardan localmente. Falta validar persistencia en ejecución.
 - [x] Datos iniciales de raza y arquetipo, recursos máximos, tres atributos funcionales, nivel máximo 10 y puntos de talento en `CharacterData.gd`.
-- [x] Escenas de misión para Bastión, Gharok y Templo, con oleadas y reglas específicas.
+- [x] Escenas de prueba para Bastión, Gharok y Templo, con oleadas y reglas específicas; no son los niveles del vertical slice goblin.
 - [x] Bucle local de movimiento/salto, ataque básico, defensa/parry, IA elemental de enemigos y aliados, salud y fin de misión.
 - [x] Base de inventario/equipo y tienda: catálogo acotado, compra, peso, daño, velocidad de ataque, resistencia, durabilidad y consumibles.
 - [x] Ajustes de gráficos, audio y controles; hay opciones de resolución y modo de ventana en la pantalla gráfica.
@@ -41,7 +43,7 @@ Esta hoja convierte las conversaciones archivadas en `Fundamentos.txt` en trabaj
 - [x] Extracción de spawns, IA y comportamientos de enemigo a `GameEnemySystem.gd`.
 - [x] Extracción del flujo de objetivos a `MissionFlow.gd`.
 - [x] El cubo de arma visual (`WeaponColorCube`) se recrea en jugador y enemigos para que no desaparezca durante la actualización de materiales.
-- [~] Cartera de oro/plata/cobre conectada a `CurrencySystem.gd`, `CharacterData`, compras de tienda y visualización de UI; los precios de catálogo aún se expresan en oro entero. Faltan persistencia de perfiles, recompensas de misión, precios directos en plata/cobre y balance final.
+- [~] Cartera de oro/plata/cobre conectada a `CurrencySystem.gd`, `CharacterData`, compras de tienda y visualización de UI; el oro y los inventarios se guardan por perfil, pero los precios de catálogo aún se expresan en oro entero. Faltan recompensas de misión, precios directos en plata/cobre y balance final.
 
 ### En curso o por verificar
 
@@ -54,40 +56,43 @@ Esta hoja convierte las conversaciones archivadas en `Fundamentos.txt` en trabaj
 - [~] IA aliada con persecución limitada: combate dentro del radio del jugador y vuelve a formación al alejarse; probar varios bots, enemigos/jefes y geometría, incluido mantener alcance de disparo sin entrar en melee.
 - [~] Menú de pausa en Gameplay: Escape congela la partida y permite continuar, reintentar o volver al lobby. Probar foco/navegación por teclado, clics con el árbol pausado y que no interfiera con los paneles de resultado.
 - [~] Visuales de equipo y consumibles con primitivas adjuntas al actor y refresco por `inventory_changed`: probar slots de casco/pechera/brazos/piernas, armas/escudo, vendas y pociones en personajes de distinta escala racial; revisar solapamientos y colores de efectos.
-- [~] Barra de progreso para acciones mantenidas: vendajes, levantar bots caídos e interactuables del grupo `hold_interactables`. Probar cancelación al soltar/moverse y que la barra desaparezca al completar o abrir el panel de resultado. La caída/captura del jugador sigue pendiente.
+- [~] Acciones mantenidas cooperativas: las vendas curan al jugador con clic izquierdo o al bot herido más cercano con clic derecho; `interact` levanta a bots caídos; la IA también intenta rescatar a miembros caídos. Los orbes curan a miembros activos heridos. Jugador y bots usan el ciclo `downed`/`critical`/`dead`; esto aún corre en el prototipo local de jugador más bots, no en peers humanos. Falta probar en Godot consumo/cancelación, estados, alcance, orbes y traspaso del control en red.
 - [~] Definir la mecánica de armas con mochila: un `back_slot` de mochila ocupa el slot de espalda, el `weapon_slot_2` es el arma activa y el intercambio por apuntado reemplaza la arma equipada si el slot lo permite.
-- [~] Base de localización implementada para Español (`es`) e Inglés (`en`): selector en Configuración, `LocalizationManager`, `TranslationServer`, catálogo `translations/ui.csv` y persistencia del locale. Migrar progresivamente el resto de textos visibles a claves `tr()`.
-- [ ] Diseñar y documentar el sistema de Extras desbloqueables: lore por pergaminos/libros, galería por rollos de pintura o cofres, y música que se revela cuando aparece en la zona o misión.
-- [ ] Definir la estructura de contenido de Extras en `extras/` y el catálogo de desbloqueo persistido en `GameState`/`ExtrasUnlockManager`, manteniendo los archivos físicos accesibles sin ocultarlos del directorio del juego.
-- [ ] Definir los perfiles de dificultad `easy`, `normal`, `hard`, `expert` como un `DifficultyDefinition` aplicado por `GameDirector` a salud, daño, presión, spawn y recompensa.
-- [ ] Implementar la base del menú de Extras para mostrar contenido desbloqueado y dejar bloqueados los elementos aún no descubiertos.
+- [~] Base de localización implementada para Español (`es`) e Inglés (`en`): selector en Configuración, `LocalizationManager`, `TranslationServer`, catálogo `translations/ui.csv` y persistencia del locale. La creación/selección/ficha de personaje, gestión de equipo, inventario/equipo y tienda, Extras, los ajustes gráficos, de audio y controles, el HUD de misión (objetivos, estado, resultado, grupo, inventario rápido, acciones mantenidas y feedback de combate), el progreso y los rótulos de zona de Bastión, Minas de Gharok y Templo, los paneles de pausa, las pantallas de modo de juego, dificultad, selección de nivel y tablero de misiones, las pantallas de selección de personaje multijugador y el lobby (incluidas tarjetas dinámicas y resumen) y el flujo de salas multijugador local ya usan claves `tr()`; migrar progresivamente el resto de textos visibles.
+- [x] Diseñar y documentar las reglas de desbloqueo de Extras: lore al inspeccionar/recoger pergaminos o libros, galería al descubrir la pieza y música al sonar por primera vez en su zona/misión; los desbloqueos son idempotentes y no revelan detalles antes de obtenerse.
+- [~] Crear `extras/catalog/catalog.json`, validar el catálogo con `ExtrasCatalog.gd` y guardar los IDs desbloqueados desde `GameState` en `user://extras_unlocked.cfg`; el menú oculta los títulos y detalles bloqueados, y `AudioManager` desbloquea pistas al reproducirlas por primera vez. El guardado aún es global a la instalación (no por personaje), faltan assets de lore/galería y conectar los eventos de descubrimiento de esos coleccionables.
+- [x] Definir y documentar los criterios relativos y el contrato de datos de `DifficultyDefinition` para `easy`, `normal`, `hard` y `expert`; los valores numéricos quedan abiertos a pruebas de balance.
+- [~] Conectar la pantalla de dificultad a `GameState`: las opciones actuales `easy`, `normal` y `hard` actualizan, resaltan y persisten la selección; `normal` es el valor inicial. Aún no hay opción de menú para `expert` ni efecto sobre Gameplay.
+- [ ] Implementar recursos `DifficultyDefinition` para los cuatro perfiles e integrar sus parámetros de balance y la opción `expert` con el futuro `GameDirector`; no existen todavía el Director ni la aplicación de dificultad a salud/daño, spawns y recompensas.
+- [x] Implementar la base del menú de Extras para mostrar contenido desbloqueado y dejar bloqueados los elementos aún no descubiertos.
 
 ## Estabilización de la demo
 
-Resolver y validar esta lista antes de presentar el flujo de campaña como funcional. Es una auditoría estática del estado actual del workspace; no se pudo confirmar el comportamiento en ejecución. No mezclar estos bloqueos con metas futuras como online, mods o la campaña completa de cuatro misiones.
+Resolver y validar esta lista antes de presentar el flujo de campaña como funcional. Es una auditoría estática del estado actual del workspace; no se pudo confirmar el comportamiento en ejecución. No mezclar estos bloqueos con metas futuras como online o mods, ni confundir las escenas de prueba actuales con el vertical slice de cuatro niveles.
 
 ### P0: bloqueos confirmados
 
-- [ ] Corregir los errores de compilación de Templo en `scripts/Gameplay/TempleLevel.gd`: `_spawn_initial_guardians()` referencia `enemy_health_bar`, y la aparición del jefe referencia `game_visuals`; ninguno está declarado en el script actual. Criterio: Godot importa el proyecto y se puede abrir/iniciar Templo sin errores de script.
-- [ ] Restaurar una única entrada de campaña y usar `CampaignRouter`. Actualmente `start_campaign()` no se llama desde el flujo de scripts, `GameState.active_campaign_id` queda vacío y el índice en `-1`; por eso `has_next_mission()` no habilita “Siguiente nivel”. `MissionsBoard` y `Lobby` seleccionan/lanzan escenas directamente, sin inicializar la campaña. Criterio: seleccionar misión inicia una campaña válida, terminar una misión carga la siguiente definida en `resources/campaigns/last_bastion.tres` y la última termina sin intentar avanzar.
-- [ ] Reparar o retirar del flujo de demo la ruta duplicada de `LevelSelection`. Sus botones de capítulo solo imprimen mensajes; “Jugar” abre `scenes/Gameplay/Game.tscn` en vez de la escena asociada a la misión seleccionada. El `Game` genérico no ejecuta la oleada propia de `BastionLevel`. Criterio: cada capítulo inicia su `MissionDefinition.scene`, conserva su ID/nombre y muestra los enemigos/objetivos de esa misión.
-- [ ] Definir el alcance de campaña de esta demo y hacerlo consistente en menús y documentación. El recurso activo `last_bastion.tres` contiene tres niveles (Bastión, Gharok y Templo), mientras la descripción del vertical slice habla de cuatro. Para la demo actual, usar los tres recursos/escenas existentes; no mostrar ni prometer una cuarta misión hasta que tenga contenido jugable.
+- [~] Corregir y verificar los errores de compilación de Templo en `scripts/Gameplay/TempleLevel.gd`: se quitó la redeclaración de `GameVisualsScript` heredado y la escena usa la instancia `game_visuals` del padre; el HUD de barras se actualiza desde el sistema de enemigos. El diagnóstico estático ya no reporta errores, pero falta importar e iniciar Templo en Godot.
+- [~] Restaurar una única entrada de campaña y usar `CampaignRouter`. Al confirmar en el lobby se inicializa `last_bastion` desde la misión seleccionada, y su `MissionDefinition.scene` determina la escena de inicio; Gameplay ya avanza con el router. Falta validar inicio, continuación y final de campaña en Godot.
+- [~] Reparar la ruta duplicada de `LevelSelection`. Los capítulos actualizan la misión seleccionada, y “Jugar” inicializa `last_bastion` y carga la escena de su `MissionDefinition`, conservando el ID y nombre localizado. Falta probar en Godot que las tres escenas muestren sus enemigos y objetivos correctos.
+- [x] Definir el alcance del slice y distinguirlo del prototipo actual: la campaña “Rescate en el bosque goblin” tendrá cuatro niveles. Bastión, Gharok y Templo siguen siendo pruebas acotadas de mecánicas básicas y eventos definidos, sin el Director ni la escala de mapa del slice; no cuentan como sus tres primeros niveles. No añadir una cuarta escena placeholder al flujo de pruebas: los cuatro niveles goblin se construirán como contenido propio del slice.
+
 
 ### P1: cierre del recorrido principal
 
-- [ ] Ejecutar una pasada de diagnósticos GDScript y limpiar los problemas reportados además de los bloqueos de Templo: `SHADOWED_VARIABLE` en `scripts/Gameplay/Game.gd` y variables sin uso en `scripts/Menu/Extras.gd` y `scripts/Systems/Shop.gd`. Confirmar si la configuración del proyecto convierte warnings en errores; no dar por limpia la compilación hasta volver a consultar diagnósticos.
-- [ ] Verificar la condición de victoria por tiempo en `Game._check_mission_end()`. El límite global de 60 segundos puede declarar victoria sin terminar las oleadas en las misiones que usan la ruta estándar; acordar si es una regla intencional de supervivencia o quitarla del flujo de campaña. Criterio: ninguna misión de campaña muestra victoria antes de cumplir su objetivo.
+- [~] Pasada estática de diagnósticos GDScript en `Game.gd`, `Extras.gd` y `Shop.gd`: no se reportan problemas en `Game.gd` ni `Shop.gd`; se eliminó la variable sin uso en `Extras.gd`. `project.godot` no declara una opción explícita para convertir warnings en errores. Falta importar y compilar el proyecto con Godot, que no está disponible en este entorno.
+- [~] Corregir la victoria prematura por tiempo en `Game._check_mission_end()`: se retiró el límite global de 60 segundos y su contador sin uso; la victoria depende de los objetivos de misión/oleadas. Falta validar en Godot las tres escenas y confirmar que cada una termina únicamente al cumplir su objetivo.
 - [ ] Completar la prueba manual de aceptación de abajo en las tres escenas, incluidas derrota, reintento, retorno al lobby y continuación/fin de campaña. No marcar una misión como funcional solo porque carga su escena.
 - [ ] Decidir el requisito de persistencia para la demo. Los perfiles/personajes y parte del estado viven en memoria; si se espera cerrar y volver a abrir el juego conservando progreso, guardado/carga de personaje, equipo, monedas y campaña son bloqueantes. Si la demo es de una sola sesión, declarar explícitamente ese límite.
-- [ ] Alinear la localización con lo que se mostrará. El menú principal y Ajustes usan `translations/ui.csv`, pero muchas pantallas y textos de Gameplay siguen escritos directamente en español. Criterio: o se presenta solo en español, o se completa y prueba el recorrido visible en ambos idiomas.
-- [ ] Presentar el multijugador como sala local simulada, no como juego online. El transporte, autoridad de host, sincronización y reconexión siguen pendientes y no forman parte de la demo cooperativa online.
+- [~] Alinear y verificar la localización visible. Las pantallas principales, configuración, campaña, inventario/tienda, Extras y los textos HUD de Gameplay ya usan claves o datos localizados; falta probar en Godot el recorrido completo en Español e Inglés y revisar cualquier etiqueta que aparezca durante esas partidas.
+- [x] Presentar el multijugador como sala local simulada, no como juego online. El transporte, autoridad de host, sincronización y reconexión siguen pendientes y no forman parte de la demo cooperativa online.
 
 ### Prueba manual de aceptación
 
 1. Importar/ejecutar el proyecto con Godot y confirmar que no hay errores de carga o compilación.
 2. Desde el menú principal, iniciar solo, crear/seleccionar un personaje y llegar al lobby sin quedar en una pantalla sin acciones.
-3. Seleccionar cada misión disponible y confirmar que se carga la escena y el objetivo correctos; no debe depender de abrir `Game.tscn` genérico.
-4. En cada misión, probar movimiento, salto, ataque, defensa/parry, consumible, aliados y HUD; verificar que la condición de victoria/derrota corresponde al objetivo y no a un temporizador accidental.
+3. En el flujo de pruebas actual, seleccionar Bastión, Gharok o Templo y confirmar que se carga su escena y objetivo correctos; no debe depender de abrir `Game.tscn` genérico. Estos tres casos no sustituyen la futura prueba de aceptación de los cuatro niveles goblin del slice.
+4. En cada misión, probar movimiento, salto, ataque, defensa/parry, consumible, aliados y HUD; confirmar que jugador y bots que caen al vacío vuelven a la última posición segura y reciben el mismo estado de caída que al llegar a cero de salud, sin volver a caer infinitamente. Interrumpir un rescate haciendo daño al rescatador y comprobar que el progreso se reinicia y debe completarse de nuevo. Verificar que la derrota depende del estado de la party y que la condición de victoria corresponde al objetivo.
 5. Probar reintento y retorno al lobby desde el resultado. En Bastión y Gharok, continuar hasta la siguiente misión; en Templo, comprobar que el final de campaña no ofrece una misión inexistente.
 6. Cerrar y volver a abrir solo si la demo promete persistencia; comprobar personaje, inventario, monedas, ajustes y progreso según el alcance acordado.
 
@@ -97,7 +102,7 @@ Resolver y validar esta lista antes de presentar el flujo de campaña como funci
 
 - [x] Definir `CampaignDefinition` y `MissionDefinition`: una campaña contiene misiones ordenadas; cada misión referencia su escena y datos de presentación/progreso.
 - [ ] Implementar las capas separadas `LevelEventDefinition` (encuentro local de misión) y `CampaignTwistDefinition` (modificador global de campaña); no representar eventos de holdout/búsqueda/carrera como giros.
-- [x] Registrar Bastión, Gharok y Templo como los tres niveles de pruebas, con orden y transición definidos; conservar sus escenas/reglas actuales durante la migración.
+- [x] Registrar Bastión, Gharok y Templo como tres escenas de prueba de mecánicas básicas, con eventos definidos; conservar sus escenas/reglas actuales durante la migración. No confundir este flujo provisional con los cuatro niveles del slice.
 - [x] Sustituir la selección/ruta de misión hardcodeada por catálogo y router de campaña; al terminar un nivel, avanzar al siguiente o cerrar la campaña.
 - [x] Extraer el HUD de `Game.gd` a un módulo `GameplayHUD.gd` dedicado.
 - [x] Extraer IA/fábrica de enemigos de `Game.gd` a `scripts/Gameplay/Enemies/`, manteniendo `Game` como coordinador de spawn y estado.
@@ -136,32 +141,35 @@ Resolver y validar esta lista antes de presentar el flujo de campaña como funci
 - [ ] Elegir cámara para la primera versión: seguimiento fijo actual o rotación en pasos de 90 grados y zoom, ambos descritos en `Fundamentos.txt`.
 - [ ] Completar la limpieza de `Game.gd` y alinear `docs/PROJECT_STRUCTURE.md` con la implementación real. Retirar de `Game.gd` geometría estática duplicada en escenas.
 - [ ] Hacer una pasada de navegación/foco/overflow de UI a 1280x720 y otras resoluciones soportadas, con una lista de escenas comprobada.
-- [ ] Definir una prueba manual de aceptación del prototipo: crear/seleccionar personaje, iniciar cada misión, moverse, atacar, defender, usar consumible, finalizar/reintentar y volver al lobby.
+- [~] Prueba manual de aceptación del prototipo: además del flujo de misión, comprobar cerrar/reabrir para conservar perfiles, inventarios, compras, selección de dificultad y misión; probar restaurar datos iniciales y verificar que Ajustes se mantienen. Pendiente de ejecución en Godot.
 
 ### Fase 1: vertical slice local
 
 - [ ] Completar la primera campaña local de cuatro misiones de principio a fin: preparación/lobby, transición entre misiones, resultado de campaña y retorno al lobby.
 - [ ] Validar el ritmo vertical slice de la campaña 1: carretera de llegada, bosque, cueva, emboscada, evacuación y rescate final.
-- [ ] Guardar progreso de campaña (misiones completadas y nivel actual) y permitir reanudar o reiniciar con reglas explícitas.
+- [~] Guardar la campaña/misión seleccionada y el índice actual; falta registrar misiones completadas y definir reglas explícitas para reanudar o reiniciar.
 - [ ] Completar un ciclo de cada misión con inicio, evento, combate, clímax y resultado; asegurar que una misión fallida no avance al siguiente nivel.
 - [ ] Validar las condiciones de cada evento: Crescendo termina al limpiar sus oleadas finitas; Gauntlet no termina por tiempo/bajas; Scavenge por completar la recolección; Climax/Escape por embarcar/escapar tras su secuencia de oleadas y amenazas pesadas.
 - [ ] Probar los estados en las cuatro misiones y en jugador, aliado y enemigos: golpe pesado, superficie de fuego, hielo/slow, lanzamiento con caída y recuperación; validar que cada actor mantiene su animación y control correctos.
 - [ ] Conectar habilidades activas asignadas: coste de maná o recurso físico, cooldown, validación de estados/equipo, ejecución de efectos y feedback. Los bindings existen, pero no hay un sistema de habilidades funcional conectado al combate.
-- [ ] Implementar el ciclo de caída y captura descrito en `CONTENT_ARCHITECTURE.md`: primera caída `downed`, segunda `critical`, tercera `dead`; rescate por aliado, recuperación por hechizo/pergamino o punto de respawn; desgaste de equipo y caída/recogida de consumibles. Definir antes el balance de usos, salud al levantarse y excepciones a la muerte definitiva; exponer al rescatador a interrupciones.
+- [~] Implementar y validar el ciclo de caída compartido para el jugador local y bots aliados, incluido el vacío: al cruzar el límite ambos vuelven a su última posición segura y cuentan una caída; primera caída `downed`, segunda `critical`, tercera `dead`. Levantar bots por interacción, rescate de miembros por IA, vendas para curar aliados con clic derecho y orbes curativos para miembros activos. Recibir daño interrumpe el rescate y reinicia su progreso. La misión termina al quedar toda la party incapacitada o muerta, sin distinción entre jugador y bot. Falta validar en Godot, recuperación por hechizo/pergamino o punto de respawn, desgaste/pickups y el traspaso a jugadores humanos en red. Definir balance de salud al levantarse y excepciones antes de ampliar el sistema.
 - [ ] Probar la matriz acordada con ataques y enemigos representativos: corte contra ropa/malla/placa, punta contra malla/placa, impacto contundente contra armadura, y daño mágico/elemental. Ajustar protección y feedback de combate según resultados.
 - [ ] Definir friendly fire, incluidas excepciones por ataque, mitigación y si el daño aliado interrumpe acciones.
 - [ ] Añadir progresión completa: fuente de experiencia, condición para subir de nivel, persistencia y gasto de puntos de talento. El modelo tiene `gain_level()`, pero no el ciclo de experiencia ni talentos con efectos.
-- [ ] Definir persistencia para perfiles, oro, equipo y preferencias; hoy los personajes del `CharacterManager` están en memoria y se siembran al inicio.
+- [~] Persistir perfiles, oro, inventario/equipo y selección de campaña/dificultad en guardados locales; la pantalla de personajes permite restaurar los datos iniciales conservando Ajustes. Falta validar cierre/reapertura en Godot y definir la persistencia del resultado/completado de misiones.
 - [ ] Balancear la economía medieval: fijar precios y pagos modestos usando la conversión establecida; probar el ingreso neto por misión y los gastos en consumibles, equipo y reparación para evitar acumulación excesiva sin convertir el mantenimiento en castigo.
 - [ ] Integrar reparación, rotura, reemplazo y economía con esas reglas. Los campos y la tienda son una base, no una progresión económica completa.
 - [ ] Convertir al menos una misión en una vertical slice con telegráficos de especiales, pausa de tensión, recompensas y criterios de victoria/derrota definidos.
 
 ### Fase 2: cooperativo online
 
-- [ ] Sustituir `RoomManager` local/mock por una decisión de transporte y arquitectura de red.
-- [ ] Prototipar host autoritativo: crear/unirse, desconexión, identidad de peer, selección de personaje y spawn sincronizado.
+- [~] Primera ruta LAN con ENet: crear/anunciar sala por UDP, descubrir salas en la red local, unirse por dirección IP/puerto, roster/readiness básico y transición coordinada a la escena de misión. Pendiente de validación manual entre dos equipos y de completar la sincronización de Gameplay.
+- [ ] Integrar Steamworks para publicar/unirse a lobbies de Steam y conectar peers por P2P, manteniendo LAN/IP como opción independiente.
+- [ ] Al unirse un jugador humano, transferirle el control del actor de party que ocupaba un bot sin cambiar salud, inventario, estados `downed`/`critical`/`dead`, rescate ni reglas de interacción.
+- [ ] Completar el prototipo de host autoritativo: desconexión, identidad de peer, selección de personaje y spawn sincronizado.
 - [ ] Asignar autoridad: el host valida daño, IA, spawns, objetos, inventario y estados; los clientes envían intención/input.
 - [ ] Sincronizar movimiento, animación/estados, cooldowns relevantes, vida y resultados de misión.
+- [ ] Después de validar LAN y Steam P2P, implementar chat de voz de proximidad con transmisión/recepción por jugador, distancia, mute y controles de micrófono.
 - [ ] Implementar el flujo simple de mods online: al crear sala, el servidor local carga los mods de gameplay habilitados por el host; el navegador muestra una etiqueta y el detalle lista cuáles alteran las reglas.
 - [ ] Implementar ventana de administración de mods en Configuración: listar mods instalados, tipo e impacto, permitir activar/desactivar y usar solo paquetes instalados por el host.
 - [ ] Mantener los cosméticos locales sin sincronización y evaluar mods de gameplay ejecutados por el servidor autoritativo.
@@ -186,10 +194,10 @@ Resolver y validar esta lista antes de presentar el flujo de campaña como funci
 | Conteo de stats | La formulación reciente separa vida/recurso de resistencia, poder y agilidad. Algunas partes antiguas llaman a maná y energía dos stats separados; tratarlo como un único concepto con variante hasta cerrar UI/datos. |
 | Arquetipos/razas | Dirección vigente: al crear el personaje se elige físico o mágico; esto fija energía o maná y restringe el progreso a los árboles de ese arquetipo. No hay acceso cruzado. Hechizos y técnicas comparten ejecución; el arquetipo no bloquea armas/armaduras: un físico puede blandir un bastón como palo, sin magia. Los talentos conceden técnicas o competencia, no el permiso básico de equipar. El código actual permite físico/mágico y prohíbe enano mágico. Costes y balance todavía deben configurarse. |
 | Armas y equipo | Equipamiento universal es el principio; número/nombre de ranuras, armas de dos manos y modos híbridos están sin cerrar. La convención actual define que la mochila ocupa el slot de espalda y deja solo `weapon_slot_2` para armas equipadas, mientras el `weapon_slot_1` se reserva solo si no hay mochila. El intercambio por apuntado se mantiene como flujo principal de recogida/equipo. |
-| Multiplayer | El objetivo es cooperativo hasta cuatro, idealmente con red desde temprano. El código actual solo tiene salas locales simuladas; no describirlo como online funcional. |
+| Multiplayer | El objetivo es cooperativo hasta cuatro con LAN/IP mediante ENet y lobbies/P2P de Steam mediante Steamworks. La primera ruta LAN ya implementa descubrimiento, conexión, roster/readiness y transición compartida de escena; falta validar en red real y sincronizar el Gameplay. Voz de proximidad viene después. |
 | Cámara | Seguimiento isométrico existe. Rotación cardinal y zoom aparecen como propuestas, no como función actual ni decisión cerrada. |
 | Personalización visual y voz | Cinco rostros por cada raza/sexo (30), cinco tonos de piel por raza (15 paletas), tres voces por raza/sexo (18 perfiles) y reglas de compatibilidad de barba/joyería confirmadas. El número de combinaciones es teórico; no requiere un modelo por combinación. |
-| Campañas | El primer slice se fija como una campaña de tres niveles (Bastión, Gharok, Templo). La campaña debe ser data-driven; no hay que duplicar `Game.gd` ni ramificar por nombre de escena para cada campaña nueva. |
+| Campañas | Decisión vigente: el primer slice es la campaña local goblin de cuatro niveles “Rescate en el bosque goblin” descrita en `CONTENT_ARCHITECTURE.md`. Bastión, Gharok y Templo son escenas de prueba de mecánicas básicas, con eventos definidos y sin el Director ni la escala de mapa del slice; no cuentan como niveles de esa campaña. La campaña debe ser data-driven; no hay que duplicar `Game.gd` ni ramificar por nombre de escena para cada campaña nueva. |
 | Modificadores de objetos | Cada objeto podrá referenciar buffs/debuffs reutilizables. Primera versión propuesta: bonus mientras está equipado y efecto temporal al usar; procs y reglas de acumulación quedan fuera hasta que se diseñen. |
 | Mapas | Hay escenas estáticas y objetivos con geometría simple. TileMap/presets, mapas modulares y variación semiprocedural aparecen como alternativas aún no elegidas. |
 | Sinergias y eventos | Son metas de diseño, no sistemas ya implementados. |

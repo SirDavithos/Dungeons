@@ -1,6 +1,25 @@
 class_name ItemCatalog
 extends RefCounted
 
+static func get_item_name_translation_key(item_id: String) -> String:
+	var name_keys: Dictionary = {
+		"short_sword": "UI_ITEM_SHORT_SWORD",
+		"greatsword": "UI_ITEM_GREATSWORD",
+		"longbow": "UI_ITEM_LONGBOW",
+		"wand": "UI_ITEM_WAND",
+		"staff": "UI_ITEM_STAFF",
+		"hatchet": "UI_ITEM_HATCHET",
+		"shield_wood": "UI_ITEM_WOODEN_SHIELD",
+		"helmet_iron": "UI_ITEM_IRON_HELMET",
+		"armor_leather": "UI_ITEM_LEATHER_ARMOR",
+		"bandage": "UI_ITEM_BANDAGE",
+		"potion_strength": "UI_ITEM_STRENGTH_POTION",
+		"potion_swiftness": "UI_ITEM_SWIFTNESS_POTION",
+		"scroll_fire": "UI_ITEM_FIRE_SCROLL",
+		"ring_ruby": "UI_ITEM_RUBY_RING",
+	}
+	return str(name_keys.get(item_id, ""))
+
 static func create_item(item_id: String) -> Dictionary:
 	match item_id:
 		"short_sword":

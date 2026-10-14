@@ -4,19 +4,34 @@ const MAX_SLOTS: int = 4
 
 @onready var slot_container: HBoxContainer = %SlotContainer
 @onready var back_button: Button = %BackButton
+@onready var restore_defaults_button: Button = %RestoreDefaultsButton
 @onready var title_label: Label = %Title
 
 var characters: Array = []
+var restore_defaults_dialog: ConfirmationDialog
 
 func _ready() -> void:
-	var game_state = get_node_or_null("/root/GameState")
 	refresh_characters()
-	if game_state != null and game_state.current_mode == "multiplayer":
-		title_label.text = "Selecciona tu personaje para el grupo"
-	else:
-		title_label.text = "Selecciona tu personaje"
-	build_slots()
 	back_button.pressed.connect(_on_back_pressed)
+	restore_defaults_button.pressed.connect(_on_restore_defaults_pressed)
+	var localization_manager = get_node_or_null("/root/LocalizationManager")
+	if localization_manager != null and localization_manager.has_signal("language_changed"):
+		localization_manager.language_changed.connect(_on_language_changed)
+	_apply_language_labels()
+
+func _apply_language_labels() -> void:
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state != null and game_state.current_mode == "multiplayer":
+		title_label.text = tr("UI_SELECT_CHARACTER_MULTIPLAYER")
+	else:
+		title_label.text = tr("UI_SELECT_CHARACTER")
+	back_button.text = tr("UI_BACK")
+	restore_defaults_button.text = tr("UI_RESTORE_DEFAULT_DATA")
+	restore_defaults_button.visible = game_state == null or game_state.current_mode != "multiplayer"
+	build_slots()
+
+func _on_language_changed(_locale_code: String) -> void:
+	_apply_language_labels()
 
 func refresh_characters() -> void:
 	characters.clear()
@@ -45,7 +60,7 @@ func build_slots() -> void:
 		vbox.add_theme_constant_override("separation", 10)
 
 		var slot_label = Label.new()
-		slot_label.text = "Slot %d" % (index + 1)
+		slot_label.text = tr("UI_SLOT_NUMBER") % (index + 1)
 		slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vbox.add_child(slot_label)
 
@@ -59,7 +74,7 @@ func build_slots() -> void:
 			vbox.add_child(plus_button)
 
 			var empty_label = Label.new()
-			empty_label.text = "Crear personaje"
+			empty_label.text = tr("UI_CREATE_CHARACTER")
 			empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(empty_label)
 		else:
@@ -76,7 +91,7 @@ func build_slots() -> void:
 				race_color = Color(0.45, 0.28, 0.14)
 			portrait.modulate = race_color
 			var portrait_label = Label.new()
-			portrait_label.text = data.get("race", "Humano").capitalize()
+			portrait_label.text = _localized_race(str(data.get("race", "humano")))
 			portrait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			portrait_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			portrait_label.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -90,50 +105,114 @@ func build_slots() -> void:
 			vbox.add_child(character_name)
 
 			var race_label = Label.new()
-			race_label.text = "Raza: %s" % data.get("race", "Humano").capitalize()
+			race_label.text = tr("UI_CHARACTER_RACE") % _localized_race(str(data.get("race", "humano")))
 			vbox.add_child(race_label)
 
 			var archetype_label = Label.new()
-			archetype_label.text = "Arquetipo: %s" % data.get("archetype", "Físico").capitalize()
+			archetype_label.text = tr("UI_CHARACTER_ARCHETYPE") % _localized_archetype(str(data.get("archetype", "físico")))
 			vbox.add_child(archetype_label)
 
 			var stat_label = Label.new()
-			stat_label.text = "Res: %s  Poder: %s  Agi: %s" % [str(data.get("resistance", 10)), str(data.get("power", 10)), str(data.get("agility", 10))]
+			stat_label.text = tr("UI_CHARACTER_STATS") % [
+				str(data.get("resistance", 10)),
+				str(data.get("power", 10)),
+				str(data.get("agility", 10)),
+			]
 			stat_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			vbox.add_child(stat_label)
 
 			var select_button = Button.new()
-			select_button.text = "Seleccionar"
+			select_button.text = tr("UI_SELECT")
 			select_button.pressed.connect(func(): _on_slot_selected(index))
 			vbox.add_child(select_button)
 
 			var delete_button = Button.new()
-			delete_button.text = "Eliminar"
+			delete_button.text = tr("UI_DELETE")
 			delete_button.pressed.connect(func(): _on_delete_slot(index))
 			vbox.add_child(delete_button)
 
 		panel.add_child(vbox)
 		slot_container.add_child(panel)
 
+func _localized_race(race: String) -> String:
+	match race.to_lower():
+		"humano", "human":
+			return tr("UI_RACE_HUMAN")
+		"elfo", "elf":
+			return tr("UI_RACE_ELF")
+		"enano", "dwarf":
+			return tr("UI_RACE_DWARF")
+	return race.capitalize()
+
+func _localized_archetype(archetype: String) -> String:
+	match archetype.to_lower():
+		"físico", "fisico", "physical":
+			return tr("UI_ARCHETYPE_PHYSICAL")
+		"mágico", "magico", "magical":
+			return tr("UI_ARCHETYPE_MAGICAL")
+	return archetype.capitalize()
+
 func _on_create_in_slot(slot_index: int) -> void:
-	print("Crear personaje en slot %d" % (slot_index + 1))
+	print(tr("UI_CREATE_CHARACTER_IN_SLOT") % (slot_index + 1))
 	get_tree().change_scene_to_file("res://scenes/Character/CharacterCreation.tscn")
 
 func _on_slot_selected(slot_index: int) -> void:
 	var data = characters[slot_index]
 	var game_state = get_node_or_null("/root/GameState")
 	if data != null and game_state != null:
+		var previous_slot = game_state.selected_character_slot
+		var previous_name = game_state.selected_character_name
+		var previous_bot_slots = game_state.lobby_bot_slots.duplicate()
 		game_state.selected_character_name = data.get("name", "Personaje")
 		game_state.selected_character_slot = slot_index
+		game_state.lobby_bot_slots.clear()
+		var inventory_controller = get_node_or_null("/root/InventoryController")
+		if inventory_controller != null and not inventory_controller.activate_character(slot_index):
+			game_state.selected_character_slot = previous_slot
+			game_state.selected_character_name = previous_name
+			game_state.lobby_bot_slots = previous_bot_slots
+			return
+		game_state.save_game_progress()
 		print("Seleccionado el personaje del slot %d: %s" % [(slot_index + 1), game_state.selected_character_name])
+		var room_manager = get_node_or_null("/root/RoomManager")
+		if game_state.current_mode == "multiplayer" and room_manager != null:
+			room_manager.update_local_player(slot_index, game_state.selected_character_name)
 	else:
 		print("Seleccionado el personaje del slot %d" % (slot_index + 1))
 	get_tree().change_scene_to_file("res://scenes/Campaign/Lobby.tscn")
 
 func _on_delete_slot(slot_index: int) -> void:
 	var manager = get_node_or_null("/root/CharacterManager")
+	var inventory_controller = get_node_or_null("/root/InventoryController")
+	if inventory_controller != null and inventory_controller.active_character_slot == slot_index:
+		inventory_controller.reset_to_initial_inventory()
 	if manager != null:
 		manager.delete_character(slot_index)
+	refresh_characters()
+	build_slots()
+
+func _on_restore_defaults_pressed() -> void:
+	if restore_defaults_dialog == null:
+		restore_defaults_dialog = ConfirmationDialog.new()
+		restore_defaults_dialog.confirmed.connect(_restore_initial_data)
+		add_child(restore_defaults_dialog)
+	restore_defaults_dialog.title = tr("UI_RESTORE_DEFAULT_DATA")
+	restore_defaults_dialog.dialog_text = tr("UI_RESTORE_DEFAULT_DATA_CONFIRM")
+	restore_defaults_dialog.ok_button_text = tr("UI_RESTORE")
+	restore_defaults_dialog.popup_centered()
+
+func _restore_initial_data() -> void:
+	var manager = get_node_or_null("/root/CharacterManager")
+	var game_state = get_node_or_null("/root/GameState")
+	var inventory_controller = get_node_or_null("/root/InventoryController")
+	if manager == null or game_state == null or inventory_controller == null:
+		push_error("Cannot restore initial data: a required autoload is unavailable.")
+		return
+	manager.restore_initial_data()
+	game_state.restore_initial_game_data()
+	inventory_controller.reset_to_initial_inventory()
+	if not inventory_controller.activate_character(game_state.selected_character_slot):
+		return
 	refresh_characters()
 	build_slots()
 
@@ -144,6 +223,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_back_pressed() -> void:
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null and game_state.current_mode == "multiplayer":
+		var room_manager = get_node_or_null("/root/RoomManager")
+		if room_manager != null:
+			room_manager.leave_room()
 		get_tree().change_scene_to_file("res://scenes/Multiplayer/Multiplayer.tscn")
 		return
 	get_tree().change_scene_to_file("res://scenes/Menu/MainMenu.tscn")

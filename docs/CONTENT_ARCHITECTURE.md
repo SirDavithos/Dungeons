@@ -112,25 +112,35 @@ El idioma de interfaz se elige en Configuración y se aplica con `TranslationSer
 
 ### Extras, lore y contenido desbloqueable
 
-La pestaña de Extras no es un mero catálogo estático: debe funcionar como una biblioteca de curiosidades, arte y memoria del mundo. Los archivos físicos siguen existiendo en la carpeta del juego para quien quiera explorar el directorio, pero el menú solo presenta los elementos que el jugador ha desbloqueado durante la partida. Esta idea funciona como una versión ligera de la lógica de catálogos de contenido que usan juegos con coleccionables de archivo y arte oculto.
+La pestaña de Extras no es un mero catálogo estático: debe funcionar como una biblioteca de curiosidades, arte y memoria del mundo. Los archivos físicos siguen existiendo en la carpeta del juego para quien quiera explorar el directorio; en el menú, las entradas descubiertas se pueden consultar y las bloqueadas solo aparecen como pistas no reveladoras. Esta idea funciona como una versión ligera de la lógica de catálogos de contenido que usan juegos con coleccionables de archivo y arte oculto.
 
 Cada entrada de Extras se modela como un recurso de contenido desbloqueable con estos datos mínimos:
 
-- `entry_id`: identificador estable y único
+- `id`: identificador estable y único
 - `type`: `lore`, `gallery`, `music`
 - `title`: nombre visible en el menú
-- `source_path`: ruta real del archivo o asset asociado
+- `source_path`: ruta real del archivo o asset asociado; puede estar vacío mientras el contenido físico no exista
 - `unlock_condition`: zona, misión, cofre, evento, interacción o descubrimiento
-- `description`: texto de apoyo para la UI
-- `is_unlocked`: estado persistido por perfil/jugador
+- `description`: texto de apoyo para la UI, visible solo tras desbloquear la entrada
 - `origin`: lugar o momento en el que se descubre el contenido
+
+Los metadatos viven en `extras/catalog/catalog.json`; los archivos físicos se organizan por tipo en `extras/music/`, `extras/lore/` y `extras/gallery/`. El catálogo no contiene el estado de descubrimiento. `GameState` persiste la lista de IDs por categoría en `user://extras_unlocked.cfg`, fuera de `res://` para no ocultar ni modificar los archivos físicos del juego. Este guardado es global a la instalación mientras no exista persistencia de perfiles de personaje; no se debe describir como progreso individual por personaje.
 
 La disponibilidad del contenido debe seguir una regla clara:
 
 - Los archivos físicos deben vivir bajo `extras/` y mantenerse accesibles por curiosidad o por edición manual.
-- El menú de Extras solo muestra los elementos que están desbloqueados.
-- Los elementos bloqueados pueden aparecer con un icono de sello o desaturado, pero no deben revelar su contenido completo.
+- El menú lista entradas bloqueadas con un indicador genérico que no revela el título; no muestra su descripción, imagen ni permite reproducir su audio antes del desbloqueo.
 - El contenido que se encuentra en el mundo puede ser una pista, un poema, un cuadro, un pergamino o una pieza musical; la lógica la define el `unlock_condition`, no la extensión del archivo.
+- Cada entrada se desbloquea por su propio evento explícito. Completar una misión no desbloquea automáticamente toda una categoría, salvo que esa recompensa esté declarada como condición de cada entrada.
+- Desbloquear una entrada es idempotente y permanente en el guardado local: repetir o volver a activar el evento no duplica ni revoca el desbloqueo. La asociación a perfiles individuales sigue pendiente.
+
+#### Cuándo se desbloquea cada tipo
+
+- **Lore:** al inspeccionar o recoger el pergamino, libro, diario o página asociado. Si está dentro de un cofre, se desbloquea al obtener esa entrada, no por acercarse al cofre sin abrirlo.
+- **Galería:** al recoger o descubrir el rollo de pintura, arte de un cofre/cámara, o recompensa explícita de una ruta o evento. Se desbloquea la pieza concreta encontrada.
+- **Música:** la primera vez que la pista suena en la zona o misión asociada. No es necesario completar la misión; una recompensa por finalización solo aplica si está configurada explícitamente en la entrada.
+
+El evento de mundo debe referenciar un `id` estable y conceder solo esa entrada. `AudioManager` concede las entradas de música al reproducir por primera vez la ruta asociada en el catálogo. La integración de coleccionables de lore y galería, y las notificaciones de descubrimiento, siguen pendientes.
 
 #### Lore / pergaminos / libros
 
@@ -188,26 +198,17 @@ La dificultad no debe tratarse como un ajuste aislado en cada enemigo ni como va
 
 #### Perfil de dificultad
 
-- `easy`: presión reducida, más margen para explorar y recuperar posiciones.
-- `normal`: equilibrio del diseño base; es la referencia para la campaña y para el prototipo.
-- `hard`: más enemigos, daño y frecuencia de especiales, con menos margen de error.
-- `expert`: presión máxima, aumento de salud y daño, más oleadas y menos tolerancia al fallo.
+- `easy`: menor salud, daño, cantidad y frecuencia de amenazas enemigas; concede más margen para explorar y recuperarse.
+- `normal`: referencia del diseño base. Sus factores son neutros y sirven para comparar las demás dificultades.
+- `hard`: aumenta la cantidad y el daño de enemigos y la frecuencia de amenazas especiales, con menos margen de error que `normal`.
+- `expert`: nivel de presión más alto; aumenta salud, daño, cantidad y frecuencia de amenazas respecto a `hard`, y deja el menor margen de error.
+- `lunatic`: nivel de presión al máximo; aumenta daño (como en la vida real, que un buen golpe si no llevas armadura te deja en baja), cantidad y frecuencia de amenazas respecto a `expert`, y no deja margen de error.
 
-Cada perfil se representa como un `DifficultyDefinition`, con atributos como:
+Estos criterios definen el orden relativo de los perfiles, no un balance numérico. No se fijan aún multiplicadores, probabilidades, intervalos ni umbrales; deberán medirse y ajustarse con pruebas de juego. Subir la dificultad no cambia el objetivo ni la condición de victoria de una misión.
 
-- `id`
-- `label`
-- `enemy_health_multiplier`
-- `enemy_damage_multiplier`
-- `enemy_count_multiplier`
-- `special_spawn_chance`
-- `horde_interval_scale`
-- `player_damage_multiplier`
-- `reward_multiplier`
-- `starting_ammo_bonus`
-- `allow_retry`
+Cada perfil se representa como un recurso `DifficultyDefinition` con un ID estable (`easy`, `normal`, `hard`, `expert` o `lunatic`), una clave de presentación y los factores necesarios para expresar salud/daño enemigos, cantidad de enemigos, probabilidad de aparición de especiales, intervalo de hordas, daño del jugador y recompensa. Los factores aún no tienen valores acordados. `starting_ammo_bonus` y `allow_retry` no son parte del contrato inicial: requieren decisiones independientes sobre munición inicial y reglas de reintento.
 
-La dificultad se selecciona desde el menú de campaña o desde la pantalla de inicio, se guarda en `GameState.selected_difficulty_id` y se aplica al entrar en la partida. El Director transforma ese valor en la presión general. La lógica de enemigos y la lógica de UI deberán leer esos multiplicadores, no duplicar la misma decisión en varios sitios.
+La dificultad se selecciona desde el menú de campaña y se guarda durante la sesión en `GameState.selected_difficulty_id`; la pantalla actual ofrece `easy`, `normal` y `hard`, mientras que las opciónnes `expert` y `lunatic` y la persistencia entre sesiones siguen pendientes. `GameDirector` será el punto central que combine el perfil con el modo y la misión; enemigos, spawns y recompensas recibirán los valores ya resueltos en vez de duplicar condiciones por perfil. Actualmente no hay `GameDirector` ni integración funcional de estos perfiles en el prototipo.
 
 Los perfiles se pueden ampliar con `survival`, `nightmare`, `iron` o similares sin tocar la estructura central. La dificultad es una capa por encima del modo (`arena`, `versus`, `campaign`) y de la campaña, no una definición de misión ni una regla de campaña.
 ## Modelos de enemigos
@@ -417,20 +418,20 @@ No representar todas las combinaciones como estados exclusivos de una máquina e
 
 El controlador resuelve prioridades explícitas: `dead` no se interrumpe; `downed` restringe movimiento y acciones; `frozen`/`stunned` bloquean acciones incompatibles; `slowed` modifica velocidad sin reemplazar locomoción. Los estados incompatibles definen si se reemplazan, se acumulan, refrescan duración o se ignoran. La UI y la IA consultan permisos como `can_move`, `can_attack`, `can_cast` y `can_interact`; no comparan IDs sueltos por toda la lógica.
 
-### Caída, captura y rescate cooperativo (diseño pendiente)
+### Caída, captura y rescate cooperativo
 
-Llegar a cero de salud no mata inmediatamente al jugador. La primera caída aplica `downed`; la segunda, `critical`; una tercera caída causa `dead` si no se usa antes una vía de recuperación válida. `downed` y `critical` impiden moverse y atacar. Levantar al jugador lo devuelve al estado activo, pero no borra el número de caídas acumuladas durante la misión. La vida recuperada al levantarse y el reinicio de este contador entre misiones quedan por balancear.
+Llegar a cero de salud no mata inmediatamente a ningún miembro de la party. La primera caída aplica `downed`; la segunda, `critical`; una tercera caída causa `dead`. `downed` y `critical` impiden moverse y atacar. Levantar a un miembro lo devuelve al estado activo, pero no borra el número de caídas acumuladas durante la misión. La vida recuperada al levantarse y el reinicio de este contador entre misiones quedan por balancear. Jugadores humanos y bots aliados comparten el mismo contrato de estados y rescate; solo cambia quién controla al actor.
 
-- Un aliado debe acercarse e invertir tiempo en liberar al jugador capturado. El rescate puede interrumpirse si el aliado recibe presión o debe abandonar el alcance; el equipo queda vulnerable mientras lo intenta. La IA aliada debe priorizar este rescate sobre ataques no urgentes.
+- Un miembro activo de la party debe acercarse e invertir tiempo en liberar a otro miembro capturado. El rescate puede interrumpirse si el rescatador recibe presión o debe abandonar el alcance; el equipo queda vulnerable mientras lo intenta. La IA aliada prioriza el rescate de un miembro caído sobre ataques no urgentes.
 - La presentación debe comunicar que el jugador está capturado, no solo mostrar una barra vacía: pose/animación de caída o restricción, señal visual legible y estado de rescate visible en el HUD. El jugador no puede desplazarse ni atacar mientras espera.
 - Hechizos y pergaminos pueden levantar a un aliado capturado mediante el mismo contrato de habilidad/efecto, respetando objetivo, alcance, coste y estado del lanzador. Un pergamino consumible es un objeto con un efecto de resurrección, no una segunda implementación de combate.
 - Los puntos de respawn se colocan en el mapa por delante del inicio y se activan al progresar. Si se consume su oportunidad de uso, el jugador reaparece en una ubicación segura de ese punto; no debe aparecer dentro de enemigos, geometría ni fuera de la ruta válida. La cantidad de usos y su interacción con la tercera caída quedan por definir.
 - Al caer, el equipo equipado pierde durabilidad y los consumibles que aún conserve pasan a pickups en el suelo. El jugador o sus aliados pueden recuperarlos mediante interacción, sujeto a capacidad del inventario. Debe evitarse duplicar objetos al soltarlos y recogerlos.
 - La regla de tres caídas es la condición normal de muerte definitiva; las excepciones de hechizo, pergamino y respawn deben resolverse explícitamente antes del balance, sin permitir rescates ilimitados por defecto.
 
-La futura implementación debe conectar el resultado del daño con el estado del actor, y dejar que HUD, IA, animación, habilidades e inventario reaccionen al mismo cambio de estado. El daño a durabilidad, los pickups y los puntos de respawn se mantienen en sus sistemas dueños; no se duplican como lógica independiente dentro de cada misión. La regla está documentada, pero todavía no está implementada.
+La implementación inicial conecta daño y estados para el jugador controlado y los bots aliados: el primer cero de salud deja al miembro `downed`, el segundo lo marca además como `critical` y el tercero lo mata. Caer al vacío usa este mismo ciclo: al cruzar el límite inferior, el miembro vuelve a su última posición segura registrada mientras estaba en el suelo y cuenta como una caída, evitando que quede cayendo indefinidamente. Un miembro `downed` no puede moverse, atacar ni recibir más daño; `critical` todavía usa el flujo de levantamiento, pero registra la segunda caída. El jugador puede levantar a un bot y la IA puede intentar levantar al jugador o a otro bot. Si un rescatador recibe daño durante el levantamiento, su progreso se cancela y debe empezar de nuevo. La misión termina únicamente cuando toda la party está incapacitada o muerta, sin importar si el último actor en caer era el jugador o un bot. HUD, IA, curación y movimiento consultan el estado del actor. Esta implementación local usa un jugador controlado y hasta tres bots, no implementa aún peers humanos, autoridad de red ni sustitución del controlador. Falta validar estas reglas en Godot y completar animaciones, durabilidad/pickups, puntos de respawn y red; al conectar el modo online, un jugador humano debe tomar el actor de party que ocupaba un bot sin cambiar sus reglas de estado.
 
-El prototipo sí incluye una barra HUD de progreso para el vendaje mantenido y para acciones de interacción. Los bots pueden quedar `downed` y volver al combate si el jugador mantiene `interact` dentro del alcance durante tres segundos. Otros objetos interactuables pueden usar el grupo `hold_interactables`, declarar `interaction_duration` y `interaction_label`, y exponer `interact(player)`; soltar el botón o salir del alcance cancela y reinicia el progreso. Esto no implementa todavía el estado de caída/captura del jugador, la regla de tres caídas ni los puntos de respawn.
+El prototipo incluye una barra HUD de progreso para vendas y acciones de interacción. Mantener `interact` (E predeterminada) cerca de un miembro bot `downed` lo levanta tras tres segundos; la IA de los bots también puede rescatar a un miembro. En la partida local actual el jugador no puede ser objetivo de una interacción de rescate de otro jugador porque no hay peers humanos. Al seleccionar vendas, mantener ataque primario (clic izquierdo predeterminado) cura al jugador y mantener defensa/parry (clic derecho predeterminado) cura al bot herido vivo más cercano dentro de 2,2 unidades; una venda se consume al completar la curación. Las vendas no levantan a miembros `downed`. Los orbes de salud pueden recogerlos el jugador o un bot aliado vivo y no caído; curan solo si el objetivo está herido, actualizan la salud del jugador en el estado de partida y no se consumen si nadie necesita curación. Otros objetos interactuables pueden usar el grupo `hold_interactables`, declarar `interaction_duration` y `interaction_label`, y exponer `interact(player)`; soltar el botón o salir del alcance cancela y reinicia el progreso. La importación y prueba en ejecución todavía están pendientes.
 
 ### Flujo único de daño
 

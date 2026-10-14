@@ -37,15 +37,15 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/margin_left = 48
-theme_override_constants/margin_top = 48
+theme_override_constants/margin_top = 32
 theme_override_constants/margin_right = 48
-theme_override_constants/margin_bottom = 48
+theme_override_constants/margin_bottom = 32
 
 [node name="Center" type="CenterContainer" parent="Content"]
 layout_mode = 2
 
 [node name="Panel" type="Panel" parent="Content/Center"]
-custom_minimum_size = Vector2(760, 560)
+custom_minimum_size = Vector2(800, 640)
 layout_mode = 2
 
 [node name="Margin" type="MarginContainer" parent="Content/Center/Panel"]
@@ -95,6 +95,33 @@ layout_mode = 2
 text = "No hay salas disponibles"
 horizontal_alignment = 1
 visible = false
+
+[node name="DirectConnectionLabel" type="Label" parent="Content/Center/Panel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="DirectConnection" type="HBoxContainer" parent="Content/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AddressEdit" type="LineEdit" parent="Content/Center/Panel/Margin/VBox/DirectConnection"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+layout_mode = 2
+
+[node name="PortSpinBox" type="SpinBox" parent="Content/Center/Panel/Margin/VBox/DirectConnection"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 48)
+layout_mode = 2
+min_value = 1024.0
+max_value = 65535.0
+step = 1.0
+value = 24561.0
+
+[node name="ConnectIpButton" type="Button" parent="Content/Center/Panel/Margin/VBox/DirectConnection"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
 
 [node name="Actions" type="HBoxContainer" parent="Content/Center/Panel/Margin/VBox"]
 layout_mode = 2

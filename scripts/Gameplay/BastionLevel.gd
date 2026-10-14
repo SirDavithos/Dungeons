@@ -20,8 +20,12 @@ func _start_wave() -> void:
 		var enemy = _spawn_enemy(is_brute, index, false)
 		enemies.append(enemy)
 	if world_label != null:
-		world_label.text = current_mission_name + " - Oleada %d" % current_wave
+		world_label.text = "%s - %s" % [tr("UI_MISSION_BASTION"), tr("UI_WAVE_NUMBER") % current_wave]
 	if status_label != null:
-		status_label.text = "Oleada %d - %d enemigos" % [current_wave, wave_total]
+		status_label.text = tr("UI_WAVE_ENEMIES_COUNT") % [current_wave, wave_total]
 	if objective_label != null:
-		objective_label.text = "Misión: %s | Oleada %d/%d" % [current_mission_name, current_wave, TOTAL_WAVES]
+		objective_label.text = tr("UI_MISSION_WAVE_PROGRESS") % [
+			tr("UI_MISSION_BASTION"),
+			current_wave,
+			TOTAL_WAVES,
+		]

@@ -118,6 +118,39 @@ func equip_item(item: Dictionary, slot_name: String) -> bool:
 		equipped[group_slots[start_index + offset]] = item
 	return true
 
+func to_save_data() -> Dictionary:
+	return {
+		"inventory": inventory.duplicate(true),
+		"equipped": equipped.duplicate(true),
+		"bag_weight_limit": bag_weight_limit,
+		"chest_weight_limit": chest_weight_limit,
+	}
+
+func load_save_data(save_data: Dictionary) -> bool:
+	var saved_inventory = save_data.get("inventory", [])
+	var saved_equipped = save_data.get("equipped", {})
+	if not saved_inventory is Array or not saved_equipped is Dictionary:
+		push_error("Saved inventory must contain inventory and equipped collections.")
+		return false
+	for item in saved_inventory:
+		if not item is Dictionary:
+			push_error("Saved inventory contains an invalid item.")
+			return false
+
+	var loaded_equipment: Dictionary = {}
+	for slot_name in EQUIPMENT_SLOTS:
+		var item = saved_equipped.get(slot_name, null)
+		if item != null and not item is Dictionary:
+			push_error("Saved equipment slot '%s' contains an invalid item." % slot_name)
+			return false
+		loaded_equipment[slot_name] = item
+	inventory = saved_inventory.duplicate(true)
+	chest = inventory
+	equipped = loaded_equipment
+	bag_weight_limit = maxf(0.0, float(save_data.get("bag_weight_limit", DEFAULT_BAG_WEIGHT)))
+	chest_weight_limit = maxf(0.0, float(save_data.get("chest_weight_limit", DEFAULT_CHEST_WEIGHT)))
+	return true
+
 func unequip_slot(slot_name: String) -> Dictionary:
 	var item = equipped.get(slot_name)
 	if item == null:
@@ -132,4 +165,3 @@ func get_slot_label(slot_name: String) -> String:
 
 func unequip(slot_name: String) -> Dictionary:
 	return unequip_slot(slot_name)
-

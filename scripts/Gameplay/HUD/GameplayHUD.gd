@@ -7,6 +7,8 @@ var game: Node
 var mission_kill_target: float = 10.0
 var player_health_bar: ProgressBar
 var enemy_health_bar: ProgressBar
+var player_label: Label
+var enemy_label: Label
 var objective_label: Label
 var status_label: Label
 var result_panel: PanelContainer
@@ -20,10 +22,16 @@ var quick_inventory_panel: HBoxContainer
 var quick_inventory_slots: Array[Button] = []
 var quick_inventory_message: Label
 var pause_overlay: ColorRect
+var pause_title_label: Label
 var pause_resume_button: Button
+var pause_retry_button: Button
+var pause_lobby_button: Button
+var current_result_key: String = ""
 var action_progress_panel: PanelContainer
 var action_progress_label: Label
 var action_progress_bar: ProgressBar
+var action_progress_key: String = ""
+var action_progress_args: Array = []
 
 func setup(game_owner: Node, kill_target: float) -> void:
 	game = game_owner
@@ -35,6 +43,14 @@ func setup(game_owner: Node, kill_target: float) -> void:
 	_create_hud()
 	_create_action_progress()
 	_create_pause_menu()
+	var localization_manager = get_node_or_null("/root/LocalizationManager")
+	if localization_manager != null and localization_manager.has_signal("language_changed"):
+		localization_manager.language_changed.connect(_on_language_changed)
+	_apply_language_labels()
+	refresh()
+
+func _on_language_changed(_locale_code: String) -> void:
+	_apply_language_labels()
 	refresh()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -74,23 +90,41 @@ func _create_pause_menu() -> void:
 	content.add_theme_constant_override("separation", 14)
 	panel.add_child(content)
 
-	var title = Label.new()
-	title.text = "Partida en pausa"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
-	content.add_child(title)
+	pause_title_label = Label.new()
+	pause_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_title_label.add_theme_font_size_override("font_size", 30)
+	content.add_child(pause_title_label)
 
-	pause_resume_button = _make_pause_button("Continuar")
+	pause_resume_button = _make_pause_button("")
 	pause_resume_button.pressed.connect(func(): _set_paused(false))
 	content.add_child(pause_resume_button)
 
-	var retry_button = _make_pause_button("Reintentar misión")
-	retry_button.pressed.connect(_retry_from_pause)
-	content.add_child(retry_button)
+	pause_retry_button = _make_pause_button("")
+	pause_retry_button.pressed.connect(_retry_from_pause)
+	content.add_child(pause_retry_button)
 
-	var lobby_button = _make_pause_button("Volver al lobby")
-	lobby_button.pressed.connect(_return_to_lobby_from_pause)
-	content.add_child(lobby_button)
+	pause_lobby_button = _make_pause_button("")
+	pause_lobby_button.pressed.connect(_return_to_lobby_from_pause)
+	content.add_child(pause_lobby_button)
+
+func _apply_language_labels() -> void:
+	if pause_title_label == null:
+		return
+	pause_title_label.text = tr("UI_GAME_PAUSED")
+	pause_resume_button.text = tr("UI_CONTINUE")
+	pause_retry_button.text = tr("UI_RETRY_MISSION")
+	pause_lobby_button.text = tr("UI_RETURN_TO_LOBBY")
+	next_mission_button.text = tr("UI_NEXT_LEVEL")
+	return_button.text = tr("UI_RETURN_TO_LOBBY")
+	result_panel.get_meta("retry_button").text = tr("UI_RETRY_MISSION")
+	if player_label != null:
+		player_label.text = tr("UI_PLAYER")
+	if enemy_label != null:
+		enemy_label.text = tr("UI_WAVE")
+	if action_progress_label != null and action_progress_key != "":
+		action_progress_label.text = _format_action_progress_text()
+	if current_result_key != "":
+		result_label.text = tr(current_result_key)
 
 func _make_pause_button(button_text: String) -> Button:
 	var button = Button.new()
@@ -128,14 +162,24 @@ func _create_action_progress() -> void:
 	action_progress_bar.custom_minimum_size = Vector2(300.0, 16.0)
 	content.add_child(action_progress_bar)
 
-func set_action_progress(action_name: String, progress: float) -> void:
-	action_progress_label.text = action_name
+func set_action_progress(action_key: String, progress: float, format_args: Array = []) -> void:
+	action_progress_key = action_key
+	action_progress_args = format_args
+	action_progress_label.text = _format_action_progress_text()
 	action_progress_bar.value = clampf(progress, 0.0, 1.0) * 100.0
 	action_progress_panel.visible = true
+
+func _format_action_progress_text() -> String:
+	var text = tr(action_progress_key) if action_progress_key.begins_with("UI_") else action_progress_key
+	if not action_progress_args.is_empty():
+		text %= action_progress_args
+	return text
 
 func clear_action_progress() -> void:
 	if action_progress_panel != null:
 		action_progress_panel.visible = false
+	action_progress_key = ""
+	action_progress_args.clear()
 
 func _create_hud() -> void:
 	var root = MarginContainer.new()
@@ -151,7 +195,7 @@ func _create_hud() -> void:
 	root.add_child(vbox)
 
 	objective_label = Label.new()
-	objective_label.text = "Derrota a los invasores"
+	objective_label.text = tr("UI_DEFEAT_INVADERS")
 	objective_label.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(objective_label)
 	game.set("objective_label", objective_label)
@@ -163,8 +207,8 @@ func _create_hud() -> void:
 	var player_box = VBoxContainer.new()
 	player_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	player_box.add_theme_constant_override("separation", 6)
-	var player_label = Label.new()
-	player_label.text = "Jugador"
+	player_label = Label.new()
+	player_label.text = tr("UI_PLAYER")
 	player_box.add_child(player_label)
 	player_health_bar = ProgressBar.new()
 	player_health_bar.max_value = float(game.get("player_max_health"))
@@ -180,8 +224,8 @@ func _create_hud() -> void:
 	var enemy_box = VBoxContainer.new()
 	enemy_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	enemy_box.add_theme_constant_override("separation", 6)
-	var enemy_label = Label.new()
-	enemy_label.text = "Oleada"
+	enemy_label = Label.new()
+	enemy_label.text = tr("UI_WAVE")
 	enemy_box.add_child(enemy_label)
 	enemy_health_bar = ProgressBar.new()
 	enemy_health_bar.max_value = mission_kill_target
@@ -194,7 +238,7 @@ func _create_hud() -> void:
 	battle_row.add_child(enemy_box)
 
 	status_label = Label.new()
-	status_label.text = "Derrota a los invasores"
+	status_label.text = tr("UI_DEFEAT_INVADERS")
 	status_label.add_theme_font_size_override("font_size", 16)
 	vbox.add_child(status_label)
 	game.set("status_label", status_label)
@@ -216,19 +260,16 @@ func _create_hud() -> void:
 	result_vbox.add_child(result_label)
 
 	next_mission_button = Button.new()
-	next_mission_button.text = "Siguiente nivel"
 	next_mission_button.visible = false
 	next_mission_button.pressed.connect(func(): game.call("_on_next_mission_pressed"))
 	result_vbox.add_child(next_mission_button)
 
 	return_button = Button.new()
-	return_button.text = "Volver al lobby"
 	return_button.visible = false
 	return_button.pressed.connect(func(): game.call("_on_return_to_lobby"))
 	result_vbox.add_child(return_button)
 
 	var retry_button = Button.new()
-	retry_button.text = "Reintentar"
 	retry_button.visible = false
 	retry_button.pressed.connect(func(): game.call("_on_retry_pressed"))
 	result_vbox.add_child(retry_button)
@@ -243,7 +284,7 @@ func _create_party_hud() -> void:
 	party_panel = VBoxContainer.new()
 	party_panel.add_theme_constant_override("separation", 6)
 	party_root.add_child(party_panel)
-	_add_party_member_hud(party_panel, true, "Jugador", game.get("player") as CharacterBody3D)
+	_add_party_member_hud(party_panel, true, tr("UI_PLAYER"), game.get("player") as CharacterBody3D)
 	for ally in game.get("allied_bots") as Array:
 		_add_party_member_hud(party_panel, false, str(ally.get_meta("display_name", ally.name)), ally)
 
@@ -264,7 +305,6 @@ func _add_party_member_hud(parent: VBoxContainer, is_player: bool, display_name:
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(name_label)
 	var item_label = Label.new()
-	item_label.text = _get_party_item_summary(character, is_player)
 	item_label.add_theme_font_size_override("font_size", 11)
 	item_label.modulate = Color(0.75, 0.7, 0.55)
 	header.add_child(item_label)
@@ -282,15 +322,18 @@ func _add_party_member_hud(parent: VBoxContainer, is_player: bool, display_name:
 	parent.add_child(member_box)
 	character.set_meta("party_health_bar", health_bar)
 	character.set_meta("party_resource_bar", resource_bar)
+	character.set_meta("party_name_label", name_label)
+	character.set_meta("party_item_label", item_label)
 	character.set_meta("party_resource_kind", "mana" if is_player else "energy")
 	_update_party_member_hud(character)
 
 func _get_party_item_summary(character: CharacterBody3D, is_player: bool) -> String:
 	if is_player:
 		var active_weapon = game.call("_get_active_weapon")
-		return "[%s] [poc]" % active_weapon.get("name", "sin arma")
+		var weapon_name = _localized_item_name(active_weapon) if not active_weapon.is_empty() else tr("UI_NO_WEAPON")
+		return tr("UI_PARTY_PLAYER_ITEM_SUMMARY") % weapon_name
 	var bot_slot = int(character.get_meta("bot_slot", -1))
-	return "[esc] [poc]" if bot_slot >= 0 else "[arma]"
+	return tr("UI_PARTY_ALLY_EQUIPMENT_SUMMARY") if bot_slot >= 0 else tr("UI_PARTY_ALLY_WEAPON_SUMMARY")
 
 func _make_hud_panel_style() -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
@@ -374,36 +417,36 @@ func refresh() -> void:
 	if objective_label != null:
 		if current_mission_id == "gharok" or current_mission_id == "temple":
 			if bool(game.get("goal_reached")) and boss_enemy != null and is_instance_valid(boss_enemy):
-				objective_label.text = "Objetivo: derrota la invocación | HP: %d/%d" % [int(boss_enemy.get_meta("health", 180.0)), int(boss_enemy.get_meta("max_health", 180.0))]
+				objective_label.text = tr("UI_OBJECTIVE_SUMMON_HP") % [int(boss_enemy.get_meta("health", 180.0)), int(boss_enemy.get_meta("max_health", 180.0))]
 			else:
-				objective_label.text = "Objetivo: sube la pirámide y activa el ritual"
+				objective_label.text = tr("UI_OBJECTIVE_CLIMB_PYRAMID")
 		else:
 			var total_waves = int(game.call("_get_total_waves_for_mission"))
-			objective_label.text = "Oleada %d/%d | Enemigos: %d/%d" % [int(game.get("current_wave")), total_waves, int(game.get("wave_kills")), int(game.get("wave_total"))]
+			objective_label.text = tr("UI_WAVE_ENEMIES") % [int(game.get("current_wave")), total_waves, int(game.get("wave_kills")), int(game.get("wave_total"))]
 	_update_status_label()
 
 func _update_status_label() -> void:
 	if status_label == null:
 		return
 	if bool(game.get("victory")):
-		status_label.text = "Misión completada"
+		status_label.text = tr("UI_MISSION_COMPLETED")
 	elif bool(game.get("defeat")):
-		status_label.text = "Derrota"
+		status_label.text = tr("UI_DEFEAT")
 	elif str(game.get("current_mission_id")) in ["gharok", "temple"]:
 		if not bool(game.get("goal_reached")):
-			status_label.text = "Objetivo: llega a la zona del ritual"
+			status_label.text = tr("UI_OBJECTIVE_REACH_RITUAL")
 		elif game.get("boss_enemy") != null and is_instance_valid(game.get("boss_enemy")):
-			status_label.text = "Objetivo: derrota al Boss Final"
+			status_label.text = tr("UI_OBJECTIVE_DEFEAT_FINAL_BOSS")
 		else:
-			status_label.text = "Objetivo: aguanta las oleadas"
+			status_label.text = tr("UI_OBJECTIVE_SURVIVE_WAVES")
 	elif bool(game.get("wave_transition_active")):
-		status_label.text = "Preparando la siguiente oleada"
+		status_label.text = tr("UI_PREPARING_NEXT_WAVE")
 	elif bool(game.get("player_blocking")):
-		status_label.text = "Defensa activa"
+		status_label.text = tr("UI_DEFENSE_ACTIVE")
 	elif float(game.get("player_parry_timer")) > 0.0:
-		status_label.text = "Parry activo"
+		status_label.text = tr("UI_PARRY_ACTIVE")
 	else:
-		status_label.text = "Oleada %d - %d enemigos" % [int(game.get("current_wave")), int(game.get("wave_total"))]
+		status_label.text = tr("UI_WAVE_ENEMIES_COUNT") % [int(game.get("current_wave")), int(game.get("wave_total"))]
 
 func update_quick_inventory() -> void:
 	_update_quick_inventory_hud()
@@ -411,13 +454,19 @@ func update_quick_inventory() -> void:
 func _update_quick_inventory_hud() -> void:
 	var current_category = int(game.get("quick_inventory_category"))
 	var quick_consumable_index = int(game.get("quick_consumable_index"))
+	var category_keys: Array[String] = [
+		"UI_QUICK_CATEGORY_WEAPON_1",
+		"UI_QUICK_CATEGORY_WEAPON_2",
+		"UI_QUICK_CATEGORY_HEALING",
+		"UI_QUICK_CATEGORY_POTIONS_SCROLLS",
+	]
 	for index in range(quick_inventory_slots.size()):
 		var slot = quick_inventory_slots[index]
 		var category_items = game.call("_get_quick_category_items", index)
-		var category_name = ["Arma 1", "Arma 2", "Curación", "Pociones / pergaminos"][index]
+		var category_name = tr(category_keys[index])
 		slot.modulate = Color(1.0, 0.85, 0.35) if index == current_category else Color.WHITE
 		if category_items.is_empty():
-			slot.text = "%d\n%s\nVacío" % [index + 1, category_name]
+			slot.text = "%d\n%s\n%s" % [index + 1, category_name, tr("UI_SLOT_EMPTY")]
 			continue
 		var selected_item_index = 0
 		if index == 3:
@@ -426,18 +475,36 @@ func _update_quick_inventory_hud() -> void:
 		var selection_text = "%d/%d" % [selected_item_index + 1, category_items.size()] if index == 3 else ""
 		var resource_text = ""
 		if str(item.get("attack_mode", "")) == "bow":
-			resource_text = "Flechas: %d/%d" % [int(item.get("ammo", 0)), int(item.get("max_ammo", 15))]
+			resource_text = tr("UI_QUICK_AMMO") % [int(item.get("ammo", 0)), int(item.get("max_ammo", 15))]
 		elif str(item.get("attack_mode", "")) == "arcane_focus":
-			resource_text = "Maná: %.0f" % float(game.get("player_mana"))
-		slot.text = "%d\n%s\n%s %s\n%s" % [index + 1, category_name, str(item.get("name", "Objeto")), selection_text, resource_text]
+			resource_text = tr("UI_QUICK_MANA") % float(game.get("player_mana"))
+		slot.text = "%d\n%s\n%s %s\n%s" % [
+			index + 1,
+			category_name,
+			_localized_item_name(item),
+			selection_text,
+			resource_text,
+		]
+
+func _localized_item_name(item: Dictionary) -> String:
+	var item_id = str(item.get("id", ""))
+	var translation_key = ItemCatalog.get_item_name_translation_key(item_id)
+	if translation_key.is_empty():
+		return str(item.get("name", tr("UI_ITEM_UNKNOWN")))
+	return tr(translation_key)
 
 func show_result(result: String) -> void:
 	clear_action_progress()
 	result_panel.visible = true
 	quick_inventory_panel.visible = false
 	quick_inventory_message.visible = false
-	result_label.text = result
-	result_label.modulate = Color(1.0, 0.85, 0.25, 1.0) if result == "Misión completada" else Color(1.0, 0.35, 0.35, 1.0)
+	current_result_key = ""
+	if result == "Misión completada":
+		current_result_key = "UI_MISSION_COMPLETED"
+	elif result == "Derrota":
+		current_result_key = "UI_DEFEAT"
+	result_label.text = tr(current_result_key) if current_result_key != "" else result
+	result_label.modulate = Color(1.0, 0.85, 0.25, 1.0) if current_result_key == "UI_MISSION_COMPLETED" else Color(1.0, 0.35, 0.35, 1.0)
 	var game_state = game.get_node_or_null("/root/GameState")
 	next_mission_button.visible = bool(game.get("victory")) and CampaignRouterSystem.has_next_mission(game_state)
 	return_button.visible = true
@@ -458,6 +525,12 @@ func _update_party_member_hud(character: CharacterBody3D) -> void:
 	if health_bar == null or resource_bar == null:
 		return
 	var is_player = character == game.get("player")
+	var name_label = character.get_meta("party_name_label", null) as Label
+	if is_player and name_label != null:
+		name_label.text = tr("UI_PLAYER")
+	var item_label = character.get_meta("party_item_label", null) as Label
+	if item_label != null:
+		item_label.text = _get_party_item_summary(character, is_player)
 	var maximum_health = float(game.get("player_max_health")) if is_player else float(character.get_meta("max_health", 100.0))
 	var current_health = float(game.get("player_health")) if is_player else float(character.get_meta("health", maximum_health))
 	health_bar.max_value = maximum_health

@@ -54,13 +54,18 @@ func process_pickups() -> void:
 		for target in targets:
 			if target == null or not is_instance_valid(target):
 				continue
+			if not target.get_meta("alive", false) or target.get_meta("downed", false) or target.get_meta("dead", false):
+				continue
 			if target.global_position.distance_to(orb.global_position) > 1.6:
 				continue
-			var max_health = float(target.get_meta("max_health", 100.0))
-			var current_health = float(target.get_meta("health", max_health))
+			var is_player: bool = target == player
+			var max_health = float(host.get("player_max_health")) if is_player else float(target.get_meta("max_health", 100.0))
+			var current_health = float(host.get("player_health")) if is_player else float(target.get_meta("health", max_health))
+			if current_health >= max_health:
+				continue
 			var next_health = min(max_health, current_health + heal_amount)
 			target.set_meta("health", next_health)
-			if target == player:
+			if is_player:
 				host.set("player_health", next_health)
 			orb.queue_free()
 			orb_data["active"] = false

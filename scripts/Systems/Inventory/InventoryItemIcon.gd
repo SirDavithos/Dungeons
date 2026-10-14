@@ -18,12 +18,14 @@ func _draw() -> void:
 	var icon_color = item.get("icon_color", Color(0.45, 0.45, 0.5))
 	draw_style_box(_make_box(Color(0.08, 0.07, 0.09, 0.96), Color(0.45, 0.39, 0.28)), Rect2(Vector2.ZERO, size))
 	draw_circle(Vector2(size.x * 0.5, 27.0), 18.0, icon_color)
-	draw_string(ThemeDB.fallback_font, Vector2(6.0, 56.0), str(item.get("name", "Objeto")), HORIZONTAL_ALIGNMENT_CENTER, size.x - 12.0, 11, Color.WHITE)
-	var detail = "%.1f kg" % float(item.get("weight", 0.0))
+	var item_name_key = ItemCatalog.get_item_name_translation_key(str(item.get("id", "")))
+	var item_name = tr(item_name_key) if not item_name_key.is_empty() else str(item.get("name", tr("UI_ITEM_UNKNOWN")))
+	draw_string(ThemeDB.fallback_font, Vector2(6.0, 56.0), item_name, HORIZONTAL_ALIGNMENT_CENTER, size.x - 12.0, 11, Color.WHITE)
+	var detail = tr("UI_ITEM_WEIGHT_SHORT") % float(item.get("weight", 0.0))
 	if int(item.get("max_durability", 0)) > 0:
-		detail = "%d/%d dur." % [int(item.get("durability", 0)), int(item.get("max_durability", 0))]
+		detail = tr("UI_ITEM_DURABILITY_SHORT") % [int(item.get("durability", 0)), int(item.get("max_durability", 0))]
 	elif item.get("effects", {}).size() > 0:
-		detail = "Consumible"
+		detail = tr("UI_CONSUMABLE")
 	draw_string(ThemeDB.fallback_font, Vector2(6.0, 70.0), detail, HORIZONTAL_ALIGNMENT_CENTER, size.x - 12.0, 10, Color(0.8, 0.75, 0.65))
 
 func _make_box(background: Color, border: Color) -> StyleBoxFlat:

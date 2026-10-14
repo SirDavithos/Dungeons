@@ -127,9 +127,9 @@ func spawn_final_boss() -> CharacterBody3D:
 	var world_label = game.get("world_label") as Label3D
 	var status_label = game.get("status_label") as Label
 	if world_label != null:
-		world_label.text = str(game.get("current_mission_name")) + " - Jefe final"
+		world_label.text = "%s - %s" % [tr("UI_MISSION_GHAROK"), tr("UI_GHAROK_FINAL_BOSS")]
 	if status_label != null:
-		status_label.text = "Jefe final: Gharok"
+		status_label.text = tr("UI_GHAROK_FINAL_BOSS")
 	return boss
 
 func handle_allied_ai(delta: float) -> void:
@@ -141,6 +141,8 @@ func handle_allied_ai(delta: float) -> void:
 	for ally_index in range(allies.size()):
 		var ally = allies[ally_index] as CharacterBody3D
 		if ally == null or not is_instance_valid(ally):
+			continue
+		if game.call("_try_bot_rescue_party_member", ally, delta):
 			continue
 		if not ally.has_meta("alive") or not ally.get_meta("alive", false):
 			continue
@@ -293,10 +295,11 @@ func handle_enemy_ai(delta: float) -> void:
 
 func _get_enemy_target(enemy: CharacterBody3D) -> CharacterBody3D:
 	var player = game.get("player") as CharacterBody3D
-	var selected_target = player
-	var selected_distance = INF
-	if player != null:
+	var selected_target: CharacterBody3D
+	var selected_distance := INF
+	if player != null and player.get_meta("alive", false) and not player.get_meta("downed", false) and not player.get_meta("dead", false):
 		selected_distance = enemy.global_position.distance_to(player.global_position)
+		selected_target = player
 	for ally in game.get("allied_bots") as Array:
 		if ally == null or not is_instance_valid(ally):
 			continue
@@ -320,8 +323,10 @@ func _boss_ai(delta: float) -> void:
 		return
 	var target = game.get("player") as CharacterBody3D
 	var target_distance = INF
-	if target != null:
+	if target != null and target.get_meta("alive", false) and not target.get_meta("downed", false) and not target.get_meta("dead", false):
 		target_distance = boss_enemy.global_position.distance_to(target.global_position)
+	else:
+		target = null
 	for ally in game.get("allied_bots") as Array:
 		if ally == null or not is_instance_valid(ally):
 			continue

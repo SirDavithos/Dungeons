@@ -10,7 +10,7 @@ extras/                         Contenido opcional: galería, lore, música y co
   lore/                         Páginas, libros y documentos del mundo
   gallery/                      Imágenes y rollos de pintura
   music/                        Temas de zona y pistas desbloqueables
-  catalog/                      Catálogo de extras y estado de descubrimiento
+  catalog/                      Catálogo de metadatos en catalog.json
 mods/                           Paquetes de mods por ID, con manifiesto y contenido
 resources/                      Definiciones y recursos de contenido por dominio
   campaigns/                    Campañas y misiones en formato .tres
@@ -28,7 +28,8 @@ scripts/                        Código GDScript organizado por responsabilidad
     Data/                       Definiciones de campaña, misión y eventos
   Character/                    Datos y flujo de personajes
   Core/                         Estado global, servicios de sesión y LocalizationManager
-    GameState.gd                Estado persistido de sesión, dificultad y desbloqueos
+    CharacterManager.gd         Perfiles persistidos en user://characters.cfg
+    GameState.gd                Campaña/dificultad y Extras persistidos en user://
   Gameplay/                     Coordinación de partida y reglas de nivel
     Director/                   Dirección de la partida, presión, perfiles y modo activo
       GameDirector.gd           Director del juego: presión, horda, dieta de amenaza y decisiones de spawn
@@ -43,14 +44,14 @@ scripts/                        Código GDScript organizado por responsabilidad
     Systems/                    Cámara, oclusión, orbes y utilidades visuales
     Combat/                     Daño, estados temporales y reacciones comunes de actores
   Menu/                         Menús y configuración
-  Multiplayer/                  Interfaz y coordinación de salas
+  Multiplayer/                  Descubrimiento LAN, transporte ENet e interfaz/coordinación de salas
   Systems/                      Sistemas compartidos del juego
+    InventoryController.gd      Inventario/equipo activo y persistencia por perfil
     Inventory/                  Catálogo, datos y widgets del inventario
     CurrencySystem.gd           Conversión y normalización de oro, plata y cobre
     Mods/                       Descubrimiento, manifiestos, carga y compatibilidad de mods
-    Extras/                     Catálogo de lore, galería y música desbloqueables
-      ExtrasCatalog.gd          Datos del contenido por tipo y regla de desbloqueo
-      ExtrasUnlockManager.gd    Persistencia y validación de elementos desbloqueados
+    Extras/                     Lectura y validación del catálogo de extras
+      ExtrasCatalog.gd          Carga extras/catalog/catalog.json
   UI/                           Controles reutilizables sin reglas de dominio
 ```
 
@@ -70,11 +71,14 @@ La estructura ya no está centrada en un único `Game.gd` con toda la lógica. E
 
 - `CampaignCatalog.gd` carga campañas, misiones y eventos desde `resources/campaigns/*.tres`.
 - `CampaignRouter.gd` selecciona la campaña activa, encuentra la misión actual y avanza al siguiente nivel.
-- `GameState.gd` conserva `active_campaign_id`, `campaign_mission_index`, `selected_mission_id`, `selected_mode_id`, `selected_difficulty_id` y demás estado de sesión.
+- `GameState.gd` conserva `active_campaign_id`, `campaign_mission_index`, `selected_mission_id`, `current_mode`, `selected_difficulty_id` y el personaje seleccionado en `user://game_progress.cfg`. La campaña actual se persiste, pero todavía no hay historial de misiones completadas ni reglas completas de reanudación.
+- `CharacterManager.gd` carga y guarda los perfiles en `user://characters.cfg`; `InventoryController.gd` mantiene el inventario y equipo activos por perfil. La tienda notifica los cambios para persistir las compras junto con el oro.
+- La pantalla de selección ofrece restaurar los perfiles, inventarios, progreso y desbloqueos iniciales del prototipo con confirmación; el guardado de idioma y ajustes es independiente y no se borra.
+- El bucle cooperativo local trata al jugador controlado y a los bots como miembros de una misma party: `Game.gd` aplica `downed`/`critical`/`dead`, levantamiento, curación con vendas y derrota por caída; `GameEnemySystem.gd` ejecuta la IA y el rescate de bots. `RoomManager.gd` ofrece sesiones ENet sobre LAN/IP, anuncio/descubrimiento UDP, roster/readiness del lobby y transición compartida a misión; todavía no sincroniza el estado de Gameplay ni implementa voz. Steam lobbies/P2P quedan pendientes de integrar Steamworks.
 - `Game.gd` sigue siendo el coordinador de nivel, pero delega en `GameDirector.gd`, `GameEnemySystem.gd`, `MissionFlow.gd`, `GameplayHUD.gd` y `GameVisuals.gd`.
 - `GameDirector.gd` lee la presión del equipo, el estado del objetivo y la composición del mapa para decidir spawns, reglas por oleada y aparición de specials según el `GameModeDefinition` activo y la `DifficultyDefinition` seleccionada.
 - `DifficultyDefinition.gd` encapsula la progresión de dificultad (`easy`, `normal`, `hard`, `expert`); el Director aplica multiplicadores de salud, daño, presión y recompensas sobre la base del modo.
-- `ExtrasCatalog.gd` y `ExtrasUnlockManager.gd` gestionan el catálogo de lore, galería y música, con datos persistidos para cada elemento desbloqueado y condiciones de aparición.
+- `ExtrasCatalog.gd` valida y carga los metadatos de lore, galería y música desde `extras/catalog/catalog.json`; `GameState.gd` conserva los IDs descubiertos en `user://extras_unlocked.cfg`. El guardado actual es global a la instalación, no por personaje, y los eventos de mundo para descubrir contenido aún no están integrados.
 - `GameVisuals.gd` crea y actualiza los elementos visuales del personaje: cuerpo, indicador de dirección, salud de aliados y cubo de color del arma.
 - `GameEnemySystem.gd` se encarga de generar hordas, elite/specials y agentes de tipos de enemigo, con roles como `grabber`, `tank`, `horde_puller` o `disruptor`.
 
@@ -171,22 +175,25 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 | Funcionalidad | Archivo y funciones principales |
 | --- | --- |
 | Carga y selección de campañas/misiones | [`CampaignCatalog.gd`](../scripts/Campaign/CampaignCatalog.gd), [`CampaignRouter.gd`](../scripts/Campaign/CampaignRouter.gd): `get_campaigns()`, `start_campaign()`, `advance_to_next_mission()` |
-| Estado global de sesión | [`GameState.gd`](../scripts/Core/GameState.gd): `active_campaign_id`, `campaign_mission_index`, `selected_mission_id`, `selected_difficulty_id`, `reset_input_bindings()` |
+| Estado y persistencia de campaña | [`GameState.gd`](../scripts/Core/GameState.gd): `save_game_progress()`, `restore_initial_game_data()` |
+| Perfiles persistidos | [`CharacterManager.gd`](../scripts/Core/CharacterManager.gd): `save_now()`, `restore_initial_data()` |
+| Selección y persistencia de dificultad | [`DifficultySelection.gd`](../scripts/Campaign/DifficultySelection.gd): `_select_difficulty()`, `_update_selection_style()` |
 | Selección, aplicación y persistencia del idioma | `scripts/Core/LocalizationManager.gd`: `set_language_name()`, `set_locale()`, `get_language_names()` |
 | Perfil de dificultad y progresión de tensión | `scripts/Gameplay/Director/DifficultyDefinition.gd`: `enemy_health_multiplier`, `enemy_damage_multiplier`, `special_spawn_chance`, `reward_multiplier` |
-| Extras desbloqueables | `scripts/Systems/Extras/ExtrasCatalog.gd`, `scripts/Systems/Extras/ExtrasUnlockManager.gd`: `is_unlocked()`, `unlock_entry()`, `get_entries_by_type()` |
+| Extras desbloqueables | [`ExtrasCatalog.gd`](../scripts/Systems/Extras/ExtrasCatalog.gd): `load_catalog()`, `get_entries()`, `get_entry_by_source_path()`; [`GameState.gd`](../scripts/Core/GameState.gd): `unlock_extra()`, `is_extra_unlocked()`; [`AudioManager.gd`](../scripts/Core/AudioManager.gd) desbloquea pistas al reproducirlas por primera vez |
 | Inicialización, loop y coordinación general | [`Game.gd`](../scripts/Gameplay/Game.gd): `_ready()`, `_process()`, `_handle_player_input()`, `_check_mission_end()` |
 | IA, spawn y composición de enemigos | [`GameEnemySystem.gd`](../scripts/Gameplay/Enemies/GameEnemySystem.gd): `spawn_enemy()`, `spawn_final_boss()`, `handle_enemy_ai()` |
 | Objetivos de misión y reglas por nivel | [`MissionFlow.gd`](../scripts/Gameplay/Missions/MissionFlow.gd): `update_objective()`, `setup_level_geometry()`, `is_mission_complete()` |
 | HUD de partida y result panel | [`GameplayHUD.gd`](../scripts/Gameplay/HUD/GameplayHUD.gd): `setup()`, `_create_hud()`, `refresh()`, `_on_next_mission_pressed()` |
 | Apariencia de actores, barras y color de arma | [`GameVisuals.gd`](../scripts/Gameplay/Systems/GameVisuals.gd): `add_player_visuals()`, `add_enemy_visuals()`, `update_weapon_visual()`, `update_combatant_attack_visual()` |
 | Cámara, orbes y oclusión | [`GameCamera.gd`](../scripts/Gameplay/Systems/GameCamera.gd), [`GameHealthOrbs.gd`](../scripts/Gameplay/Systems/GameHealthOrbs.gd), [`GameWallOcclusion.gd`](../scripts/Gameplay/Systems/GameWallOcclusion.gd) |
+| Caída, rescate y vendas de party (prototipo local) | [`Game.gd`](../scripts/Gameplay/Game.gd): `_apply_party_member_damage()`, `_down_party_member()`, `_revive_party_member()`, `_handle_bandage_input()`; [`GameEnemySystem.gd`](../scripts/Gameplay/Enemies/GameEnemySystem.gd): `handle_allied_ai()`; [`GameHealthOrbs.gd`](../scripts/Gameplay/Systems/GameHealthOrbs.gd): `process_pickups()` |
 | Lobby, selección de equipo y misión | [`Lobby.gd`](../scripts/Campaign/Lobby.gd), [`MissionsBoard.gd`](../scripts/Campaign/MissionsBoard.gd), [`LevelSelection.gd`](../scripts/Campaign/LevelSelection.gd) |
 | Creación/selección/datos de personaje | [`CharacterCreation.gd`](../scripts/Character/CharacterCreation.gd), [`CharacterSelect.gd`](../scripts/Character/CharacterSelect.gd), [`CharacterData.gd`](../scripts/Character/CharacterData.gd) |
-| Inventario, equipo y objetos | [`Inventory.gd`](../scripts/Systems/Inventory.gd), [`InventorySystem.gd`](../scripts/Systems/InventorySystem.gd), [`ItemCatalog.gd`](../scripts/Systems/Inventory/ItemCatalog.gd) |
+| Inventario, equipo y objetos | [`Inventory.gd`](../scripts/Systems/Inventory.gd), [`InventorySystem.gd`](../scripts/Systems/InventorySystem.gd), [`InventoryController.gd`](../scripts/Systems/InventoryController.gd), [`ItemCatalog.gd`](../scripts/Systems/Inventory/ItemCatalog.gd) |
 | Menú y ajustes | [`MainMenu.gd`](../scripts/Menu/MainMenu.gd), [`Settings.gd`](../scripts/Menu/Settings.gd), [`ControlsSettings.gd`](../scripts/Menu/ControlsSettings.gd) |
 | Administración y validación de mods | `scripts/Systems/Mods/`, `scenes/Settings/ModsManager.tscn`: propuesta pendiente para manifiestos, activación/desactivación y compatibilidad online |
-| Salas multijugador | [`RoomManager.gd`](../scripts/Multiplayer/RoomManager.gd), [`RoomBrowser.gd`](../scripts/Multiplayer/RoomBrowser.gd), [`RoomCreation.gd`](../scripts/Multiplayer/RoomCreation.gd) |
+| Salas multijugador LAN/IP (ENet) | [`RoomManager.gd`](../scripts/Multiplayer/RoomManager.gd), [`RoomBrowser.gd`](../scripts/Multiplayer/RoomBrowser.gd), [`RoomCreation.gd`](../scripts/Multiplayer/RoomCreation.gd) |
 
 ## Escenas
 

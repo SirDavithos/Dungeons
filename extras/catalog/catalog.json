@@ -1,0 +1,277 @@
+{
+  "categories": {
+    "music": {
+      "title": {
+        "es": "Sala de música",
+        "en": "Music Room"
+      },
+      "entries": [
+        {
+          "id": "menu_theme",
+          "type": "music",
+          "title": {
+            "es": "Tema principal",
+            "en": "Main theme"
+          },
+          "description": {
+            "es": "La melodía que acompaña la primera guardia del bastión.",
+            "en": "The melody that accompanies the first watch at the bastion."
+          },
+          "source_path": "res://extras/music/th06_01.wav",
+          "origin": {
+            "es": "Tema principal",
+            "en": "Main theme"
+          },
+          "unlock_condition": {
+            "event": "default"
+          }
+        },
+        {
+          "id": "ruins_theme",
+          "type": "music",
+          "title": {
+            "es": "Tema de las ruinas",
+            "en": "Ruins theme"
+          },
+          "description": {
+            "es": "Se desbloquea la primera vez que suena en las Ruinas de Ashford.",
+            "en": "Unlocked the first time it plays in the Ashford ruins."
+          },
+          "source_path": "res://extras/music/th06_06.wav",
+          "origin": {
+            "es": "Ruinas de Ashford",
+            "en": "Ashford ruins"
+          },
+          "unlock_condition": {
+            "event": "music_first_played",
+            "zone_id": "ashford_ruins"
+          }
+        },
+        {
+          "id": "catacombs_theme",
+          "type": "music",
+          "title": {
+            "es": "Tema de catacumbas",
+            "en": "Catacombs theme"
+          },
+          "description": {
+            "es": "Se desbloquea la primera vez que suena bajo la ciudad.",
+            "en": "Unlocked the first time it plays beneath the city."
+          },
+          "source_path": "res://extras/music/th06_08.wav",
+          "origin": {
+            "es": "Paso bajo la ciudad",
+            "en": "Undercity route"
+          },
+          "unlock_condition": {
+            "event": "music_first_played",
+            "zone_id": "undercity"
+          }
+        },
+        {
+          "id": "sanctuary_theme",
+          "type": "music",
+          "title": {
+            "es": "Tema del santuario",
+            "en": "Sanctuary theme"
+          },
+          "description": {
+            "es": "Se desbloquea la primera vez que suena en el santuario.",
+            "en": "Unlocked the first time it plays in the sanctuary."
+          },
+          "source_path": "res://extras/music/th06_12.wav",
+          "origin": {
+            "es": "Santuario",
+            "en": "Sanctuary"
+          },
+          "unlock_condition": {
+            "event": "music_first_played",
+            "zone_id": "sanctuary"
+          }
+        }
+      ]
+    },
+    "lore": {
+      "title": {
+        "es": "Lore",
+        "en": "Lore"
+      },
+      "entries": [
+        {
+          "id": "intro",
+          "type": "lore",
+          "title": {
+            "es": "El bastión",
+            "en": "The bastion"
+          },
+          "description": {
+            "es": "Los antiguos muros guardan la última señal de la civilización que resistió hasta el amanecer oscuro.",
+            "en": "The old walls keep the last signal of the civilization that resisted until the dark dawn."
+          },
+          "source_path": "",
+          "origin": {
+            "es": "Prólogo",
+            "en": "Prologue"
+          },
+          "unlock_condition": {
+            "event": "default"
+          }
+        },
+        {
+          "id": "ruins_history",
+          "type": "lore",
+          "title": {
+            "es": "Ruinas de Ashford",
+            "en": "Ashford ruins"
+          },
+          "description": {
+            "es": "Un campamento en ruinas donde cada piedra conserva un recuerdo de guerra y penitencia.",
+            "en": "A ruin camp where every stone keeps the memory of war and penance."
+          },
+          "source_path": "",
+          "origin": {
+            "es": "Ruinas de Ashford",
+            "en": "Ashford ruins"
+          },
+          "unlock_condition": {
+            "event": "world_item_collected",
+            "collectible_id": "ruins_history"
+          }
+        },
+        {
+          "id": "catacombs_history",
+          "type": "lore",
+          "title": {
+            "es": "Catacumbas",
+            "en": "Catacombs"
+          },
+          "description": {
+            "es": "Bajo la ciudad, los muertos cantan con la voz de los vivos que no pudieron seguir.",
+            "en": "Beneath the city, the dead sing with the voice of the living who could not continue."
+          },
+          "source_path": "",
+          "origin": {
+            "es": "Paso bajo la ciudad",
+            "en": "Undercity route"
+          },
+          "unlock_condition": {
+            "event": "world_item_collected",
+            "collectible_id": "catacombs_history"
+          }
+        },
+        {
+          "id": "sanctuary_history",
+          "type": "lore",
+          "title": {
+            "es": "Santuario",
+            "en": "Sanctuary"
+          },
+          "description": {
+            "es": "Un refugio en ruinas, protegido por cantos que parecían saber el futuro.",
+            "en": "A ruined sanctuary protected by chants that seemed to know the future."
+          },
+          "source_path": "",
+          "origin": {
+            "es": "Santuario",
+            "en": "Sanctuary"
+          },
+          "unlock_condition": {
+            "event": "world_item_collected",
+            "collectible_id": "sanctuary_history"
+          }
+        }
+      ]
+    },
+    "gallery": {
+      "title": {
+        "es": "Galería",
+        "en": "Gallery"
+      },
+      "entries": [
+        {
+          "id": "cover_art",
+          "type": "gallery",
+          "title": {
+            "es": "Arte principal",
+            "en": "Key art"
+          },
+          "description": {
+            "es": "Portada del juego con el bastión y sus murallas ennegrecidas.",
+            "en": "Game cover art displaying the bastion and its blackened walls."
+          },
+          "source_path": "",
+          "origin": {
+            "es": "Portada",
+            "en": "Cover art"
+          },
+          "unlock_condition": {
+            "event": "default"
+          }
+        },
+        {
+          "id": "ruins_art",
+          "type": "gallery",
+          "title": {
+            "es": "Arte de ruinas",
+            "en": "Ruins art"
+          },
+          "description": {
+            "es": "Capturas del paisaje devastado y la antigua fortaleza.",
+            "en": "Scenery art of the devastated landscape and the ancient fortress."
+          },
+          "source_path": "",
+          "origin": {
+            "es": "Ruinas de Ashford",
+            "en": "Ashford ruins"
+          },
+          "unlock_condition": {
+            "event": "world_item_collected",
+            "collectible_id": "ruins_art"
+          }
+        },
+        {
+          "id": "catacombs_art",
+          "type": "gallery",
+          "title": {
+            "es": "Arte de catacumbas",
+            "en": "Catacombs art"
+          },
+          "description": {
+            "es": "Fantasmas, roca y luz tenue bajo la ciudad.",
+            "en": "Ghosts, rock, and dim light beneath the city."
+          },
+          "source_path": "",
+          "origin": {
+            "es": "Paso bajo la ciudad",
+            "en": "Undercity route"
+          },
+          "unlock_condition": {
+            "event": "world_item_collected",
+            "collectible_id": "catacombs_art"
+          }
+        },
+        {
+          "id": "sanctuary_art",
+          "type": "gallery",
+          "title": {
+            "es": "Arte del santuario",
+            "en": "Sanctuary art"
+          },
+          "description": {
+            "es": "Momentos finales con la luz del amanecer y la última esperanza.",
+            "en": "Final moments with dawn light and the last spark of hope."
+          },
+          "source_path": "",
+          "origin": {
+            "es": "Santuario",
+            "en": "Sanctuary"
+          },
+          "unlock_condition": {
+            "event": "world_item_collected",
+            "collectible_id": "sanctuary_art"
+          }
+        }
+      ]
+    }
+  }
+}

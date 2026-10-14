@@ -17,6 +17,7 @@ static func start_campaign(game_state: Node, campaign_id: StringName, start_miss
 	game_state.active_campaign_id = campaign.id
 	game_state.campaign_mission_index = mission_index
 	_select_mission(game_state, campaign.missions[mission_index])
+	game_state.save_game_progress()
 	return true
 
 static func get_current_mission(game_state: Node) -> Resource:
@@ -39,6 +40,7 @@ static func advance_to_next_mission(game_state: Node) -> Resource:
 	game_state.campaign_mission_index += 1
 	var mission_id: StringName = CampaignCatalogResource.get_campaign(game_state.active_campaign_id).missions[game_state.campaign_mission_index]
 	_select_mission(game_state, mission_id)
+	game_state.save_game_progress()
 	return CampaignCatalogResource.get_mission(mission_id)
 
 static func _select_mission(game_state: Node, mission_id: StringName) -> void:

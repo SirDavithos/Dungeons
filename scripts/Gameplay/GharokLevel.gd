@@ -7,11 +7,11 @@ func _ready() -> void:
 	var final_room = get_node_or_null("GharokFinalRoom") as CSGBox3D
 	if final_room != null:
 		goal_position = final_room.global_position + Vector3(0.0, 1.2, -1.5)
-	world_label.text = current_mission_name + " - Pasillo"
+	world_label.text = "%s - %s" % [tr("UI_MISSION_GHAROK"), tr("UI_GHAROK_ACCESS_CORRIDOR")]
 	if status_label != null:
-		status_label.text = "Avanza por el pasillo"
+		status_label.text = tr("UI_GHAROK_CORRIDOR_STATUS")
 	if objective_label != null:
-		objective_label.text = "Minas de Gharok: llega a la sala final"
+		objective_label.text = tr("UI_GHAROK_REACH_FINAL_ROOM")
 
 func _start_wave() -> void:
 	for enemy in enemies:
@@ -25,9 +25,9 @@ func _start_wave() -> void:
 		var enemy = _spawn_enemy(false, index, index == 1)
 		enemy.position = corridor_enemies[index]
 		enemies.append(enemy)
-	world_label.text = current_mission_name + " - Pasillo"
+	world_label.text = "%s - %s" % [tr("UI_MISSION_GHAROK"), tr("UI_GHAROK_ACCESS_CORRIDOR")]
 	if status_label != null:
-		status_label.text = "Avanza por el pasillo"
+		status_label.text = tr("UI_GHAROK_CORRIDOR_STATUS")
 	if objective_label != null:
-		objective_label.text = "Minas de Gharok: llega a la sala final"
+		objective_label.text = tr("UI_GHAROK_REACH_FINAL_ROOM")
 	goal_reached = false

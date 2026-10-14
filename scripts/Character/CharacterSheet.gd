@@ -6,17 +6,83 @@ extends Control
 @onready var talents_label: Label = $Margin/VBox/TalentsPanel/TalentsLabel
 @onready var back_button: Button = %BackButton
 
+var character_data: Dictionary = {}
+var portrait_label: Label
+var gold_label: Label
+var stats_panel_title: Label
+var talents_panel_title: Label
+var portrait_panel_title: Label
+var inventory_button: Button
+var shop_button: Button
+var lobby_button: Button
+
 func _ready() -> void:
-	title_label.text = "Mi personaje"
-	var data = RpgScreenStyle.get_selected_character()
-	character_name.text = data.get("name", "Personaje")
-	stats_label.text = "Vida: %d\nManá: %d\nEnergía: %d\nResistencia: %d\nPoder: %d\nAgilidad: %d\nArquetipo: %s" % [data.get("max_health", 100), data.get("max_mana", 80), data.get("max_energy", 100), data.get("resistance", 10), data.get("power", 10), data.get("agility", 10), str(data.get("archetype", "físico")).capitalize()]
-	var tree_name = str(data.get("talent_tree_id", "sin seleccionar")).replace("_", " ").capitalize()
-	talents_label.text = "Árbol de talentos: %s\n\nPuntos disponibles: %d\n\nEste árbol es un placeholder expandible. Aquí se añadirán sus talentos y habilidades." % [tree_name, int(data.get("talent_points", 0))]
+	character_data = RpgScreenStyle.get_selected_character()
 	_build_rpg_layout()
 	RpgScreenStyle.style_button(back_button)
 	back_button.focus_mode = Control.FOCUS_NONE
 	back_button.pressed.connect(_on_back_pressed)
+	var localization_manager = get_node_or_null("/root/LocalizationManager")
+	if localization_manager != null and localization_manager.has_signal("language_changed"):
+		localization_manager.language_changed.connect(_on_language_changed)
+	_apply_language_labels()
+
+func _on_language_changed(_locale_code: String) -> void:
+	_apply_language_labels()
+
+func _apply_language_labels() -> void:
+	title_label.text = tr("UI_MY_CHARACTER")
+	character_name.text = character_data.get("name", tr("UI_CHARACTER"))
+	stats_panel_title.text = tr("UI_CHARACTER_INFORMATION")
+	portrait_panel_title.text = tr("UI_PORTRAIT")
+	talents_panel_title.text = tr("UI_TALENTS")
+	portrait_label.text = "◆\n\n" + character_name.text
+	stats_label.text = "%s\n%s\n%s\n%s\n%s\n%s\n%s" % [
+		tr("UI_STAT_HEALTH") % character_data.get("max_health", 100),
+		tr("UI_STAT_MANA") % character_data.get("max_mana", 80),
+		tr("UI_STAT_ENERGY") % character_data.get("max_energy", 100),
+		tr("UI_STAT_RESISTANCE") % character_data.get("resistance", 10),
+		tr("UI_STAT_POWER") % character_data.get("power", 10),
+		tr("UI_STAT_AGILITY") % character_data.get("agility", 10),
+		tr("UI_CHARACTER_ARCHETYPE") % _localized_archetype(str(character_data.get("archetype", "físico"))),
+	]
+	var tree_id = str(character_data.get("talent_tree_id", ""))
+	var tree_name = _localized_tree_name(tree_id)
+	talents_label.text = "%s\n\n%s\n\n%s" % [
+		tr("UI_CHARACTER_TALENT_TREE") % tree_name,
+		tr("UI_AVAILABLE_TALENT_POINTS") % int(character_data.get("talent_points", 0)),
+		tr("UI_CHARACTER_TALENTS_PLACEHOLDER"),
+	]
+	gold_label.text = tr("UI_CURRENCY_BALANCE") % [
+		int(character_data.get("gold", 0)),
+		int(character_data.get("silver", 0)),
+		int(character_data.get("copper", 0)),
+	]
+	inventory_button.text = tr("UI_INVENTORY")
+	shop_button.text = tr("UI_SHOP")
+	lobby_button.text = tr("UI_TEAM_LOBBY")
+	back_button.text = tr("UI_BACK")
+
+func _localized_archetype(archetype: String) -> String:
+	match archetype.to_lower():
+		"físico", "fisico", "physical":
+			return tr("UI_ARCHETYPE_PHYSICAL")
+		"mágico", "magico", "magical":
+			return tr("UI_ARCHETYPE_MAGICAL")
+	return archetype.capitalize()
+
+func _localized_tree_name(tree_id: String) -> String:
+	var translation_keys: Dictionary = {
+		"elemental": "UI_TALENT_TREE_ELEMENTAL",
+		"arcano": "UI_TALENT_TREE_ARCANO",
+		"sacerdote": "UI_TALENT_TREE_SACERDOTE",
+		"arquero_cazador": "UI_TALENT_TREE_ARQUERO_CAZADOR",
+		"caballero": "UI_TALENT_TREE_CABALLERO",
+		"picaro": "UI_TALENT_TREE_PICARO",
+	}
+	if translation_keys.has(tree_id):
+		return tr(translation_keys[tree_id])
+	return tr("UI_NO_TALENT_TREE")
 
 func _build_rpg_layout() -> void:
 	var vbox = $Margin/VBox
@@ -27,37 +93,38 @@ func _build_rpg_layout() -> void:
 	vbox.remove_child(back_button)
 	var body = HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var portrait_panel = RpgScreenStyle.make_panel("Retrato")
+	var portrait_panel = RpgScreenStyle.make_panel("")
+	portrait_panel_title = portrait_panel.get_child(0).get_child(0) as Label
 	portrait_panel.custom_minimum_size = Vector2(300.0, 360.0)
-	var portrait = Label.new()
-	portrait.text = "◆\n\n" + character_name.text
-	portrait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	portrait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	portrait.add_theme_font_size_override("font_size", 30)
-	portrait_panel.get_child(0).add_child(portrait)
+	portrait_label = Label.new()
+	portrait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	portrait_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	portrait_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	portrait_label.add_theme_font_size_override("font_size", 30)
+	portrait_panel.get_child(0).add_child(portrait_label)
 	body.add_child(portrait_panel)
-	var info_panel = RpgScreenStyle.make_panel("Información del personaje")
+	var info_panel = RpgScreenStyle.make_panel("")
+	stats_panel_title = info_panel.get_child(0).get_child(0) as Label
 	info_panel.custom_minimum_size = Vector2(300.0, 360.0)
 	info_panel.get_child(0).add_child(stats_panel)
 	body.add_child(info_panel)
-	var talents_wrapper = RpgScreenStyle.make_panel("Talentos")
+	var talents_wrapper = RpgScreenStyle.make_panel("")
+	talents_panel_title = talents_wrapper.get_child(0).get_child(0) as Label
 	talents_wrapper.custom_minimum_size = Vector2(360.0, 360.0)
 	talents_wrapper.get_child(0).add_child(talents_panel)
 	body.add_child(talents_wrapper)
 	vbox.add_child(body)
-	var gold = Label.new()
-	gold.text = RpgScreenStyle.gold_text()
-	gold.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	gold.add_theme_font_size_override("font_size", 18)
-	vbox.add_child(gold)
+	gold_label = Label.new()
+	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	gold_label.add_theme_font_size_override("font_size", 18)
+	vbox.add_child(gold_label)
 	var nav = HBoxContainer.new()
 	nav.name = "Navigation"
 	nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nav.add_theme_constant_override("separation", 8)
-	var inventory_button = RpgScreenStyle.make_nav_button("Inventario")
-	var shop_button = RpgScreenStyle.make_nav_button("Tienda")
-	var lobby_button = RpgScreenStyle.make_nav_button("Lobby")
+	inventory_button = RpgScreenStyle.make_nav_button("")
+	shop_button = RpgScreenStyle.make_nav_button("")
+	lobby_button = RpgScreenStyle.make_nav_button("")
 	inventory_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Gameplay/Inventory.tscn"))
 	shop_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Gameplay/Shop.tscn"))
 	lobby_button.pressed.connect(_on_back_pressed)

@@ -19,4 +19,9 @@ graphify-out/cache/
 Thumbs.db
 desktop.ini
 assets/
-extras/
+/extras/
+!/extras/
+/extras/*
+!/extras/catalog/
+!/extras/catalog/**
+addons/

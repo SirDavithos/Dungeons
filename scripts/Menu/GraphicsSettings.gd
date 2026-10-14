@@ -5,40 +5,45 @@ extends Control
 @onready var window_mode_button: OptionButton = %WindowModeButton
 @onready var apply_button: Button = %ApplyButton
 @onready var back_button: Button = %BackButton
+@onready var title_label: Label = $Margin/VBox/Title
+@onready var quality_label: Label = $Margin/VBox/QualityLabel
+@onready var resolution_label: Label = $Margin/VBox/ResolutionLabel
+@onready var window_mode_label: Label = $Margin/VBox/WindowModeLabel
+
+const QUALITY_VALUES: Array[String] = ["Bajo", "Medio", "Alto"]
+const QUALITY_KEYS: Array[String] = ["UI_QUALITY_LOW", "UI_QUALITY_MEDIUM", "UI_QUALITY_HIGH"]
+const RESOLUTION_VALUES: Array[String] = ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440"]
+const WINDOW_MODE_VALUES: Array[String] = ["Ventana", "Pantalla completa", "Sin bordes"]
+const WINDOW_MODE_KEYS: Array[String] = ["UI_WINDOWED", "UI_FULLSCREEN", "UI_BORDERLESS"]
 
 func _ready() -> void:
 	quality_button.clear()
-	quality_button.add_item("Bajo")
-	quality_button.add_item("Medio")
-	quality_button.add_item("Alto")
+	for key in QUALITY_KEYS:
+		quality_button.add_item(tr(key))
 
 	resolution_button.clear()
-	resolution_button.add_item("1280x720")
-	resolution_button.add_item("1366x768")
-	resolution_button.add_item("1600x900")
-	resolution_button.add_item("1920x1080")
-	resolution_button.add_item("2560x1440")
+	for resolution in RESOLUTION_VALUES:
+		resolution_button.add_item(resolution)
 
 	window_mode_button.clear()
-	window_mode_button.add_item("Ventana")
-	window_mode_button.add_item("Pantalla completa")
-	window_mode_button.add_item("Sin bordes")
+	for key in WINDOW_MODE_KEYS:
+		window_mode_button.add_item(tr(key))
 
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null:
-		var quality_index = ["Bajo", "Medio", "Alto"].find(game_state.graphics_quality)
+		var quality_index = QUALITY_VALUES.find(game_state.graphics_quality)
 		if quality_index != -1:
 			quality_button.select(quality_index)
 		else:
 			quality_button.select(1)
 
-		var resolution_index = ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440"].find(game_state.window_resolution)
+		var resolution_index = RESOLUTION_VALUES.find(game_state.window_resolution)
 		if resolution_index != -1:
 			resolution_button.select(resolution_index)
 		else:
 			resolution_button.select(3)
 
-		var mode_index = ["Ventana", "Pantalla completa", "Sin bordes"].find(game_state.window_mode)
+		var mode_index = WINDOW_MODE_VALUES.find(game_state.window_mode)
 		if mode_index != -1:
 			window_mode_button.select(mode_index)
 		else:
@@ -46,7 +51,26 @@ func _ready() -> void:
 
 	apply_button.pressed.connect(_on_apply_pressed)
 	back_button.pressed.connect(_on_back_pressed)
+	var localization_manager = get_node_or_null("/root/LocalizationManager")
+	if localization_manager != null and localization_manager.has_signal("language_changed"):
+		localization_manager.language_changed.connect(_on_language_changed)
+	_apply_language_labels()
 	quality_button.grab_focus()
+
+func _on_language_changed(_locale_code: String) -> void:
+	_apply_language_labels()
+
+func _apply_language_labels() -> void:
+	title_label.text = tr("UI_GRAPHICS_SETTINGS_TITLE")
+	quality_label.text = tr("UI_GRAPHICS_QUALITY")
+	resolution_label.text = tr("UI_RESOLUTION")
+	window_mode_label.text = tr("UI_WINDOW_MODE")
+	apply_button.text = tr("UI_APPLY")
+	back_button.text = tr("UI_BACK")
+	for index in QUALITY_KEYS.size():
+		quality_button.set_item_text(index, tr(QUALITY_KEYS[index]))
+	for index in WINDOW_MODE_KEYS.size():
+		window_mode_button.set_item_text(index, tr(WINDOW_MODE_KEYS[index]))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
@@ -57,14 +81,14 @@ func _on_apply_pressed() -> void:
 	if game_state == null:
 		return
 
-	var selected_quality = quality_button.get_item_text(quality_button.selected)
+	var selected_quality = QUALITY_VALUES[quality_button.selected]
 	game_state.graphics_quality = selected_quality
 
-	var selected_resolution = resolution_button.get_item_text(resolution_button.selected)
+	var selected_resolution = RESOLUTION_VALUES[resolution_button.selected]
 	game_state.window_resolution = selected_resolution
 	_apply_resolution(selected_resolution)
 
-	var selected_mode = window_mode_button.get_item_text(window_mode_button.selected)
+	var selected_mode = WINDOW_MODE_VALUES[window_mode_button.selected]
 	game_state.window_mode = selected_mode
 	_apply_window_mode(selected_mode)
 	_apply_quality(selected_quality)

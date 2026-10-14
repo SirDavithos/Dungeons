@@ -1,5 +1,11 @@
 extends Node
 
+const ExtrasCatalogScript = preload("res://scripts/Systems/Extras/ExtrasCatalog.gd")
+
+signal extra_unlocked(category: String, extra_id: String)
+
+const GAME_DATA_PATH: String = "user://game_progress.cfg"
+const EXTRAS_UNLOCKS_PATH: String = "user://extras_unlocked.cfg"
 const DEFAULT_INPUT_BINDINGS: Dictionary = {
 	"move_left": {"type": "key", "code": KEY_A},
 	"move_right": {"type": "key", "code": KEY_D},
@@ -31,6 +37,7 @@ var selected_character_slot: int = -1
 var lobby_bot_slots: Array = []
 var active_campaign_id: StringName = &""
 var campaign_mission_index: int = -1
+var selected_difficulty_id: String = "normal"
 var selected_mission_id: String = "bastion"
 var selected_mission_name: String = "La caída del bastión"
 
@@ -60,6 +67,8 @@ var extras_unlocked: Dictionary = {
 	"lore": ["intro"],
 	"gallery": ["cover_art"],
 }
+var extras_catalog = ExtrasCatalogScript.new()
+var extras_catalog_loaded: bool = false
 var input_bindings: Dictionary = {}
 
 func _ready() -> void:
@@ -67,6 +76,9 @@ func _ready() -> void:
 		reset_input_bindings()
 	else:
 		apply_input_bindings()
+	extras_catalog_loaded = extras_catalog.load_catalog()
+	_load_game_progress()
+	_load_extra_unlocks()
 
 func _clone_binding(binding: Dictionary) -> Dictionary:
 	if binding.is_empty():
@@ -140,33 +152,137 @@ func get_input_binding_name(action_name: String) -> String:
 		return "Unassigned" if language == "English" else "Sin asignar"
 	return OS.get_keycode_string(keycode)
 
-func unlock_extra(category: String, extra_id: String) -> void:
+func unlock_extra(category: String, extra_id: String) -> bool:
 	if not extras_unlocked.has(category):
-		extras_unlocked[category] = []
-	if not extras_unlocked[category].has(extra_id):
-		extras_unlocked[category].append(extra_id)
+		push_error("Cannot unlock Extra in unknown category '%s'." % category)
+		return false
+	if extra_id.is_empty():
+		push_error("Cannot unlock an Extra with an empty ID.")
+		return false
+	if not extras_catalog_loaded:
+		push_error("Cannot unlock Extra '%s': catalog is unavailable." % extra_id)
+		return false
+	if extras_catalog.get_entry(category, extra_id).is_empty():
+		push_error("Cannot unlock unknown Extra '%s/%s'." % [category, extra_id])
+		return false
+	if extras_unlocked[category].has(extra_id):
+		return false
+
+	var updated_unlocks: Dictionary = extras_unlocked.duplicate(true)
+	updated_unlocks[category].append(extra_id)
+	var save_error := _save_extra_unlocks(updated_unlocks)
+	if save_error != OK:
+		push_error("Could not persist Extra unlock '%s/%s': %s" % [
+			category,
+			extra_id,
+			error_string(save_error),
+		])
+		return false
+
+	extras_unlocked = updated_unlocks
+	extra_unlocked.emit(category, extra_id)
+	return true
 
 func is_extra_unlocked(category: String, extra_id: String) -> bool:
 	if not extras_unlocked.has(category):
 		return false
 	return extras_unlocked[category].has(extra_id)
 
-func register_campaign_completion(campaign_id: String) -> void:
-	match campaign_id:
-		"ruins":
-			unlock_extra("music", "ruins_theme")
-			unlock_extra("lore", "ruins_history")
-			unlock_extra("gallery", "ruins_art")
-		"catacombs":
-			unlock_extra("music", "catacombs_theme")
-			unlock_extra("lore", "catacombs_history")
-			unlock_extra("gallery", "catacombs_art")
-		"sanctuary":
-			unlock_extra("music", "sanctuary_theme")
-			unlock_extra("lore", "sanctuary_history")
-			unlock_extra("gallery", "sanctuary_art")
-		_:
-			pass
+func save_game_progress() -> void:
+	var save_data := ConfigFile.new()
+	if FileAccess.file_exists(GAME_DATA_PATH):
+		var load_error := save_data.load(GAME_DATA_PATH)
+		if load_error != OK:
+			push_error("Could not update game progress '%s': %s" % [
+				GAME_DATA_PATH,
+				error_string(load_error),
+			])
+			return
+	save_data.set_value("campaign", "active_campaign_id", String(active_campaign_id))
+	save_data.set_value("campaign", "mission_index", campaign_mission_index)
+	save_data.set_value("campaign", "selected_mission_id", selected_mission_id)
+	save_data.set_value("campaign", "selected_mission_name", selected_mission_name)
+	save_data.set_value("campaign", "selected_difficulty_id", selected_difficulty_id)
+	save_data.set_value("campaign", "selected_character_slot", selected_character_slot)
+	save_data.set_value("campaign", "selected_character_name", selected_character_name)
+	var save_error := save_data.save(GAME_DATA_PATH)
+	if save_error != OK:
+		push_error("Could not save game progress to '%s': %s" % [GAME_DATA_PATH, error_string(save_error)])
+
+func _load_game_progress() -> void:
+	var save_data := ConfigFile.new()
+	var load_error := save_data.load(GAME_DATA_PATH)
+	if load_error == ERR_FILE_NOT_FOUND:
+		return
+	if load_error != OK:
+		push_error("Could not load game progress from '%s': %s" % [
+			GAME_DATA_PATH,
+			error_string(load_error),
+		])
+		return
+	selected_difficulty_id = str(save_data.get_value("campaign", "selected_difficulty_id", "normal"))
+	if selected_difficulty_id not in ["easy", "normal", "hard", "expert"]:
+		selected_difficulty_id = "normal"
+	active_campaign_id = StringName(save_data.get_value("campaign", "active_campaign_id", ""))
+	campaign_mission_index = int(save_data.get_value("campaign", "mission_index", -1))
+	selected_mission_id = str(save_data.get_value("campaign", "selected_mission_id", "bastion"))
+	selected_mission_name = str(save_data.get_value("campaign", "selected_mission_name", "La caída del bastión"))
+	selected_character_slot = int(save_data.get_value("campaign", "selected_character_slot", -1))
+	selected_character_name = str(save_data.get_value("campaign", "selected_character_name", "Personaje"))
+
+func restore_initial_game_data() -> void:
+	active_campaign_id = &""
+	campaign_mission_index = -1
+	selected_difficulty_id = "normal"
+	selected_mission_id = "bastion"
+	selected_mission_name = "La caída del bastión"
+	selected_character_slot = 0
+	selected_character_name = "Aelrin"
+	save_game_progress()
+
+	extras_unlocked = {
+		"music": ["menu_theme"],
+		"lore": ["intro"],
+		"gallery": ["cover_art"],
+	}
+	var save_error := _save_extra_unlocks(extras_unlocked)
+	if save_error != OK:
+		push_error("Could not restore initial Extra unlocks: %s" % error_string(save_error))
+		return
+	extra_unlocked.emit("music", "")
+	extra_unlocked.emit("lore", "")
+	extra_unlocked.emit("gallery", "")
+
+func _load_extra_unlocks() -> void:
+	var settings := ConfigFile.new()
+	var load_error := settings.load(EXTRAS_UNLOCKS_PATH)
+	if load_error == ERR_FILE_NOT_FOUND:
+		return
+	if load_error != OK:
+		push_error("Could not load Extra unlocks from '%s': %s" % [
+			EXTRAS_UNLOCKS_PATH,
+			error_string(load_error),
+		])
+		return
+
+	for category in extras_unlocked:
+		var stored_ids = settings.get_value("unlocked", category, [])
+		if not stored_ids is Array:
+			push_error("Stored Extra unlocks for category '%s' are not an Array." % category)
+			continue
+		for extra_id in stored_ids:
+			if extra_id is String and not extras_unlocked[category].has(extra_id):
+				extras_unlocked[category].append(extra_id)
+
+func _save_extra_unlocks(unlocks: Dictionary) -> Error:
+	var settings := ConfigFile.new()
+	if FileAccess.file_exists(EXTRAS_UNLOCKS_PATH):
+		var load_error := settings.load(EXTRAS_UNLOCKS_PATH)
+		if load_error != OK:
+			return load_error
+	for category in unlocks:
+		settings.set_value("unlocked", category, unlocks[category])
+	return settings.save(EXTRAS_UNLOCKS_PATH)
 
 func get_action_label(action_name: String) -> String:
 	var labels: Dictionary = {

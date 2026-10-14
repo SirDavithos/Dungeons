@@ -1,5 +1,7 @@
 extends Control
 
+const ExtrasCatalogScript = preload("res://scripts/Systems/Extras/ExtrasCatalog.gd")
+
 @onready var music_button: Button = %MusicButton
 @onready var lore_button: Button = %LoreButton
 @onready var gallery_button: Button = %GalleryButton
@@ -11,35 +13,8 @@ extends Control
 @onready var detail_text: RichTextLabel = %DetailText
 
 var current_category: String = "music"
-var content_by_category: Dictionary = {
-	"music": {
-		"title": {"Español": "Sala de música", "English": "Music Room"},
-		"items": [
-			{"id": "menu_theme", "title": {"Español": "Tema principal", "English": "Main theme"}, "description": {"Español": "La melodía que acompaña la primera guardia del bastión.", "English": "The melody that accompanies the first watch at the bastion."}},
-			{"id": "ruins_theme", "title": {"Español": "Tema de las ruinas", "English": "Ruins theme"}, "description": {"Español": "Se desbloquea al completar la campaña de las Ruinas de Ashford.", "English": "Unlocked after finishing the Ashford Ruins campaign."}},
-			{"id": "catacombs_theme", "title": {"Español": "Tema de catacumbas", "English": "Catacombs theme"}, "description": {"Español": "Se desbloquea tras superar el paso bajo la ciudad.", "English": "Unlocked after clearing the undercity route."}},
-			{"id": "sanctuary_theme", "title": {"Español": "Tema del santuario", "English": "Sanctuary theme"}, "description": {"Español": "Se desbloquea al completar la campaña final del refugio.", "English": "Unlocked after completing the final sanctuary run."}},
-		]
-	},
-	"lore": {
-		"title": {"Español": "Lore", "English": "Lore"},
-		"items": [
-			{"id": "intro", "title": {"Español": "El bastión", "English": "The bastion"}, "description": {"Español": "Los antiguos muros guardan la última señal de la civilización que resistió hasta el amanecer oscuro.", "English": "The old walls keep the last signal of the civilization that resisted until the dark dawn."}},
-			{"id": "ruins_history", "title": {"Español": "Ruinas de Ashford", "English": "Ashford ruins"}, "description": {"Español": "Un campamento en ruinas donde cada piedra conserva un recuerdo de guerra y penitencia.", "English": "A ruin camp where every stone keeps the memory of war and penance."}},
-			{"id": "catacombs_history", "title": {"Español": "Catacumbas", "English": "Catacombs"}, "description": {"Español": "Bajo la ciudad, los muertos cantan con la voz de los vivos que no pudieron seguir.", "English": "Beneath the city, the dead sing with the voice of the living who could not continue."}},
-			{"id": "sanctuary_history", "title": {"Español": "Santuario", "English": "Sanctuary"}, "description": {"Español": "Un refugio en ruinas, protegido por cantos que parecían saber el futuro.", "English": "A ruined sanctuary protected by chants that seemed to know the future."}},
-		]
-	},
-	"gallery": {
-		"title": {"Español": "Galería", "English": "Gallery"},
-		"items": [
-			{"id": "cover_art", "title": {"Español": "Arte principal", "English": "Key art"}, "description": {"Español": "Portada del juego con el bastión y sus murallas ennegrecidas.", "English": "Game cover art displaying the bastion and its blackened walls."}},
-			{"id": "ruins_art", "title": {"Español": "Arte de ruinas", "English": "Ruins art"}, "description": {"Español": "Capturas del paisaje devastado y la antigua fortaleza.", "English": "Scenery art of the devastated landscape and the ancient fortress."}},
-			{"id": "catacombs_art", "title": {"Español": "Arte de catacumbas", "English": "Catacombs art"}, "description": {"Español": "Fantasmas, roca y luz tenue bajo la ciudad.", "English": "Ghosts, rock, and dim light beneath the city."}},
-			{"id": "sanctuary_art", "title": {"Español": "Arte del santuario", "English": "Sanctuary art"}, "description": {"Español": "Momentos finales con la luz del amanecer y la última esperanza.", "English": "Final moments with dawn light and the last spark of hope."}},
-		]
-	}
-}
+var extras_catalog = ExtrasCatalogScript.new()
+var catalog_loaded: bool = false
 
 func _ready() -> void:
 	music_button.pressed.connect(_on_music_pressed)
@@ -48,68 +23,91 @@ func _ready() -> void:
 	open_folder_button.pressed.connect(_on_open_folder_pressed)
 	back_button.pressed.connect(_on_back_pressed)
 	item_list.item_selected.connect(_on_item_selected)
-	_select_category("music")
+	var localization_manager = get_node_or_null("/root/LocalizationManager")
+	if localization_manager != null and localization_manager.has_signal("language_changed"):
+		localization_manager.language_changed.connect(_on_language_changed)
+	catalog_loaded = extras_catalog.load_catalog()
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state != null and game_state.has_signal("extra_unlocked"):
+		game_state.extra_unlocked.connect(_on_extra_unlocked)
+	_apply_language_labels()
+	if catalog_loaded:
+		_select_category("music")
+
+func _on_language_changed(_locale_code: String) -> void:
+	_apply_language_labels()
+	if catalog_loaded:
+		_select_category(current_category)
+
+func _on_extra_unlocked(category: String, _extra_id: String) -> void:
+	if category == current_category:
+		_refresh_item_list()
+
+func _apply_language_labels() -> void:
+	music_button.text = tr("UI_EXTRAS_MUSIC")
+	lore_button.text = tr("UI_EXTRAS_LORE")
+	gallery_button.text = tr("UI_EXTRAS_GALLERY")
+	open_folder_button.text = tr("UI_EXTRAS_OPEN_FOLDER")
+	back_button.text = tr("UI_BACK")
 
 func _language() -> String:
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null and game_state.language in ["Español", "English"]:
-		return game_state.language
-	return "Español"
+		return "en" if game_state.language == "English" else "es"
+	return "es"
 
 func _select_category(category: String) -> void:
+	if not catalog_loaded:
+		return
 	current_category = category
-	section_title.text = content_by_category[category]["title"][_language()]
+	section_title.text = extras_catalog.get_category_title(category, _language())
 	_refresh_item_list()
-	item_list.select(0)
-	_on_item_selected(0)
+	if item_list.get_item_count() > 0:
+		item_list.select(0)
+		_on_item_selected(0)
+	else:
+		detail_text.clear()
 
 func _refresh_item_list() -> void:
 	item_list.clear()
+	if not catalog_loaded:
+		return
 	var game_state = get_node_or_null("/root/GameState")
-	var entries = content_by_category[current_category]["items"]
+	if game_state == null:
+		push_error("Cannot display Extras without the GameState autoload.")
+		return
+	var entries = extras_catalog.get_entries(current_category)
 	var unlocked_count = 0
 	for entry in entries:
 		var id = entry["id"]
-		var unlocked = game_state != null and game_state.is_extra_unlocked(current_category, id)
+		var unlocked = game_state.is_extra_unlocked(current_category, id)
 		if unlocked:
 			unlocked_count += 1
-		var label = entry["title"][_language()]
-		if not unlocked:
-			if _language() == "Español":
-				label += "  [Bloqueado]"
-			else:
-				label += "  [Locked]"
+		var label = _localized_text(entry["title"]) if unlocked else tr("UI_EXTRAS_LOCKED_MARKER")
 		item_list.add_item(label)
 		item_list.set_item_metadata(item_list.get_item_count() - 1, {"id": id, "unlocked": unlocked})
-	if _language() == "Español":
-		status_label.text = "%d/%d desbloqueados" % [unlocked_count, entries.size()]
-	else:
-		status_label.text = "%d/%d unlocked" % [unlocked_count, entries.size()]
+	status_label.text = tr("UI_EXTRAS_UNLOCKED_COUNT") % [unlocked_count, entries.size()]
 
 func _on_item_selected(index: int) -> void:
 	if index < 0 or index >= item_list.get_item_count():
 		return
 	var meta = item_list.get_item_metadata(index)
-	var game_state = get_node_or_null("/root/GameState")
 	var id = meta["id"]
 	var unlocked = meta["unlocked"]
 	var entry = _get_entry_by_id(current_category, id)
-	if entry == null:
+	if entry.is_empty():
 		return
-	var text = entry["description"][_language()]
-	if not unlocked:
-		if _language() == "Español":
-			text += "\n\nAún no está desbloqueado. Completa objetivos específicos del juego para liberarlo."
-		else:
-			text += "\n\nIt is still locked. Complete specific in-game objectives to unlock it."
 	detail_text.clear()
-	detail_text.append_text(text)
+	detail_text.append_text(_localized_text(entry["description"]) if unlocked else tr("UI_EXTRAS_LOCKED_DESCRIPTION"))
 
 func _get_entry_by_id(category: String, extra_id: String) -> Dictionary:
-	for item in content_by_category[category]["items"]:
+	for item in extras_catalog.get_entries(category):
 		if item["id"] == extra_id:
 			return item
 	return {}
+
+func _localized_text(values: Dictionary) -> String:
+	return str(values.get(_language(), values.get("en", "")))
 
 func _on_music_pressed() -> void:
 	_select_category("music")

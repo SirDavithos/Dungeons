@@ -1,5 +1,7 @@
 extends Control
 
+const CampaignRouterSystem = preload("res://scripts/Campaign/CampaignRouter.gd")
+
 @onready var title_label: Label = $Margin/VBox/Title
 @onready var character_button: Button = %CharacterButton
 @onready var inventory_button: Button = %InventoryButton
@@ -12,10 +14,10 @@ extends Control
 
 var slot_data: Array = []
 var preset_bots: Array = [
-	{"name": "Guardian", "role": "Tanque", "stats": "Vida 110\nEscudo 75\nRes 12"},
-	{"name": "Mago", "role": "Arcano", "stats": "Mana 120\nPoder 14\nEnergía 90"},
-	{"name": "Ranger", "role": "Sigilo", "stats": "Agilidad 14\nPoder 12\nEnergía 100"},
-	{"name": "Paladin", "role": "Defensa", "stats": "Vida 100\nRes 15\nPoder 10"},
+	{"name_key": "UI_PRESET_GUARDIAN", "role_key": "UI_ROLE_TANK", "stats": {"health": 110, "shield": 75, "resistance": 12}},
+	{"name_key": "UI_PRESET_MAGE", "role_key": "UI_ROLE_ARCANE", "stats": {"mana": 120, "power": 14, "energy": 90}},
+	{"name_key": "UI_PRESET_RANGER", "role_key": "UI_ROLE_STEALTH", "stats": {"agility": 14, "power": 12, "energy": 100}},
+	{"name_key": "UI_PRESET_PALADIN", "role_key": "UI_ROLE_DEFENSE", "stats": {"health": 100, "resistance": 15, "power": 10}},
 ]
 
 func _ready() -> void:
@@ -28,15 +30,41 @@ func _ready() -> void:
 	title_label.add_theme_font_size_override("font_size", 28)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_setup_action_buttons()
+	var localization_manager = get_node_or_null("/root/LocalizationManager")
+	if localization_manager != null and localization_manager.has_signal("language_changed"):
+		localization_manager.language_changed.connect(_on_language_changed)
+	_apply_language_labels()
 	character_button.pressed.connect(_on_character_pressed)
 	inventory_button.pressed.connect(_on_inventory_pressed)
 	shop_button.pressed.connect(_on_shop_pressed)
 	ready_button.pressed.connect(_on_ready_pressed)
 	mission_button.pressed.connect(_on_mission_pressed)
 	back_button.pressed.connect(_on_back_pressed)
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if room_manager != null and room_manager.is_session_active():
+		if not room_manager.room_players_changed.is_connected(_on_room_players_changed):
+			room_manager.room_players_changed.connect(_on_room_players_changed)
+		_on_room_players_changed()
 	_refresh_slots()
-	_update_mission_text()
 	character_button.grab_focus()
+
+func _on_language_changed(_locale_code: String) -> void:
+	_apply_language_labels()
+	_refresh_slots()
+
+func _apply_language_labels() -> void:
+	title_label.text = tr("UI_TEAM_LOBBY")
+	character_button.text = tr("UI_MY_CHARACTER")
+	inventory_button.text = tr("UI_INVENTORY")
+	shop_button.text = tr("UI_SHOP")
+	mission_button.text = tr("UI_MISSION")
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if room_manager != null and room_manager.is_session_active():
+		ready_button.text = tr("UI_START_MISSION") if room_manager.is_host else tr("UI_MARK_READY")
+	else:
+		ready_button.text = tr("UI_READY")
+	back_button.text = tr("UI_BACK")
+	_update_mission_text()
 
 func _setup_action_buttons() -> void:
 	var actions: Array[Button] = [character_button, inventory_button, shop_button, mission_button, ready_button, back_button]
@@ -49,30 +77,62 @@ func _setup_action_buttons() -> void:
 func _init_slots() -> void:
 	slot_data.clear()
 	var game_state = get_node_or_null("/root/GameState")
-	var host_name = "Tu personaje"
-	if game_state != null and game_state.selected_character_name != "":
-		host_name = game_state.selected_character_name
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if room_manager != null and room_manager.is_session_active():
+		if game_state != null:
+			game_state.lobby_bot_slots.clear()
+		for player_info in room_manager.room_players:
+			var peer_id := int(player_info.get("peer_id", -1))
+			slot_data.append({
+				"state": "player",
+				"slot_status": "player",
+				"bot_name": str(player_info.get("name", tr("UI_PLAYER"))),
+				"bot_name_key": "",
+				"bot_role_key": "UI_ROOM_CREATOR" if peer_id == 1 else "UI_PLAYER",
+				"bot_stats": {},
+				"bot_custom": false,
+				"is_room_creator": peer_id == 1,
+				"ready": bool(player_info.get("ready", false)),
+			})
+		while slot_data.size() < 4:
+			slot_data.append({
+				"state": "empty",
+				"slot_status": "closed",
+				"bot_name": "",
+				"bot_role_key": "",
+				"bot_stats": {},
+				"bot_custom": false,
+				"is_room_creator": false,
+			})
+		return
+
+	var host_name = ""
+	if game_state != null:
+		game_state.lobby_bot_slots.clear()
+		if game_state.selected_character_slot >= 0:
+			host_name = game_state.selected_character_name
 
 	for index in range(4):
 		if index == 0:
 			slot_data.append({
 				"state": "player",
-				"status": "Jugador",
+				"slot_status": "player",
 				"bot_name": host_name,
-				"bot_role": "Líder del grupo",
-				"bot_stats": "Vida 100\nMana 80\nPoder 10",
+				"bot_name_key": "UI_YOUR_CHARACTER" if host_name.is_empty() else "",
+				"bot_role_key": "UI_ROLE_PARTY_LEADER",
+				"bot_stats": {"health": 100, "mana": 80, "power": 10},
 				"bot_custom": true,
-				"slot_label": "Creador de la sala",
+				"is_room_creator": true,
 			})
 		else:
 			slot_data.append({
 				"state": "empty",
-				"status": "Abierto",
+				"slot_status": "open",
 				"bot_name": "",
-				"bot_role": "",
-				"bot_stats": "",
+				"bot_role_key": "",
+				"bot_stats": {},
 				"bot_custom": false,
-				"slot_label": "Slot %d" % (index + 1),
+				"is_room_creator": false,
 			})
 
 func _refresh_slots() -> void:
@@ -90,18 +150,18 @@ func _refresh_slots() -> void:
 		vbox.add_theme_constant_override("separation", 8)
 
 		var title = Label.new()
-		title.text = slot["slot_label"]
+		title.text = tr("UI_ROOM_CREATOR") if slot["is_room_creator"] else tr("UI_SLOT_NUMBER") % (slot_index + 1)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.add_theme_font_size_override("font_size", 22)
 		vbox.add_child(title)
 
 		var status_label = Label.new()
 		if slot["state"] == "player":
-			status_label.text = "Jugador"
+			status_label.text = tr("UI_PLAYER")
 		elif slot["state"] == "empty":
-			status_label.text = slot["status"]
+			status_label.text = tr("UI_SLOT_OPEN") if slot["slot_status"] == "open" else tr("UI_SLOT_CLOSED")
 		else:
-			status_label.text = "Bot activo" if slot["bot_custom"] else "Bot prediseñado"
+			status_label.text = tr("UI_CUSTOM_BOT") if slot["bot_custom"] else tr("UI_PRESET_BOT")
 		status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		status_label.modulate = Color(0.8, 0.8, 1.0, 1.0)
 		vbox.add_child(status_label)
@@ -112,62 +172,66 @@ func _refresh_slots() -> void:
 		vbox.add_child(portrait)
 
 		if slot["state"] == "empty":
-			var option_button = OptionButton.new()
-			option_button.add_item("Abierto")
-			option_button.add_item("Cerrado")
-			var available = _get_available_bot_characters()
-			for bot in available:
-				var data = bot["data"]
-				var race_name = String(data.get("race", "humano")).to_lower()
-				var _race_color = Color(0.2, 0.5, 1.0)
-				if race_name == "elfo":
-					_race_color = Color(0.18, 0.85, 0.4)
-				elif race_name == "enano":
-					_race_color = Color(0.45, 0.28, 0.14)
-				option_button.add_item("Bot: %s" % data.get("name", "Personaje"))
-				option_button.set_item_metadata(option_button.item_count - 1, bot["slot"])
-				option_button.set_item_icon(option_button.item_count - 1, null)
-				option_button.set_item_tooltip(option_button.item_count - 1, "%s - %s" % [data.get("name", "Personaje"), data.get("archetype", "Físico")])
-			option_button.selected = 0 if slot["status"] == "Abierto" else 1
-			option_button.item_selected.connect(func(index: int): _on_slot_option_selected(slot_index, index, option_button))
-			vbox.add_child(option_button)
+			var room_manager = get_node_or_null("/root/RoomManager")
+			if room_manager == null or not room_manager.is_session_active():
+				var option_button = OptionButton.new()
+				option_button.add_item(tr("UI_SLOT_OPEN"))
+				option_button.add_item(tr("UI_SLOT_CLOSED"))
+				var available = _get_available_bot_characters()
+				for bot in available:
+					var data = bot["data"]
+					option_button.add_item(tr("UI_BOT_OPTION") % data.get("name", tr("UI_CHARACTER")))
+					option_button.set_item_metadata(option_button.item_count - 1, bot["slot"])
+					option_button.set_item_tooltip(option_button.item_count - 1, "%s - %s" % [
+						data.get("name", tr("UI_CHARACTER")),
+						_localized_archetype(str(data.get("archetype", "físico"))),
+					])
+				option_button.selected = 0 if slot["slot_status"] == "open" else 1
+				option_button.item_selected.connect(func(index: int): _on_slot_option_selected(slot_index, index, option_button))
+				vbox.add_child(option_button)
 
 			var info_label = Label.new()
-			info_label.text = "Vacío"
+			info_label.text = tr("UI_SLOT_OPEN") if slot["slot_status"] == "open" else tr("UI_SLOT_CLOSED")
 			info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(info_label)
 		else:
 			var bot_name = Label.new()
-			bot_name.text = slot["bot_name"]
+			bot_name.text = tr(slot["bot_name_key"]) if slot.get("bot_name_key", "") != "" else slot["bot_name"]
 			bot_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(bot_name)
 
 			var bot_role = Label.new()
-			bot_role.text = slot["bot_role"]
+			bot_role.text = tr(slot["bot_role_key"]) if slot["bot_role_key"] != "" else ""
+			if slot["state"] == "player" and slot.has("ready"):
+				bot_role.text = "%s • %s" % [
+					bot_role.text,
+					tr("UI_PLAYER_READY") if slot["ready"] else tr("UI_PLAYER_NOT_READY"),
+				]
 			bot_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(bot_role)
 
-			var stats_label = Label.new()
-			stats_label.text = slot["bot_stats"]
-			stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			vbox.add_child(stats_label)
+			if slot["state"] != "player":
+				var stats_label = Label.new()
+				stats_label.text = _format_bot_stats(slot["bot_stats"])
+				stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				vbox.add_child(stats_label)
 
-			var action_row = HBoxContainer.new()
-			action_row.alignment = BoxContainer.ALIGNMENT_CENTER
-			action_row.add_theme_constant_override("separation", 8)
+				var action_row = HBoxContainer.new()
+				action_row.alignment = BoxContainer.ALIGNMENT_CENTER
+				action_row.add_theme_constant_override("separation", 8)
 
-			var manage_button = Button.new()
-			manage_button.text = "Cambiar personaje" if slot_index == 0 else "Administrar personaje"
-			manage_button.disabled = slot_index != 0 and not slot["bot_custom"]
-			manage_button.pressed.connect(func(): _on_manage_bot(slot_index))
-			action_row.add_child(manage_button)
+				var manage_button = Button.new()
+				manage_button.text = tr("UI_CHANGE_CHARACTER") if slot_index == 0 else tr("UI_MANAGE_CHARACTER")
+				manage_button.disabled = slot_index != 0 and not slot["bot_custom"]
+				manage_button.pressed.connect(func(): _on_manage_bot(slot_index))
+				action_row.add_child(manage_button)
 
-			if slot_index != 0:
-				var remove_button = Button.new()
-				remove_button.text = "Eliminar bot"
-				remove_button.pressed.connect(func(): _on_remove_bot(slot_index))
-				action_row.add_child(remove_button)
-			vbox.add_child(action_row)
+				if slot_index != 0:
+					var remove_button = Button.new()
+					remove_button.text = tr("UI_REMOVE_BOT")
+					remove_button.pressed.connect(func(): _on_remove_bot(slot_index))
+					action_row.add_child(remove_button)
+				vbox.add_child(action_row)
 
 		panel.add_child(vbox)
 		slot_container.add_child(panel)
@@ -178,12 +242,12 @@ func _on_slot_option_selected(slot_index: int, selected_index: int, option_butto
 	var slot = slot_data[slot_index]
 	if selected_index == 0:
 		slot["state"] = "empty"
-		slot["status"] = "Abierto"
+		slot["slot_status"] = "open"
 		_refresh_slots()
 		return
 	if selected_index == 1:
 		slot["state"] = "empty"
-		slot["status"] = "Cerrado"
+		slot["slot_status"] = "closed"
 		_refresh_slots()
 		return
 	var selected_slot = int(option_button.get_item_metadata(selected_index))
@@ -197,11 +261,12 @@ func _get_available_bot_characters() -> Array:
 	if manager == null:
 		return []
 	
-	var used_slots = []
+	var used_slots: Array = []
 	if game_state != null:
-		used_slots = game_state.lobby_bot_slots
+		used_slots = game_state.lobby_bot_slots.duplicate()
 		if game_state.selected_character_slot >= 0:
-			used_slots.append(game_state.selected_character_slot)
+			if not used_slots.has(game_state.selected_character_slot):
+				used_slots.append(game_state.selected_character_slot)
 
 	var available: Array = []
 	for index in range(manager.MAX_SLOTS):
@@ -220,43 +285,48 @@ func _add_bot(slot_index: int, source_slot: int = -1) -> void:
 		print("Personaje ya añadido al lobby.")
 		return
 		
-	var selected_name = "Guardia" if game_state == null else game_state.selected_character_name
+	var selected_name = tr("UI_GUARD") if game_state == null else game_state.selected_character_name
 	var preset = preset_bots[slot_index % preset_bots.size()]
 
 	var slot = slot_data[slot_index]
 	if game_state != null:
-		if game_state.lobby_bot_slots.size() < 4:
-			while game_state.lobby_bot_slots.size() < 4:
+		if game_state.lobby_bot_slots.size() < 3:
+			while game_state.lobby_bot_slots.size() < 3:
 				game_state.lobby_bot_slots.append(-1)
 		if source_slot >= 0:
 			game_state.lobby_bot_slots[slot_index - 1] = source_slot
-		elif game_state.selected_character_slot >= 0:
-			game_state.lobby_bot_slots[slot_index - 1] = game_state.selected_character_slot
 		else:
 			game_state.lobby_bot_slots[slot_index - 1] = -1
 
 	if source_slot >= 0 and manager != null:
 		var data = manager.get_character(source_slot)
 		if data != null:
-			slot["bot_name"] = data.get("name", "Personaje")
-			slot["bot_role"] = data.get("archetype", "Aliado del jugador").capitalize()
-			slot["bot_stats"] = "Vida %s\nRes %s\nPoder %s" % [str(data.get("max_health", 100)), str(data.get("resistance", 10)), str(data.get("power", 10))]
+			slot["bot_name"] = data.get("name", tr("UI_CHARACTER"))
+			slot.erase("bot_name_key")
+			slot["bot_role_key"] = _archetype_translation_key(str(data.get("archetype", "")))
+			slot["bot_stats"] = {
+				"health": data.get("max_health", 100),
+				"resistance": data.get("resistance", 10),
+				"power": data.get("power", 10),
+			}
 			slot["bot_custom"] = true
 			slot["state"] = "bot"
-			slot["status"] = "Bot"
+			slot["slot_status"] = "bot"
 			return
-	if game_state != null and selected_name != "" and selected_name != "Personaje":
+	if game_state != null and game_state.selected_character_slot >= 0 and selected_name != "":
 		slot["bot_name"] = selected_name
-		slot["bot_role"] = "Aliado del jugador"
-		slot["bot_stats"] = "Vida 90\nRes 10\nPoder 8"
+		slot.erase("bot_name_key")
+		slot["bot_role_key"] = "UI_ROLE_PLAYER_ALLY"
+		slot["bot_stats"] = {"health": 90, "resistance": 10, "power": 8}
 		slot["bot_custom"] = true
 	else:
-		slot["bot_name"] = preset["name"]
-		slot["bot_role"] = preset["role"]
+		slot["bot_name_key"] = preset["name_key"]
+		slot["bot_name"] = ""
+		slot["bot_role_key"] = preset["role_key"]
 		slot["bot_stats"] = preset["stats"]
 		slot["bot_custom"] = false
 	slot["state"] = "bot"
-	slot["status"] = "Bot"
+	slot["slot_status"] = "bot"
 
 func _on_manage_bot(slot_index: int) -> void:
 	var slot = slot_data[slot_index]
@@ -272,14 +342,18 @@ func _on_manage_bot(slot_index: int) -> void:
 func _on_remove_bot(slot_index: int) -> void:
 	if slot_index == 0:
 		return
+	var game_state = get_node_or_null("/root/GameState")
+	var lobby_slot_index = slot_index - 1
+	if game_state != null and lobby_slot_index >= 0 and lobby_slot_index < game_state.lobby_bot_slots.size():
+		game_state.lobby_bot_slots[lobby_slot_index] = -1
 	slot_data[slot_index] = {
 		"state": "empty",
-		"status": "Abierto",
+		"slot_status": "open",
 		"bot_name": "",
-		"bot_role": "",
-		"bot_stats": "",
+		"bot_role_key": "",
+		"bot_stats": {},
 		"bot_custom": false,
-		"slot_label": "Slot %d" % (slot_index + 1),
+		"is_room_creator": false,
 	}
 	_refresh_slots()
 
@@ -293,6 +367,14 @@ func _on_shop_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/Gameplay/Shop.tscn")
 
 func _on_ready_pressed() -> void:
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if room_manager != null and room_manager.is_session_active():
+		if not room_manager.is_host:
+			room_manager.set_local_ready(true)
+			ready_button.disabled = true
+			ready_button.text = tr("UI_WAITING_FOR_HOST")
+			return
+		room_manager.set_local_ready(true)
 	_start_selected_mission()
 
 func _on_mission_pressed() -> void:
@@ -303,21 +385,106 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_back_pressed()
 
 func _on_back_pressed() -> void:
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if room_manager != null and room_manager.is_session_active():
+		room_manager.leave_room()
+		get_tree().change_scene_to_file("res://scenes/Multiplayer/Multiplayer.tscn")
+		return
 	get_tree().change_scene_to_file("res://scenes/Character/CharacterSelect.tscn")
+
+func _on_room_players_changed() -> void:
+	_init_slots()
+	_refresh_slots()
+	_apply_language_labels()
 
 func _update_mission_text() -> void:
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state == null:
 		return
-	mission_text.text = "Equipo: 4 jugadores\nMisión: %s\nDificultad: seleccionada en el tablero\nPreparación: armadura y pociones listas" % game_state.selected_mission_name
+	var selected_mission_key = _mission_translation_key(game_state.selected_mission_id)
+	var selected_mission_name = tr(selected_mission_key) if not selected_mission_key.is_empty() else game_state.selected_mission_name
+	var lines: Array[String] = [
+		tr("UI_TEAM_SIZE"),
+		tr("UI_MISSION_NAME") % selected_mission_name,
+		tr("UI_DIFFICULTY_SELECTED"),
+		tr("UI_PREPARATION_READY"),
+	]
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if room_manager != null and room_manager.is_session_active():
+		var connection_hint: String = room_manager.get_connection_hint()
+		if not connection_hint.is_empty():
+			lines.append(connection_hint)
+	mission_text.text = "\n".join(lines)
+
+func _mission_translation_key(mission_id: String) -> String:
+	match mission_id:
+		"bastion":
+			return "UI_MISSION_BASTION"
+		"gharok":
+			return "UI_MISSION_GHAROK"
+		"temple":
+			return "UI_MISSION_TEMPLE"
+	return ""
+
+func _format_bot_stats(stats: Dictionary) -> String:
+	var lines: Array[String] = []
+	var stat_keys: Array[String] = ["health", "mana", "energy", "shield", "resistance", "power", "agility"]
+	var translation_keys: Dictionary = {
+		"health": "UI_STAT_HEALTH",
+		"mana": "UI_STAT_MANA",
+		"energy": "UI_STAT_ENERGY",
+		"shield": "UI_STAT_SHIELD",
+		"resistance": "UI_STAT_RESISTANCE",
+		"power": "UI_STAT_POWER",
+		"agility": "UI_STAT_AGILITY",
+	}
+	for stat_key in stat_keys:
+		if stats.has(stat_key):
+			lines.append(tr(translation_keys[stat_key]) % stats[stat_key])
+	return "\n".join(lines)
+
+func _archetype_translation_key(archetype: String) -> String:
+	match archetype.to_lower():
+		"físico", "fisico", "physical":
+			return "UI_ARCHETYPE_PHYSICAL"
+		"mágico", "magico", "magical":
+			return "UI_ARCHETYPE_MAGICAL"
+	return "UI_ROLE_PLAYER_ALLY"
+
+func _localized_archetype(archetype: String) -> String:
+	return tr(_archetype_translation_key(archetype))
 
 func _start_selected_mission() -> void:
 	var game_state = get_node_or_null("/root/GameState")
-	var target_scene = "res://scenes/Gameplay/BastionLevel.tscn"
-	if game_state != null:
-		match game_state.selected_mission_id:
-			"gharok":
-				target_scene = "res://scenes/Gameplay/GharokLevel.tscn"
-			"temple":
-				target_scene = "res://scenes/Gameplay/TempleLevel.tscn"
-	get_tree().change_scene_to_file(target_scene)
+	if game_state == null:
+		push_error("Cannot start campaign: GameState autoload is unavailable.")
+		return
+	if not CampaignRouterSystem.start_campaign(
+		game_state,
+		&"last_bastion",
+		StringName(game_state.selected_mission_id)
+	):
+		push_error("Cannot start campaign at mission '%s'." % game_state.selected_mission_id)
+		return
+	var mission = CampaignRouterSystem.get_current_mission(game_state)
+	if mission == null or mission.scene == null:
+		push_error("Campaign '%s' has no valid scene for mission '%s'." % [
+			game_state.active_campaign_id,
+			game_state.selected_mission_id,
+		])
+		return
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if room_manager != null and room_manager.is_session_active():
+		if not room_manager.is_host:
+			return
+		if not room_manager.all_players_ready():
+			mission_text.text += "\n%s" % tr("UI_WAITING_FOR_PLAYERS")
+			return
+		if not room_manager.start_mission(
+			mission.scene.resource_path,
+			String(mission.id),
+			mission.display_name
+		):
+			push_error("Cannot start network mission: RoomManager rejected the host request.")
+		return
+	get_tree().change_scene_to_packed(mission.scene)
