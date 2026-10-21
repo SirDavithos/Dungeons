@@ -61,16 +61,32 @@ func discover_lan() -> bool:
 			_set_error(tr("UI_LAN_DISCOVERY_FAILED") % error_string(bind_result))
 			return false
 		_discovery_peer.set_broadcast_enabled(true)
-	var address_result := _discovery_peer.set_dest_address("255.255.255.255", DISCOVERY_PORT)
-	if address_result != OK:
-		_set_error(tr("UI_LAN_DISCOVERY_FAILED") % error_string(address_result))
-		return false
-	var packet_result := _discovery_peer.put_packet(QUERY_PACKET.to_utf8_buffer())
-	if packet_result != OK:
-		_set_error(tr("UI_LAN_DISCOVERY_FAILED") % error_string(packet_result))
+	var sent_any := false
+	for target in _discovery_broadcast_targets():
+		if _discovery_peer.set_dest_address(target, DISCOVERY_PORT) != OK:
+			continue
+		if _discovery_peer.put_packet(QUERY_PACKET.to_utf8_buffer()) == OK:
+			sent_any = true
+	if not sent_any:
+		_set_error(tr("UI_LAN_DISCOVERY_FAILED") % error_string(FAILED))
 		return false
 	_set_error("")
 	return true
+
+func _discovery_broadcast_targets() -> PackedStringArray:
+	var targets := PackedStringArray(["255.255.255.255"])
+	for address in IP.get_local_addresses():
+		if address.contains(":") or address.begins_with("127.") or address == "0.0.0.0":
+			continue
+		if not (address.begins_with("192.168.") or address.begins_with("10.") or _is_private_172_address(address)):
+			continue
+		var octets := address.split(".")
+		if octets.size() != 4:
+			continue
+		var directed := "%s.%s.%s.255" % [octets[0], octets[1], octets[2]]
+		if not targets.has(directed):
+			targets.append(directed)
+	return targets
 
 func create_room(room_name: String, max_players: int, port: int = DEFAULT_PORT) -> bool:
 	var normalized_name := room_name.strip_edges()
@@ -329,6 +345,7 @@ func _poll_discovery_peer() -> void:
 		room["transport"] = "enet_lan"
 		room["seen_at"] = Time.get_ticks_msec()
 		_room_seen_at[room_id] = int(room["seen_at"])
+		print("[LAN] Room advertisement received: '%s' at %s:%d" % [str(room.get("name", "")), address, port])
 		_store_room(room)
 
 func _poll_host_discovery_peer() -> void:
@@ -340,6 +357,7 @@ func _poll_host_discovery_peer() -> void:
 			continue
 		var sender_ip := _host_discovery_peer.get_packet_ip()
 		var sender_port := _host_discovery_peer.get_packet_port()
+		print("[LAN] Discovery query received from %s:%d" % [sender_ip, sender_port])
 		var result := _host_discovery_peer.set_dest_address(sender_ip, sender_port)
 		if result != OK:
 			push_warning("LAN room response could not target %s:%d: %s" % [sender_ip, sender_port, error_string(result)])

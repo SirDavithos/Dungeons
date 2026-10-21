@@ -1535,7 +1535,7 @@ func _sync_network_party_players() -> void:
 	if _is_network_game():
 		for player_info in room_manager.room_players:
 			var peer_id := int(player_info.get("peer_id", -1))
-			if peer_id <= 1 or peer_id == local_peer_id:
+			if peer_id == local_peer_id:
 				continue
 			active_peer_ids.append(peer_id)
 			if not remote_players.has(peer_id):
@@ -1606,6 +1606,7 @@ func _update_network_player_sync(delta: float) -> void:
 	if network_player_sync_timer > 0.0:
 		return
 	network_player_sync_timer = 0.1
+	_sync_network_party_players()
 	var local_peer_id := multiplayer.get_unique_id()
 	if room_manager.is_host:
 		_broadcast_player_transform.rpc(local_peer_id, player.global_position, player.rotation.y)
