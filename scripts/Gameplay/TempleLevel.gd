@@ -32,6 +32,8 @@ func _ready() -> void:
 
 # Función para crear los enemigos estáticos abajo
 func _spawn_initial_guardians() -> void:
+	if not _simulates_enemies():
+		return
 	var guardian_positions = [
 		Vector3(0.0, 1.2, 8.0),   # Guardián central
 		Vector3(-4.0, 1.2, 9.0),  # Guardián izquierdo
@@ -48,6 +50,10 @@ func _spawn_initial_guardians() -> void:
 		enemies.append(guardian)
 
 func _process(delta: float) -> void:
+	# Los clientes no dirigen las fases del templo: reciben el estado del anfitrión.
+	if not _simulates_enemies():
+		super._process(delta)
+		return
 	# FASE 1: Monitorear la derrota de la guardia inicial en el suelo
 	if not guardians_defeated:
 		var alive_guardians = 0
@@ -104,6 +110,8 @@ func _spawn_wave_anchors() -> void:
 		_spawn_health_orb(orb_position, 40)
 
 func _start_wave() -> void:
+	if not _simulates_enemies():
+		return
 	for enemy in enemies:
 		if enemy != null and is_instance_valid(enemy):
 			enemy.queue_free()
@@ -163,6 +171,8 @@ func _start_wave() -> void:
 		_spawn_wave_anchors()
 
 func _spawn_ritual_boss() -> void:
+	if not _simulates_enemies():
+		return
 	if boss_spawner_active:
 		return
 	boss_spawner_active = true
@@ -192,6 +202,7 @@ func _spawn_ritual_boss() -> void:
 	boss.set_meta("move_speed", 1.9)
 	boss.set_meta("boss", true)
 	boss.set_meta("attack_pattern", "ritual")
+	boss.set_meta("network_kind", "ritual_boss")
 	boss.set_meta("defeated_by_player", false)
 	boss.set_meta("fell", false)
 

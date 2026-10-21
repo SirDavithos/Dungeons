@@ -132,6 +132,45 @@ func spawn_final_boss() -> CharacterBody3D:
 		status_label.text = tr("UI_GHAROK_FINAL_BOSS")
 	return boss
 
+# Crea un actor local que replica un enemigo simulado por el anfitrión.
+# No registra IA ni estado autoritativo: el llamador lo añade a `enemies`.
+func spawn_replica(kind: String) -> CharacterBody3D:
+	if kind == "boss" or kind == "ritual_boss":
+		return _spawn_boss_replica(kind == "ritual_boss")
+	return spawn_enemy(kind == "brute", 0, kind == "blocker")
+
+func _spawn_boss_replica(is_ritual: bool = false) -> CharacterBody3D:
+	var boss_color := Color(0.2, 0.7, 0.95) if is_ritual else Color(0.8, 0.25, 0.9)
+	var radius := 1.3 if is_ritual else 1.1
+	var height := 3.2 if is_ritual else 3.0
+	var boss = CharacterBody3D.new()
+	boss.name = "NetworkBoss"
+	boss.set_meta("alive", true)
+	boss.set_meta("health", 180.0)
+	boss.set_meta("max_health", 180.0)
+	boss.set_meta("damage", 22.0)
+	boss.set_meta("move_speed", 1.7)
+	boss.set_meta("boss", true)
+	boss.set_meta("type", "boss")
+	var mesh = MeshInstance3D.new()
+	var capsule = CapsuleMesh.new()
+	capsule.radius = radius
+	capsule.height = height
+	mesh.mesh = capsule
+	var material = StandardMaterial3D.new()
+	material.albedo_color = boss_color
+	mesh.material_override = material
+	boss.add_child(mesh)
+	var collider = CollisionShape3D.new()
+	var shape = CapsuleShape3D.new()
+	shape.radius = radius
+	shape.height = height
+	collider.shape = shape
+	boss.add_child(collider)
+	game.call("_create_facing_indicator", boss, boss_color)
+	game.add_child(boss)
+	return boss
+
 func handle_allied_ai(delta: float) -> void:
 	var player = game.get("player") as CharacterBody3D
 	if player == null:

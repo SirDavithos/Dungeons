@@ -456,6 +456,10 @@ func _on_connection_failed() -> void:
 func _on_server_disconnected() -> void:
 	_leave_session(false)
 	_set_error(tr("UI_SERVER_DISCONNECTED"))
+	var tree := get_tree()
+	if tree != null:
+		tree.paused = false
+		tree.call_deferred("change_scene_to_file", "res://scenes/Menu/MainMenu.tscn")
 
 func _update_player_entry(peer_id: int, character_slot: int, player_name: String, character_data: Dictionary = {}) -> void:
 	for player_info in room_players:

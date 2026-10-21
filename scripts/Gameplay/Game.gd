@@ -32,6 +32,10 @@ var enemies: Array[CharacterBody3D] = []
 var allied_bots: Array[CharacterBody3D] = []
 var remote_players: Dictionary = {}
 var network_player_sync_timer: float = 0.0
+var network_enemies: Dictionary = {}
+var next_network_enemy_id: int = 0
+var last_session_state: Dictionary = {}
+var network_session_state_timer: float = 0.0
 var player_health: float = 100.0
 var player_max_health: float = 100.0
 var player_mana: float = 0.0
@@ -136,7 +140,7 @@ func _ready() -> void:
 			room_manager.room_players_changed.connect(_sync_network_party_players)
 	enemy_system = GameEnemySystemScript.new()
 	enemy_system.setup(self)
-	if current_mission_id != "temple":
+	if current_mission_id != "temple" and _simulates_enemies():
 		_start_wave()
 	game_camera.setup(self, camera_3d)
 	game_camera.place_at_player(player)
@@ -174,6 +178,10 @@ func _is_network_game() -> bool:
 		and room_manager.is_session_active()
 	)
 
+# Los enemigos solo se simulan en el anfitrión. Los clientes reciben réplicas.
+func _simulates_enemies() -> bool:
+	return not _is_network_game() or multiplayer.is_server()
+
 func _process(delta: float) -> void:
 	if player == null:
 		return
@@ -192,12 +200,12 @@ func _process(delta: float) -> void:
 				ally.set_meta("blocking", bool(ally.get_meta("blocking", false)))
 
 	_update_party_safe_positions()
-	if current_mission_id == "gharok":
+	if _simulates_enemies() and current_mission_id == "gharok":
 		_update_gharok_objective()
 	_handle_fallen_entities()
 	_handle_health_orbs()
 	
-	if wave_transition_active:
+	if _simulates_enemies() and wave_transition_active:
 		wave_transition_timer -= delta
 		if wave_transition_timer <= 0.0:
 			wave_transition_active = false
@@ -216,10 +224,12 @@ func _process(delta: float) -> void:
 
 	if not victory and not defeat:
 		_handle_player_input(delta)
-		_handle_allied_ai(delta)
+		if _simulates_enemies():
+			_handle_allied_ai(delta)
 		_update_player_visual_state()
-		_handle_enemy_ai(delta)
-		_check_mission_end()
+		if _simulates_enemies():
+			_handle_enemy_ai(delta)
+			_check_mission_end()
 	else:
 		_update_player_visual_state()
 	_update_wall_occlusion()
@@ -789,7 +799,13 @@ func _perform_attack() -> void:
 		player_mana -= mana_cost
 	_degrade_item(active_weapon)
 	var health = float(target.get_meta("health", 12.0)) - damage
-	target.set_meta("health", health)
+	if _simulates_enemies():
+		target.set_meta("health", health)
+	else:
+		# El cliente no aplica daño: lo solicita al anfitrión, dueño de los enemigos.
+		var target_network_id := int(target.get_meta("network_enemy_id", -1))
+		if target_network_id >= 0:
+			_request_enemy_damage.rpc_id(1, target_network_id, damage)
 	_show_hit_indicator(target, hit_direction, damage)
 	if is_ranged:
 		var projectile_color: Color = active_weapon.get("icon_color", Color.WHITE)
@@ -805,7 +821,7 @@ func _perform_attack() -> void:
 		status_label.text = tr("UI_SPELL_ATTACK_STATUS") % [tr(_hit_direction_key(hit_direction)), mana_cost]
 	else:
 		status_label.text = tr("UI_MELEE_HIT_STATUS") % tr(_hit_direction_key(hit_direction))
-	if health <= 0.0:
+	if _simulates_enemies() and health <= 0.0:
 		target.set_meta("alive", false)
 		target.visible = false
 		target.position.y = -100.0
@@ -1442,6 +1458,10 @@ func _spawn_lobby_bots() -> void:
 		return
 	var room_manager = get_node_or_null("/root/RoomManager")
 	var network_session: bool = _is_network_game()
+	# Los clientes no simulan a los aliados del anfitrión: sus posiciones y su
+	# combate son autoritativos del host, así que aquí no se crean bots.
+	if network_session and not multiplayer.is_server():
+		return
 	var bot_entries: Array[Dictionary] = []
 	if network_session:
 		bot_entries = room_manager.get_party_bot_profiles()
@@ -1530,6 +1550,7 @@ func _sync_network_party_players() -> void:
 	var room_manager = get_node_or_null("/root/RoomManager")
 	if player == null:
 		return
+	_prune_invalid_allies()
 	var local_peer_id := multiplayer.get_unique_id()
 	var active_peer_ids: Array[int] = []
 	if _is_network_game():
@@ -1538,7 +1559,8 @@ func _sync_network_party_players() -> void:
 			if peer_id == local_peer_id:
 				continue
 			active_peer_ids.append(peer_id)
-			if not remote_players.has(peer_id):
+			var remote_actor_valid: bool = remote_players.has(peer_id) and is_instance_valid(remote_players[peer_id])
+			if not remote_actor_valid:
 				var character_data: Dictionary = player_info.get("character_data", {})
 				if character_data.is_empty():
 					continue
@@ -1554,6 +1576,12 @@ func _sync_network_party_players() -> void:
 			allied_bots.erase(remote_actor)
 			remote_actor.queue_free()
 		remote_players.erase(peer_id)
+
+func _prune_invalid_allies() -> void:
+	for index in range(allied_bots.size() - 1, -1, -1):
+		var ally := allied_bots[index]
+		if ally == null or not is_instance_valid(ally):
+			allied_bots.remove_at(index)
 
 func _spawn_remote_player(peer_id: int, player_info: Dictionary, character_data: Dictionary) -> void:
 	var party_slot := int(player_info.get("party_slot", 1))
@@ -1607,30 +1635,203 @@ func _update_network_player_sync(delta: float) -> void:
 		return
 	network_player_sync_timer = 0.1
 	_sync_network_party_players()
+	if multiplayer.is_server():
+		_send_enemy_snapshot()
+		network_session_state_timer += 0.1
+		if network_session_state_timer >= 1.0:
+			# Reenvío periódico: el cliente puede no haber cargado la escena aún.
+			network_session_state_timer = 0.0
+			last_session_state = {}
+		_send_session_state()
 	var local_peer_id := multiplayer.get_unique_id()
 	if room_manager.is_host:
 		_broadcast_player_transform.rpc(local_peer_id, player.global_position, player.rotation.y)
 	else:
 		_submit_player_transform.rpc_id(1, local_peer_id, player.global_position, player.rotation.y)
 
-@rpc("any_peer", "call_remote", "unreliable")
-func _submit_player_transform(peer_id: int, position: Vector3, yaw: float) -> void:
-	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != peer_id:
-		return
-	_apply_remote_player_transform(peer_id, position, yaw)
-	_broadcast_player_transform.rpc(peer_id, position, yaw)
+func _send_enemy_snapshot() -> void:
+	var snapshot: Array = []
+	for enemy in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		var enemy_id := _ensure_network_enemy_id(enemy)
+		var enemy_position := enemy.global_position
+		snapshot.append({
+			"id": enemy_id,
+			"kind": _network_enemy_kind(enemy),
+			"p": [enemy_position.x, enemy_position.y, enemy_position.z],
+			"h": float(enemy.get_meta("health", 0.0)),
+			"mh": float(enemy.get_meta("max_health", 0.0)),
+			"a": bool(enemy.get_meta("alive", false)),
+		})
+	_sync_enemy_snapshot.rpc(snapshot)
+
+func _ensure_network_enemy_id(enemy: CharacterBody3D) -> int:
+	if enemy.has_meta("network_enemy_id"):
+		return int(enemy.get_meta("network_enemy_id"))
+	next_network_enemy_id += 1
+	enemy.set_meta("network_enemy_id", next_network_enemy_id)
+	return next_network_enemy_id
+
+func _network_enemy_kind(enemy: CharacterBody3D) -> String:
+	var explicit_kind := str(enemy.get_meta("network_kind", ""))
+	if not explicit_kind.is_empty():
+		return explicit_kind
+	if enemy.get_meta("boss", false):
+		if str(enemy.get_meta("attack_pattern", "")) == "ritual":
+			return "ritual_boss"
+		return "boss"
+	return str(enemy.get_meta("type", "raider"))
 
 @rpc("authority", "call_remote", "unreliable")
-func _broadcast_player_transform(peer_id: int, position: Vector3, yaw: float) -> void:
-	_apply_remote_player_transform(peer_id, position, yaw)
+func _sync_enemy_snapshot(snapshot: Array) -> void:
+	if not _is_network_game() or multiplayer.is_server():
+		return
+	var seen: Dictionary = {}
+	for entry in snapshot:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var enemy_id := int(entry.get("id", -1))
+		if enemy_id < 0:
+			continue
+		seen[enemy_id] = true
+		var is_new := false
+		var enemy := network_enemies.get(enemy_id) as CharacterBody3D
+		if enemy == null or not is_instance_valid(enemy):
+			enemy = _spawn_enemy_replica(str(entry.get("kind", "raider")))
+			if enemy == null:
+				continue
+			is_new = true
+			enemy.set_meta("network_enemy_id", enemy_id)
+			enemy.set_meta("network_replica", true)
+			enemy.name = "NetworkEnemy_%d" % enemy_id
+			network_enemies[enemy_id] = enemy
+			enemies.append(enemy)
+			if enemy.get_meta("boss", false):
+				boss_enemy = enemy
+		var alive := bool(entry.get("a", true))
+		var packed = entry.get("p", [])
+		if packed is Array and packed.size() == 3:
+			var target_position := Vector3(float(packed[0]), float(packed[1]), float(packed[2]))
+			if alive and not is_new:
+				enemy.global_position = enemy.global_position.lerp(target_position, 0.35)
+			else:
+				# Primera aparición o muerte: posición exacta, sin interpolar.
+				enemy.global_position = target_position
+		enemy.set_meta("health", float(entry.get("h", 0.0)))
+		var reported_max_health := float(entry.get("mh", 0.0))
+		if reported_max_health > 0.0:
+			enemy.set_meta("max_health", reported_max_health)
+		enemy.set_meta("alive", alive)
+		enemy.visible = alive
+		if not alive and boss_enemy == enemy:
+			boss_enemy = null
+	for enemy_id in network_enemies.keys():
+		if seen.has(enemy_id):
+			continue
+		var stale := network_enemies[enemy_id] as CharacterBody3D
+		if stale != null and is_instance_valid(stale):
+			enemies.erase(stale)
+			if boss_enemy == stale:
+				boss_enemy = null
+			stale.queue_free()
+		network_enemies.erase(enemy_id)
 
-func _apply_remote_player_transform(peer_id: int, position: Vector3, yaw: float) -> void:
+func _spawn_enemy_replica(kind: String) -> CharacterBody3D:
+	return enemy_system.spawn_replica(kind) if enemy_system != null else null
+
+func _send_session_state() -> void:
+	var state := {
+		"wave": current_wave,
+		"total": wave_total,
+		"kills": wave_kills,
+		"total_kills": enemies_killed,
+		"goal": goal_reached,
+		"world": world_label.text if world_label != null else "",
+		"status": status_label.text if status_label != null else "",
+		"objective": objective_label.text if objective_label != null else "",
+		"victory": victory,
+		"defeat": defeat,
+	}
+	if state == last_session_state:
+		return
+	last_session_state = state.duplicate(true)
+	_sync_session_state.rpc(state)
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_session_state(state: Dictionary) -> void:
+	if not _is_network_game() or multiplayer.is_server():
+		return
+	current_wave = int(state.get("wave", current_wave))
+	wave_total = int(state.get("total", wave_total))
+	wave_kills = int(state.get("kills", wave_kills))
+	enemies_killed = int(state.get("total_kills", enemies_killed))
+	goal_reached = bool(state.get("goal", goal_reached))
+	if world_label != null:
+		world_label.text = str(state.get("world", world_label.text))
+	if status_label != null:
+		status_label.text = str(state.get("status", status_label.text))
+	if objective_label != null:
+		objective_label.text = str(state.get("objective", objective_label.text))
+	if bool(state.get("victory", false)) and not victory:
+		victory = true
+		_result_message("Misión completada")
+	if bool(state.get("defeat", false)) and not defeat:
+		defeat = true
+		_result_message("Misión fallida")
+
+func _find_enemy_by_network_id(enemy_id: int) -> CharacterBody3D:
+	for enemy in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if int(enemy.get_meta("network_enemy_id", -1)) == enemy_id:
+			return enemy
+	return null
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_enemy_damage(enemy_id: int, damage: float) -> void:
+	if not multiplayer.is_server():
+		return
+	if multiplayer.get_remote_sender_id() <= 1:
+		return
+	var enemy := _find_enemy_by_network_id(enemy_id)
+	if enemy == null or not enemy.get_meta("alive", false):
+		return
+	var applied := clampf(damage, 0.0, 250.0)
+	var health := float(enemy.get_meta("health", 12.0)) - applied
+	enemy.set_meta("health", health)
+	_show_hit_indicator(enemy, "Frontal", applied)
+	if health > 0.0:
+		return
+	enemy.set_meta("alive", false)
+	enemy.visible = false
+	enemy.position.y = -100.0
+	enemies_killed += 1
+	wave_kills += 1
+	if boss_enemy == enemy:
+		boss_enemy.set_meta("alive", false)
+		_check_mission_end()
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _submit_player_transform(peer_id: int, new_position: Vector3, yaw: float) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != peer_id:
+		return
+	_apply_remote_player_transform(peer_id, new_position, yaw)
+	_broadcast_player_transform.rpc(peer_id, new_position, yaw)
+
+@rpc("authority", "call_remote", "unreliable")
+func _broadcast_player_transform(peer_id: int, new_position: Vector3, yaw: float) -> void:
+	_apply_remote_player_transform(peer_id, new_position, yaw)
+
+func _apply_remote_player_transform(peer_id: int, new_position: Vector3, yaw: float) -> void:
 	if not remote_players.has(peer_id):
 		return
 	var remote_actor := remote_players[peer_id] as CharacterBody3D
 	if remote_actor == null or not is_instance_valid(remote_actor):
 		return
-	remote_actor.global_position = position
+	if not remote_actor.is_inside_tree() or remote_actor.is_queued_for_deletion():
+		return
+	remote_actor.global_position = new_position
 	remote_actor.rotation.y = yaw
 
 func _create_ally_health_bar(ally: CharacterBody3D) -> void:
@@ -1742,30 +1943,68 @@ func _apply_temporary_item(item: Dictionary) -> void:
 	]
 
 func _on_return_to_lobby() -> void:
+	if _is_network_game() and not multiplayer.is_server():
+		# Un cliente no puede volver al lobby por su cuenta: abandona la sesión.
+		var room_manager = get_node_or_null("/root/RoomManager")
+		if room_manager != null:
+			room_manager.leave_room()
+		get_tree().call_deferred("change_scene_to_file", "res://scenes/Menu/MainMenu.tscn")
+		return
+	if not _can_control_session_flow():
+		return
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null:
 		game_state.lobby_bot_slots.clear() # Limpiamos los bots para poder seleccionarlos de nuevo
-		
-	if ResourceLoader.exists("res://scenes/Campaign/Lobby.tscn"):
-		get_tree().change_scene_to_file("res://scenes/Campaign/Lobby.tscn")
+	_change_session_scene("res://scenes/Campaign/Lobby.tscn")
 
 func _on_next_mission_pressed() -> void:
+	if not _can_control_session_flow():
+		return
 	var game_state = get_node_or_null("/root/GameState")
 	var next_mission = CampaignRouterSystem.advance_to_next_mission(game_state)
 	if next_mission == null or next_mission.scene == null:
 		return
-	get_tree().change_scene_to_packed(next_mission.scene)
+	_change_session_scene(next_mission.scene.resource_path)
 
 func _on_retry_pressed() -> void:
+	if not _can_control_session_flow():
+		return
 	var game_state = get_node_or_null("/root/GameState")
 	var mission = CampaignRouterSystem.get_current_mission(game_state)
 	if mission != null and mission.scene != null:
-		get_tree().change_scene_to_packed(mission.scene)
-	elif ResourceLoader.exists("res://scenes/Gameplay/Game.tscn"):
-		get_tree().change_scene_to_file("res://scenes/Gameplay/Game.tscn")
+		_change_session_scene(mission.scene.resource_path)
+	else:
+		_change_session_scene("res://scenes/Gameplay/Game.tscn")
+
+func _can_control_session_flow() -> bool:
+	return not _is_network_game() or multiplayer.is_server()
+
+func _change_session_scene(target_path: String) -> void:
+	if target_path.is_empty() or not ResourceLoader.exists(target_path):
+		return
+	if not _is_network_game():
+		get_tree().change_scene_to_file(target_path)
+		return
+	if not multiplayer.is_server():
+		return
+	_sync_session_scene.rpc(target_path)
+	_change_session_scene_locally(target_path)
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_session_scene(target_path: String) -> void:
+	_change_session_scene_locally(target_path)
+
+func _change_session_scene_locally(target_path: String) -> void:
+	if target_path.is_empty() or not ResourceLoader.exists(target_path):
+		return
+	if get_tree() != null:
+		get_tree().paused = false
+	get_tree().change_scene_to_file(target_path)
 
 func _handle_fallen_entities() -> void:
 	_handle_void_fall(player)
+	if not _simulates_enemies():
+		return
 	for ally in allied_bots:
 		_handle_void_fall(ally)
 	for enemy in enemies:

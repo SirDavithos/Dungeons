@@ -14,6 +14,8 @@ func _ready() -> void:
 		objective_label.text = tr("UI_GHAROK_REACH_FINAL_ROOM")
 
 func _start_wave() -> void:
+	if not _simulates_enemies():
+		return
 	for enemy in enemies:
 		if enemy != null and is_instance_valid(enemy):
 			enemy.queue_free()
