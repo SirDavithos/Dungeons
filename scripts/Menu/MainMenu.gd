@@ -38,6 +38,9 @@ func _on_start_pressed() -> void:
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null:
 		game_state.current_mode = "solo"
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if room_manager != null and not str(room_manager.active_room_id).is_empty():
+		room_manager.leave_room()
 	get_tree().change_scene_to_file("res://scenes/Character/CharacterSelect.tscn")
 
 func _on_multiplayer_pressed() -> void:

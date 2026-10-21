@@ -30,6 +30,8 @@ const VOID_FALL_THRESHOLD: float = -10.0
 var player: CharacterBody3D
 var enemies: Array[CharacterBody3D] = []
 var allied_bots: Array[CharacterBody3D] = []
+var remote_players: Dictionary = {}
+var network_player_sync_timer: float = 0.0
 var player_health: float = 100.0
 var player_max_health: float = 100.0
 var player_mana: float = 0.0
@@ -127,6 +129,11 @@ func _ready() -> void:
 	_apply_selected_character_loadout()
 	_spawn_player()
 	_spawn_lobby_bots()
+	_sync_network_party_players()
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if _is_network_game():
+		if not room_manager.room_players_changed.is_connected(_sync_network_party_players):
+			room_manager.room_players_changed.connect(_sync_network_party_players)
 	enemy_system = GameEnemySystemScript.new()
 	enemy_system.setup(self)
 	if current_mission_id != "temple":
@@ -157,10 +164,21 @@ func _localized_mission_title() -> String:
 			return tr("UI_TEMPLE_RITUAL_PYRAMID")
 	return current_mission_name
 
+func _is_network_game() -> bool:
+	var game_state = get_node_or_null("/root/GameState")
+	var room_manager = get_node_or_null("/root/RoomManager")
+	return (
+		game_state != null
+		and game_state.current_mode == "multiplayer"
+		and room_manager != null
+		and room_manager.is_session_active()
+	)
+
 func _process(delta: float) -> void:
 	if player == null:
 		return
 
+	_update_network_player_sync(delta)
 	_update_temporary_buffs(delta)
 	player_attack_cooldown = max(0.0, player_attack_cooldown - delta)
 	player_parry_timer = max(0.0, player_parry_timer - delta)
@@ -1338,6 +1356,9 @@ func _spawn_player() -> void:
 	player.set_meta("last_safe_position", player.position)
 
 	var character_data = _get_selected_character_data()
+	player.set_meta("character_data", character_data.duplicate(true))
+	player.set_meta("character_name", str(character_data.get("name", "Player")))
+	player.set_meta("archetype", str(character_data.get("archetype", "físico")).to_lower())
 	var player_color = Color(0.2, 0.7, 1.0)
 	var player_scale = _get_character_visual_scale(character_data)
 	if not character_data.is_empty():
@@ -1419,24 +1440,40 @@ func _spawn_lobby_bots() -> void:
 	var manager = get_node_or_null("/root/CharacterManager")
 	if manager == null:
 		return
+	var room_manager = get_node_or_null("/root/RoomManager")
+	var network_session: bool = _is_network_game()
+	var bot_entries: Array[Dictionary] = []
+	if network_session:
+		bot_entries = room_manager.get_party_bot_profiles()
+	else:
+		for bot_slot_index in range(game_state.lobby_bot_slots.size()):
+			var source_slot := int(game_state.lobby_bot_slots[bot_slot_index])
+			var bot_data = manager.get_character(source_slot)
+			if bot_data == null:
+				continue
+			bot_entries.append({
+				"party_slot": bot_slot_index + 1,
+				"source_slot": source_slot,
+				"character_data": bot_data,
+			})
+
 	var spawned_character_slots: Array[int] = []
-	if game_state.lobby_bot_slots.is_empty():
-		return
-	for bot_slot_index in range(game_state.lobby_bot_slots.size()):
-		var source_slot = int(game_state.lobby_bot_slots[bot_slot_index])
-		if source_slot < 0 or source_slot >= manager.MAX_SLOTS:
+	for bot_entry in bot_entries:
+		var source_slot := int(bot_entry.get("source_slot", -1))
+		var party_slot_index := int(bot_entry.get("party_slot", -1))
+		var bot_data: Dictionary = bot_entry.get("character_data", {})
+		if bot_data.is_empty():
 			continue
-		if source_slot == game_state.selected_character_slot or source_slot in spawned_character_slots:
+		if not network_session and (source_slot < 0 or source_slot >= manager.MAX_SLOTS):
+			continue
+		if (not network_session and source_slot == game_state.selected_character_slot) or source_slot in spawned_character_slots:
 			continue
 		if spawned_character_slots.size() >= MAX_LOBBY_ALLIES:
 			continue
-		var bot_data = manager.get_character(source_slot)
-		if bot_data == null:
-			continue
 		spawned_character_slots.append(source_slot)
 		var ally = CharacterBody3D.new()
-		ally.name = "LobbyBot_%d" % [bot_slot_index + 1]
-		ally.position = player.position + Vector3(1.6 + bot_slot_index * 1.6, 1.2, 0.0)
+		ally.name = "LobbyBot_%d" % party_slot_index
+		ally.position = player.position + Vector3(1.6 + party_slot_index * 1.6, 1.2, 0.0)
 		ally.set_meta("alive", true)
 		ally.set_meta("ally", true)
 		ally.set_meta("downed", false)
@@ -1488,6 +1525,112 @@ func _spawn_lobby_bots() -> void:
 				bot_equipped[slot_name] = bot_item
 		game_visuals.update_player_equipment_visuals(ally, bot_equipped, bot_data.get("inventory", []))
 		allied_bots.append(ally)
+
+func _sync_network_party_players() -> void:
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if player == null:
+		return
+	var local_peer_id := multiplayer.get_unique_id()
+	var active_peer_ids: Array[int] = []
+	if _is_network_game():
+		for player_info in room_manager.room_players:
+			var peer_id := int(player_info.get("peer_id", -1))
+			if peer_id <= 1 or peer_id == local_peer_id:
+				continue
+			active_peer_ids.append(peer_id)
+			if not remote_players.has(peer_id):
+				var character_data: Dictionary = player_info.get("character_data", {})
+				if character_data.is_empty():
+					continue
+				_spawn_remote_player(peer_id, player_info, character_data)
+			elif is_instance_valid(remote_players[peer_id]):
+				var remote_actor := remote_players[peer_id] as CharacterBody3D
+				remote_actor.set_meta("player_name", str(player_info.get("name", tr("UI_PLAYER"))))
+	for peer_id in remote_players.keys():
+		if int(peer_id) in active_peer_ids:
+			continue
+		var remote_actor := remote_players[peer_id] as CharacterBody3D
+		if is_instance_valid(remote_actor):
+			allied_bots.erase(remote_actor)
+			remote_actor.queue_free()
+		remote_players.erase(peer_id)
+
+func _spawn_remote_player(peer_id: int, player_info: Dictionary, character_data: Dictionary) -> void:
+	var party_slot := int(player_info.get("party_slot", 1))
+	var remote_actor := CharacterBody3D.new()
+	remote_actor.name = "RemotePlayer_%d" % peer_id
+	remote_actor.position = player.position + Vector3(1.6 + party_slot * 1.6, 1.2, 0.0)
+	remote_actor.set_meta("alive", true)
+	remote_actor.set_meta("ally", true)
+	remote_actor.set_meta("network_player", true)
+	remote_actor.set_meta("peer_id", peer_id)
+	remote_actor.set_meta("player_name", str(player_info.get("name", tr("UI_PLAYER"))))
+	remote_actor.set_meta("downed", false)
+	remote_actor.set_meta("critical", false)
+	remote_actor.set_meta("dead", false)
+	remote_actor.set_meta("fall_count", 0)
+	remote_actor.set_meta("health", float(character_data.get("max_health", 100.0)))
+	remote_actor.set_meta("max_health", float(character_data.get("max_health", 100.0)))
+
+	var body_mesh := MeshInstance3D.new()
+	body_mesh.name = "BodyMesh"
+	var capsule := CapsuleMesh.new()
+	capsule.radius = 0.5
+	capsule.height = 1.6
+	body_mesh.mesh = capsule
+	var player_color: Color = character_data.get("color", Color(0.2, 0.7, 1.0))
+	var material := StandardMaterial3D.new()
+	material.albedo_color = player_color
+	body_mesh.material_override = material
+	body_mesh.scale = _get_character_visual_scale(character_data)
+	remote_actor.add_child(body_mesh)
+
+	var collider := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.5
+	shape.height = 1.6
+	collider.shape = shape
+	remote_actor.add_child(collider)
+	_create_facing_indicator(remote_actor, player_color)
+	_create_ally_health_bar(remote_actor)
+	add_child(remote_actor)
+	remote_actor.set_meta("last_safe_position", remote_actor.global_position)
+	remote_players[peer_id] = remote_actor
+	allied_bots.append(remote_actor)
+
+func _update_network_player_sync(delta: float) -> void:
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if not _is_network_game():
+		return
+	network_player_sync_timer -= delta
+	if network_player_sync_timer > 0.0:
+		return
+	network_player_sync_timer = 0.1
+	var local_peer_id := multiplayer.get_unique_id()
+	if room_manager.is_host:
+		_broadcast_player_transform.rpc(local_peer_id, player.global_position, player.rotation.y)
+	else:
+		_submit_player_transform.rpc_id(1, local_peer_id, player.global_position, player.rotation.y)
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _submit_player_transform(peer_id: int, position: Vector3, yaw: float) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != peer_id:
+		return
+	_apply_remote_player_transform(peer_id, position, yaw)
+	_broadcast_player_transform.rpc(peer_id, position, yaw)
+
+@rpc("authority", "call_remote", "unreliable")
+func _broadcast_player_transform(peer_id: int, position: Vector3, yaw: float) -> void:
+	_apply_remote_player_transform(peer_id, position, yaw)
+
+func _apply_remote_player_transform(peer_id: int, position: Vector3, yaw: float) -> void:
+	if not remote_players.has(peer_id):
+		return
+	var remote_actor := remote_players[peer_id] as CharacterBody3D
+	if remote_actor == null or not is_instance_valid(remote_actor):
+		return
+	remote_actor.global_position = position
+	remote_actor.rotation.y = yaw
 
 func _create_ally_health_bar(ally: CharacterBody3D) -> void:
 	var root = Node3D.new()

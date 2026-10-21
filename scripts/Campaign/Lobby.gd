@@ -21,6 +21,7 @@ var preset_bots: Array = [
 ]
 
 func _ready() -> void:
+	_cleanup_room_in_solo_mode()
 	var audio_manager = get_node_or_null("/root/AudioManager")
 	if audio_manager != null and audio_manager.has_method("play_music"):
 		audio_manager.play_music("res://extras/music/th06_01.wav")
@@ -41,12 +42,23 @@ func _ready() -> void:
 	mission_button.pressed.connect(_on_mission_pressed)
 	back_button.pressed.connect(_on_back_pressed)
 	var room_manager = get_node_or_null("/root/RoomManager")
-	if room_manager != null and room_manager.is_session_active():
+	if _is_online_room():
 		if not room_manager.room_players_changed.is_connected(_on_room_players_changed):
 			room_manager.room_players_changed.connect(_on_room_players_changed)
 		_on_room_players_changed()
 	_refresh_slots()
 	character_button.grab_focus()
+
+func _cleanup_room_in_solo_mode() -> void:
+	var game_state = get_node_or_null("/root/GameState")
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if (
+		game_state != null
+		and game_state.current_mode != "multiplayer"
+		and room_manager != null
+		and not str(room_manager.active_room_id).is_empty()
+	):
+		room_manager.leave_room()
 
 func _on_language_changed(_locale_code: String) -> void:
 	_apply_language_labels()
@@ -59,7 +71,7 @@ func _apply_language_labels() -> void:
 	shop_button.text = tr("UI_SHOP")
 	mission_button.text = tr("UI_MISSION")
 	var room_manager = get_node_or_null("/root/RoomManager")
-	if room_manager != null and room_manager.is_session_active():
+	if _is_online_room():
 		ready_button.text = tr("UI_START_MISSION") if room_manager.is_host else tr("UI_MARK_READY")
 	else:
 		ready_button.text = tr("UI_READY")
@@ -78,32 +90,56 @@ func _init_slots() -> void:
 	slot_data.clear()
 	var game_state = get_node_or_null("/root/GameState")
 	var room_manager = get_node_or_null("/root/RoomManager")
-	if room_manager != null and room_manager.is_session_active():
+	if _is_online_room():
+		var bot_character_slots: Array[int] = [-1, -1, -1]
+		for party_slot_index in range(4):
+			var party_slot: Dictionary = room_manager.party_slots[party_slot_index] if party_slot_index < room_manager.party_slots.size() else {"state": "closed"}
+			var state := str(party_slot.get("state", "closed"))
+			if state == "player":
+				var peer_id := int(party_slot.get("peer_id", -1))
+				slot_data.append({
+					"state": "player",
+					"slot_status": "player",
+					"bot_name": str(party_slot.get("name", tr("UI_PLAYER"))),
+					"bot_name_key": "",
+					"bot_role_key": "UI_ROOM_CREATOR" if peer_id == 1 else "UI_PLAYER",
+					"bot_stats": {},
+					"bot_custom": false,
+					"is_room_creator": peer_id == 1,
+					"ready": bool(party_slot.get("ready", false)),
+				})
+			elif state == "bot":
+				var bot_data: Dictionary = party_slot.get("character_data", {})
+				var archetype := str(bot_data.get("archetype", ""))
+				var source_slot := int(party_slot.get("source_slot", -1))
+				bot_character_slots[party_slot_index - 1] = source_slot
+				slot_data.append({
+					"state": "bot",
+					"slot_status": "bot",
+					"bot_name": str(bot_data.get("name", tr("UI_CHARACTER"))),
+					"bot_name_key": "",
+					"bot_role_key": _archetype_translation_key(archetype),
+					"bot_stats": {
+						"health": bot_data.get("max_health", 100),
+						"resistance": bot_data.get("resistance", 10),
+						"power": bot_data.get("power", 10),
+					},
+					"bot_custom": true,
+					"bot_source_slot": source_slot,
+					"is_room_creator": false,
+				})
+			else:
+				slot_data.append({
+					"state": "empty",
+					"slot_status": "open" if state == "open" else "closed",
+					"bot_name": "",
+					"bot_role_key": "",
+					"bot_stats": {},
+					"bot_custom": false,
+					"is_room_creator": false,
+				})
 		if game_state != null:
-			game_state.lobby_bot_slots.clear()
-		for player_info in room_manager.room_players:
-			var peer_id := int(player_info.get("peer_id", -1))
-			slot_data.append({
-				"state": "player",
-				"slot_status": "player",
-				"bot_name": str(player_info.get("name", tr("UI_PLAYER"))),
-				"bot_name_key": "",
-				"bot_role_key": "UI_ROOM_CREATOR" if peer_id == 1 else "UI_PLAYER",
-				"bot_stats": {},
-				"bot_custom": false,
-				"is_room_creator": peer_id == 1,
-				"ready": bool(player_info.get("ready", false)),
-			})
-		while slot_data.size() < 4:
-			slot_data.append({
-				"state": "empty",
-				"slot_status": "closed",
-				"bot_name": "",
-				"bot_role_key": "",
-				"bot_stats": {},
-				"bot_custom": false,
-				"is_room_creator": false,
-			})
+			game_state.lobby_bot_slots = bot_character_slots
 		return
 
 	var host_name = ""
@@ -173,7 +209,8 @@ func _refresh_slots() -> void:
 
 		if slot["state"] == "empty":
 			var room_manager = get_node_or_null("/root/RoomManager")
-			if room_manager == null or not room_manager.is_session_active():
+			var can_manage_bots: bool = not _is_online_room() or room_manager.is_host
+			if can_manage_bots:
 				var option_button = OptionButton.new()
 				option_button.add_item(tr("UI_SLOT_OPEN"))
 				option_button.add_item(tr("UI_SLOT_CLOSED"))
@@ -210,7 +247,7 @@ func _refresh_slots() -> void:
 			bot_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(bot_role)
 
-			if slot["state"] != "player":
+			if slot["state"] == "bot":
 				var stats_label = Label.new()
 				stats_label.text = _format_bot_stats(slot["bot_stats"])
 				stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -222,11 +259,13 @@ func _refresh_slots() -> void:
 
 				var manage_button = Button.new()
 				manage_button.text = tr("UI_CHANGE_CHARACTER") if slot_index == 0 else tr("UI_MANAGE_CHARACTER")
-				manage_button.disabled = slot_index != 0 and not slot["bot_custom"]
+				manage_button.disabled = not slot["bot_custom"]
 				manage_button.pressed.connect(func(): _on_manage_bot(slot_index))
 				action_row.add_child(manage_button)
 
-				if slot_index != 0:
+				var room_manager = get_node_or_null("/root/RoomManager")
+				var can_manage_bots: bool = not _is_online_room() or room_manager.is_host
+				if slot_index != 0 and can_manage_bots:
 					var remove_button = Button.new()
 					remove_button.text = tr("UI_REMOVE_BOT")
 					remove_button.pressed.connect(func(): _on_remove_bot(slot_index))
@@ -243,11 +282,13 @@ func _on_slot_option_selected(slot_index: int, selected_index: int, option_butto
 	if selected_index == 0:
 		slot["state"] = "empty"
 		slot["slot_status"] = "open"
+		_sync_online_bot_slots()
 		_refresh_slots()
 		return
 	if selected_index == 1:
 		slot["state"] = "empty"
 		slot["slot_status"] = "closed"
+		_sync_online_bot_slots()
 		_refresh_slots()
 		return
 	var selected_slot = int(option_button.get_item_metadata(selected_index))
@@ -309,9 +350,11 @@ func _add_bot(slot_index: int, source_slot: int = -1) -> void:
 				"resistance": data.get("resistance", 10),
 				"power": data.get("power", 10),
 			}
+			slot["bot_source_slot"] = source_slot
 			slot["bot_custom"] = true
 			slot["state"] = "bot"
 			slot["slot_status"] = "bot"
+			_sync_online_bot_slots()
 			return
 	if game_state != null and game_state.selected_character_slot >= 0 and selected_name != "":
 		slot["bot_name"] = selected_name
@@ -327,6 +370,30 @@ func _add_bot(slot_index: int, source_slot: int = -1) -> void:
 		slot["bot_custom"] = false
 	slot["state"] = "bot"
 	slot["slot_status"] = "bot"
+	_sync_online_bot_slots()
+
+func _sync_online_bot_slots() -> void:
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if not _is_online_room() or not room_manager.is_host:
+		return
+	var bot_profiles: Array[Dictionary] = []
+	for party_slot_index in range(1, mini(slot_data.size(), room_manager.room_capacity)):
+		var slot: Dictionary = slot_data[party_slot_index]
+		if str(slot.get("state", "")) != "bot":
+			continue
+		var source_slot := int(slot.get("bot_source_slot", -1))
+		var manager = get_node_or_null("/root/CharacterManager")
+		if manager == null:
+			continue
+		var character_data = manager.get_character(source_slot)
+		if character_data == null:
+			continue
+		bot_profiles.append({
+			"party_slot": party_slot_index,
+			"source_slot": source_slot,
+			"character_data": character_data.duplicate(true),
+		})
+	room_manager.set_lobby_bots(bot_profiles)
 
 func _on_manage_bot(slot_index: int) -> void:
 	var slot = slot_data[slot_index]
@@ -342,6 +409,9 @@ func _on_manage_bot(slot_index: int) -> void:
 func _on_remove_bot(slot_index: int) -> void:
 	if slot_index == 0:
 		return
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if _is_online_room() and not room_manager.is_host:
+		return
 	var game_state = get_node_or_null("/root/GameState")
 	var lobby_slot_index = slot_index - 1
 	if game_state != null and lobby_slot_index >= 0 and lobby_slot_index < game_state.lobby_bot_slots.size():
@@ -355,6 +425,7 @@ func _on_remove_bot(slot_index: int) -> void:
 		"bot_custom": false,
 		"is_room_creator": false,
 	}
+	_sync_online_bot_slots()
 	_refresh_slots()
 
 func _on_character_pressed() -> void:
@@ -368,8 +439,8 @@ func _on_shop_pressed() -> void:
 
 func _on_ready_pressed() -> void:
 	var room_manager = get_node_or_null("/root/RoomManager")
-	if room_manager != null and room_manager.is_session_active():
-		if not room_manager.is_host:
+	if _is_online_room():
+		if not multiplayer.is_server():
 			room_manager.set_local_ready(true)
 			ready_button.disabled = true
 			ready_button.text = tr("UI_WAITING_FOR_HOST")
@@ -386,7 +457,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_back_pressed() -> void:
 	var room_manager = get_node_or_null("/root/RoomManager")
-	if room_manager != null and room_manager.is_session_active():
+	if _is_online_room():
 		room_manager.leave_room()
 		get_tree().change_scene_to_file("res://scenes/Multiplayer/Multiplayer.tscn")
 		return
@@ -410,11 +481,21 @@ func _update_mission_text() -> void:
 		tr("UI_PREPARATION_READY"),
 	]
 	var room_manager = get_node_or_null("/root/RoomManager")
-	if room_manager != null and room_manager.is_session_active():
+	if _is_online_room():
 		var connection_hint: String = room_manager.get_connection_hint()
 		if not connection_hint.is_empty():
 			lines.append(connection_hint)
 	mission_text.text = "\n".join(lines)
+
+func _is_online_room() -> bool:
+	var game_state = get_node_or_null("/root/GameState")
+	var room_manager = get_node_or_null("/root/RoomManager")
+	return (
+		game_state != null
+		and game_state.current_mode == "multiplayer"
+		and room_manager != null
+		and room_manager.is_session_active()
+	)
 
 func _mission_translation_key(mission_id: String) -> String:
 	match mission_id:
@@ -474,7 +555,7 @@ func _start_selected_mission() -> void:
 		])
 		return
 	var room_manager = get_node_or_null("/root/RoomManager")
-	if room_manager != null and room_manager.is_session_active():
+	if _is_online_room():
 		if not room_manager.is_host:
 			return
 		if not room_manager.all_players_ready():

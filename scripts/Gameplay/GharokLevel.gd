@@ -1,4 +1,4 @@
-extends Game
+extends "res://scripts/Gameplay/Game.gd"
 
 func _ready() -> void:
 	current_mission_id = "gharok"

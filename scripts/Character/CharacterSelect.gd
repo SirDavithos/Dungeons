@@ -176,7 +176,7 @@ func _on_slot_selected(slot_index: int) -> void:
 		print("Seleccionado el personaje del slot %d: %s" % [(slot_index + 1), game_state.selected_character_name])
 		var room_manager = get_node_or_null("/root/RoomManager")
 		if game_state.current_mode == "multiplayer" and room_manager != null:
-			room_manager.update_local_player(slot_index, game_state.selected_character_name)
+			room_manager.update_local_player(slot_index, game_state.selected_character_name, data)
 	else:
 		print("Seleccionado el personaje del slot %d" % (slot_index + 1))
 	get_tree().change_scene_to_file("res://scenes/Campaign/Lobby.tscn")

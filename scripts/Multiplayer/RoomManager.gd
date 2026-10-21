@@ -19,6 +19,7 @@ var active_room_port: int = DEFAULT_PORT
 var room_capacity: int = MAX_PLAYERS
 var is_host: bool = false
 var room_players: Array[Dictionary] = []
+var party_slots: Array[Dictionary] = []
 var rooms: Array[Dictionary] = []
 var last_error: String = ""
 
@@ -101,12 +102,18 @@ func create_room(room_name: String, max_players: int, port: int = DEFAULT_PORT) 
 	active_room_port = port
 	room_capacity = clampi(max_players, 2, MAX_PLAYERS)
 	is_host = true
+	var local_character_data := _get_local_character_data()
+	var game_state = get_node_or_null("/root/GameState")
+	var local_character_slot := int(game_state.selected_character_slot) if game_state != null else -1
 	room_players = [{
 		"peer_id": 1,
 		"name": _get_local_player_name(),
 		"ready": false,
-		"character_slot": -1,
+		"character_slot": local_character_slot,
+		"party_slot": 0,
+		"character_data": local_character_data,
 	}]
+	_initialize_party_slots()
 	_set_multiplayer_mode()
 	_publish_room_players()
 	_set_error("")
@@ -141,24 +148,73 @@ func leave_room() -> void:
 	_leave_session(true)
 
 func is_session_active() -> bool:
-	return multiplayer.multiplayer_peer != null and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+	if multiplayer.multiplayer_peer == null:
+		return false
+	if multiplayer.is_server():
+		is_host = true
+		return true
+	var connected := multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+	return connected
 
-func update_local_player(character_slot: int, player_name: String) -> void:
-	if not is_session_active():
+func update_local_player(character_slot: int, player_name: String, character_data: Dictionary = {}) -> void:
+	if active_room_id.is_empty() or multiplayer.multiplayer_peer == null:
 		return
-	if is_host:
-		_update_player_entry(1, character_slot, player_name)
+	if multiplayer.is_server():
+		is_host = true
+		_update_player_entry(1, character_slot, player_name, character_data)
 		_publish_room_players()
-	else:
-		_rpc_register_player.rpc_id(1, character_slot, player_name)
+	elif is_session_active():
+		_rpc_register_player.rpc_id(1, character_slot, player_name, character_data)
 
-func set_local_ready(ready: bool) -> void:
+func set_lobby_bots(bots: Array[Dictionary]) -> void:
+	if not is_session_active() or not is_host:
+		return
+	for slot_index in range(1, party_slots.size()):
+		var slot := party_slots[slot_index]
+		if str(slot.get("state", "")) == "bot":
+			party_slots[slot_index] = _make_open_party_slot(slot_index)
+	for bot in bots:
+		var party_slot_index := int(bot.get("party_slot", -1))
+		if party_slot_index < 1 or party_slot_index >= room_capacity or party_slot_index >= party_slots.size():
+			continue
+		if str(party_slots[party_slot_index].get("state", "")) != "open":
+			continue
+		var profile: Dictionary = bot.get("character_data", {})
+		if profile.is_empty():
+			continue
+		party_slots[party_slot_index] = {
+			"party_slot": party_slot_index,
+			"state": "bot",
+			"source_slot": int(bot.get("source_slot", -1)),
+			"name": str(profile.get("name", tr("UI_PLAYER"))),
+			"ready": true,
+			"character_data": profile.duplicate(true),
+		}
+	_publish_room_players()
+
+func get_party_bot_profiles() -> Array[Dictionary]:
+	var profiles: Array[Dictionary] = []
+	for slot in party_slots:
+		if str(slot.get("state", "")) != "bot":
+			continue
+		var profile: Dictionary = slot.get("character_data", {})
+		if profile.is_empty():
+			continue
+		profiles.append({
+			"party_slot": int(slot.get("party_slot", -1)),
+			"source_slot": int(slot.get("source_slot", -1)),
+			"character_data": profile.duplicate(true),
+		})
+	return profiles
+
+func set_local_ready(is_ready: bool) -> void:
 	if not is_session_active():
 		return
-	if is_host:
-		_set_player_ready(1, ready)
+	if multiplayer.is_server():
+		is_host = true
+		_set_player_ready(1, is_ready)
 	else:
-		_rpc_set_player_ready.rpc_id(1, ready)
+		_rpc_set_player_ready.rpc_id(1, is_ready)
 
 func all_players_ready() -> bool:
 	if room_players.is_empty():
@@ -199,9 +255,22 @@ func get_connection_hint() -> String:
 
 func _get_local_player_name() -> String:
 	var game_state = get_node_or_null("/root/GameState")
+	var character_data := _get_local_character_data()
+	if not str(character_data.get("name", "")).strip_edges().is_empty():
+		return str(character_data["name"])
 	if game_state != null and not game_state.selected_character_name.strip_edges().is_empty():
 		return game_state.selected_character_name
 	return tr("UI_PLAYER")
+
+func _get_local_character_data() -> Dictionary:
+	var game_state = get_node_or_null("/root/GameState")
+	var manager = get_node_or_null("/root/CharacterManager")
+	if game_state == null or manager == null or game_state.selected_character_slot < 0:
+		return {}
+	var character_data: Variant = manager.get_character(game_state.selected_character_slot)
+	if character_data is Dictionary:
+		return character_data.duplicate(true)
+	return {}
 
 func _set_multiplayer_mode() -> void:
 	var game_state = get_node_or_null("/root/GameState")
@@ -236,6 +305,7 @@ func _leave_session(emit_ended: bool) -> void:
 	active_room_name = ""
 	is_host = false
 	room_players.clear()
+	party_slots.clear()
 	room_players_changed.emit()
 	if emit_ended:
 		session_ended.emit()
@@ -311,17 +381,33 @@ func _remove_expired_rooms() -> void:
 func _on_peer_connected(peer_id: int) -> void:
 	if not is_host:
 		return
-	if room_players.size() >= room_capacity:
+	var party_slot_index := _find_available_party_slot()
+	if party_slot_index < 0:
 		var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 		if peer != null:
 			peer.disconnect_peer(peer_id)
 		return
+	var replaced_bot: Dictionary = {}
+	if str(party_slots[party_slot_index].get("state", "")) == "bot":
+		replaced_bot = party_slots[party_slot_index].duplicate(true)
 	room_players.append({
 		"peer_id": peer_id,
 		"name": tr("UI_PLAYER"),
 		"ready": false,
 		"character_slot": -1,
+		"party_slot": party_slot_index,
+		"character_data": {},
 	})
+	party_slots[party_slot_index] = {
+		"party_slot": party_slot_index,
+		"state": "player",
+		"peer_id": peer_id,
+		"name": tr("UI_PLAYER"),
+		"ready": false,
+		"character_slot": -1,
+		"character_data": {},
+		"replaced_bot": replaced_bot,
+	}
 	_publish_room_players()
 
 func _on_peer_disconnected(peer_id: int) -> void:
@@ -329,12 +415,20 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		return
 	for index in range(room_players.size() - 1, -1, -1):
 		if int(room_players[index].get("peer_id", -1)) == peer_id:
+			var party_slot_index := int(room_players[index].get("party_slot", -1))
 			room_players.remove_at(index)
+			if party_slot_index >= 0 and party_slot_index < party_slots.size():
+				var party_slot := party_slots[party_slot_index]
+				var replaced_bot: Dictionary = party_slot.get("replaced_bot", {})
+				if not replaced_bot.is_empty():
+					party_slots[party_slot_index] = replaced_bot
+				else:
+					party_slots[party_slot_index] = _make_open_party_slot(party_slot_index)
 			break
 	_publish_room_players()
 
 func _on_connected_to_server() -> void:
-	_rpc_register_player.rpc_id(1, -1, _get_local_player_name())
+	_rpc_register_player.rpc_id(1, -1, _get_local_player_name(), {})
 	connection_succeeded.emit()
 
 func _on_connection_failed() -> void:
@@ -345,26 +439,38 @@ func _on_server_disconnected() -> void:
 	_leave_session(false)
 	_set_error(tr("UI_SERVER_DISCONNECTED"))
 
-func _update_player_entry(peer_id: int, character_slot: int, player_name: String) -> void:
+func _update_player_entry(peer_id: int, character_slot: int, player_name: String, character_data: Dictionary = {}) -> void:
 	for player_info in room_players:
 		if int(player_info.get("peer_id", -1)) == peer_id:
 			if character_slot >= 0:
 				player_info["character_slot"] = character_slot
 			if not player_name.strip_edges().is_empty():
 				player_info["name"] = player_name.strip_edges()
+			if not character_data.is_empty():
+				player_info["character_data"] = character_data.duplicate(true)
+			var party_slot_index := int(player_info.get("party_slot", -1))
+			if party_slot_index >= 0 and party_slot_index < party_slots.size():
+				var party_slot := party_slots[party_slot_index]
+				party_slot["name"] = str(player_info["name"])
+				party_slot["character_slot"] = int(player_info["character_slot"])
+				party_slot["character_data"] = player_info.get("character_data", {}).duplicate(true)
+				party_slots[party_slot_index] = party_slot
 			return
 
-func _set_player_ready(peer_id: int, ready: bool) -> void:
+func _set_player_ready(peer_id: int, is_ready: bool) -> void:
 	for player_info in room_players:
 		if int(player_info.get("peer_id", -1)) == peer_id:
-			player_info["ready"] = ready
+			player_info["ready"] = is_ready
+			var party_slot_index := int(player_info.get("party_slot", -1))
+			if party_slot_index >= 0 and party_slot_index < party_slots.size():
+				party_slots[party_slot_index]["ready"] = is_ready
 			_publish_room_players()
 			return
 
 func _publish_room_players() -> void:
 	room_players_changed.emit()
 	if is_host and is_session_active():
-		_rpc_sync_room_players.rpc(room_players)
+		_rpc_sync_room_players.rpc(room_players, party_slots)
 		_update_local_advertisement()
 
 func _update_local_advertisement() -> void:
@@ -375,31 +481,72 @@ func _update_local_advertisement() -> void:
 			return
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_register_player(character_slot: int, player_name: String) -> void:
+func _rpc_register_player(character_slot: int, player_name: String, character_data: Dictionary) -> void:
 	if not is_host:
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
 	if sender_id <= 1:
 		return
-	_update_player_entry(sender_id, character_slot, player_name)
+	_update_player_entry(sender_id, character_slot, player_name, character_data)
 	_publish_room_players()
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_set_player_ready(ready: bool) -> void:
+func _rpc_set_player_ready(is_ready: bool) -> void:
 	if not is_host:
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
 	if sender_id <= 1:
 		return
-	_set_player_ready(sender_id, ready)
+	_set_player_ready(sender_id, is_ready)
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_sync_room_players(players: Array) -> void:
+func _rpc_sync_room_players(players: Array, synced_party_slots: Array) -> void:
 	room_players.clear()
 	for player_info in players:
 		if typeof(player_info) == TYPE_DICTIONARY:
 			room_players.append(player_info.duplicate(true))
+	party_slots.clear()
+	for party_slot in synced_party_slots:
+		if typeof(party_slot) == TYPE_DICTIONARY:
+			party_slots.append(party_slot.duplicate(true))
 	room_players_changed.emit()
+
+func _initialize_party_slots() -> void:
+	party_slots.clear()
+	for slot_index in range(MAX_PLAYERS):
+		if slot_index < room_capacity:
+			party_slots.append(_make_open_party_slot(slot_index))
+		else:
+			party_slots.append({
+				"party_slot": slot_index,
+				"state": "closed",
+			})
+	var game_state = get_node_or_null("/root/GameState")
+	var local_character_slot := int(game_state.selected_character_slot) if game_state != null else -1
+	party_slots[0] = {
+		"party_slot": 0,
+		"state": "player",
+		"peer_id": 1,
+		"name": _get_local_player_name(),
+		"ready": false,
+		"character_slot": local_character_slot,
+		"character_data": _get_local_character_data(),
+	}
+
+func _make_open_party_slot(slot_index: int) -> Dictionary:
+	return {
+		"party_slot": slot_index,
+		"state": "open",
+	}
+
+func _find_available_party_slot() -> int:
+	for slot_index in range(1, mini(room_capacity, party_slots.size())):
+		if str(party_slots[slot_index].get("state", "")) == "bot":
+			return slot_index
+	for slot_index in range(1, mini(room_capacity, party_slots.size())):
+		if str(party_slots[slot_index].get("state", "")) == "open":
+			return slot_index
+	return -1
 
 @rpc("authority", "call_local", "reliable")
 func _start_mission_on_peers(scene_path: String, mission_id: String, mission_name: String) -> void:

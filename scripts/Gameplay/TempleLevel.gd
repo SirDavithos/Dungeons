@@ -1,4 +1,4 @@
-extends Game
+extends "res://scripts/Gameplay/Game.gd"
 
 var temple_ritual_started: bool = false
 var guardians_defeated: bool = false

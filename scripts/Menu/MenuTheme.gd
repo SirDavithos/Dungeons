@@ -17,7 +17,12 @@ func _load_font() -> void:
 func _on_node_added(node: Node) -> void:
 	if node == null:
 		return
-	call_deferred("_apply_font_to_tree", node)
+	call_deferred("_apply_font_to_added_node", node.get_instance_id())
+
+func _apply_font_to_added_node(instance_id: int) -> void:
+	var node: Variant = instance_from_id(instance_id)
+	if node is Node and is_instance_valid(node):
+		_apply_font_to_tree(node)
 
 func _apply_font_to_tree(node: Node) -> void:
 	if node == null or menu_font == null:

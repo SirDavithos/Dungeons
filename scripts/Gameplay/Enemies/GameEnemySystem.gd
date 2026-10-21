@@ -142,6 +142,8 @@ func handle_allied_ai(delta: float) -> void:
 		var ally = allies[ally_index] as CharacterBody3D
 		if ally == null or not is_instance_valid(ally):
 			continue
+		if ally.get_meta("network_player", false):
+			continue
 		if game.call("_try_bot_rescue_party_member", ally, delta):
 			continue
 		if not ally.has_meta("alive") or not ally.get_meta("alive", false):

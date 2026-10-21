@@ -163,9 +163,9 @@ Resolver y validar esta lista antes de presentar el flujo de campaña como funci
 
 ### Fase 2: cooperativo online
 
-- [~] Primera ruta LAN con ENet: crear/anunciar sala por UDP, descubrir salas en la red local, unirse por dirección IP/puerto, roster/readiness básico y transición coordinada a la escena de misión. Pendiente de validación manual entre dos equipos y de completar la sincronización de Gameplay.
+- [~] Primera ruta LAN con ENet: crear/anunciar sala por UDP, descubrir salas en la red local, unirse por dirección IP/puerto, roster/readiness básico y transición coordinada a la escena de misión. El descubrimiento usa UDP `24562` y la partida ENet usa `24561` por defecto; fuera de la LAN se requiere IP pública y redirección del puerto. Pendiente de validación manual entre dos equipos y de completar la sincronización de Gameplay.
 - [ ] Integrar Steamworks para publicar/unirse a lobbies de Steam y conectar peers por P2P, manteniendo LAN/IP como opción independiente.
-- [ ] Al unirse un jugador humano, transferirle el control del actor de party que ocupaba un bot sin cambiar salud, inventario, estados `downed`/`critical`/`dead`, rescate ni reglas de interacción.
+- [~] En lobby ENet, el anfitrión puede añadir bots desde sus perfiles; cada jugador que se une ocupa primero un slot con bot, se sincroniza su personaje y el bot deja de aparecer en la party. Gameplay crea réplicas visuales de los jugadores y transmite su posición/orientación; falta transferir/sincronizar salud, inventario, estados `downed`/`critical`/`dead`, rescate e interacción con autoridad común.
 - [ ] Completar el prototipo de host autoritativo: desconexión, identidad de peer, selección de personaje y spawn sincronizado.
 - [ ] Asignar autoridad: el host valida daño, IA, spawns, objetos, inventario y estados; los clientes envían intención/input.
 - [ ] Sincronizar movimiento, animación/estados, cooldowns relevantes, vida y resultados de misión.
