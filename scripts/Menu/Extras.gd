@@ -33,6 +33,7 @@ func _ready() -> void:
 	_apply_language_labels()
 	if catalog_loaded:
 		_select_category("music")
+	music_button.grab_focus()
 
 func _on_language_changed(_locale_code: String) -> void:
 	_apply_language_labels()

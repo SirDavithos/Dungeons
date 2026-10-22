@@ -18,6 +18,7 @@ var return_button: Button
 var player_health_value_label: Label
 var enemy_health_value_label: Label
 var party_panel: VBoxContainer
+var party_hud_members: Array = []
 var quick_inventory_panel: HBoxContainer
 var quick_inventory_slots: Array[Button] = []
 var quick_inventory_message: Label
@@ -144,6 +145,10 @@ func _create_action_progress() -> void:
 	action_progress_panel = PanelContainer.new()
 	action_progress_panel.name = "ActionProgress"
 	action_progress_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	# Si el texto necesita más espacio que el rect configurado, crece hacia los
+	# lados y hacia arriba para no salirse por el borde inferior de la ventana.
+	action_progress_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	action_progress_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	action_progress_panel.offset_left = -180.0
 	action_progress_panel.offset_top = -126.0
 	action_progress_panel.offset_right = 180.0
@@ -284,9 +289,59 @@ func _create_party_hud() -> void:
 	party_panel = VBoxContainer.new()
 	party_panel.add_theme_constant_override("separation", 6)
 	party_root.add_child(party_panel)
-	_add_party_member_hud(party_panel, true, tr("UI_PLAYER"), game.get("player") as CharacterBody3D)
+	_rebuild_party_hud()
+
+func _rebuild_party_hud() -> void:
+	if party_panel == null:
+		return
+	for child in party_panel.get_children():
+		party_panel.remove_child(child)
+		child.queue_free()
+	party_hud_members.clear()
+	var player = game.get("player") as CharacterBody3D
+	if player != null and is_instance_valid(player):
+		_add_party_member_hud(party_panel, true, tr("UI_PLAYER"), player)
+		party_hud_members.append(player)
 	for ally in game.get("allied_bots") as Array:
-		_add_party_member_hud(party_panel, false, str(ally.get_meta("display_name", ally.name)), ally)
+		if ally == null or not is_instance_valid(ally):
+			continue
+		_add_party_member_hud(party_panel, false, _ally_display_name(ally), ally)
+		party_hud_members.append(ally)
+
+func _party_hud_members_changed() -> bool:
+	var expected: Array = []
+	var player = game.get("player") as CharacterBody3D
+	if player != null and is_instance_valid(player):
+		expected.append(player)
+	for ally in game.get("allied_bots") as Array:
+		if ally != null and is_instance_valid(ally):
+			expected.append(ally)
+	if expected.size() != party_hud_members.size():
+		return true
+	for index in range(expected.size()):
+		if expected[index] != party_hud_members[index]:
+			return true
+	return false
+
+func _ally_display_name(ally: CharacterBody3D) -> String:
+	var display_name := str(ally.get_meta("display_name", "")).strip_edges()
+	if display_name.is_empty():
+		display_name = str(ally.get_meta("player_name", ally.name)).strip_edges()
+	if display_name.is_empty():
+		display_name = str(ally.name)
+	return display_name
+
+# Estado del miembro junto al nombre: el cliente lo recibe del anfitrión y sin
+# esto no habría forma de ver que un compañero está derribado o muerto.
+func _party_state_suffix(character: CharacterBody3D) -> String:
+	if bool(character.get_meta("dead", false)):
+		return " " + tr("UI_PARTY_STATE_DEAD")
+	if bool(character.get_meta("downed", false)):
+		var suffix := " " + tr("UI_PARTY_STATE_DOWNED")
+		if bool(character.get_meta("critical", false)):
+			suffix += " " + tr("UI_PARTY_STATE_CRITICAL")
+		return suffix
+	return ""
 
 func _add_party_member_hud(parent: VBoxContainer, is_player: bool, display_name: String, character: CharacterBody3D) -> void:
 	var member_box = VBoxContainer.new()
@@ -350,6 +405,11 @@ func _make_hud_panel_style() -> StyleBoxFlat:
 func _create_quick_inventory_hud() -> void:
 	var quick_root = MarginContainer.new()
 	quick_root.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	# El panel se ancla a la esquina inferior derecha: si el contenido (nombres
+	# de objeto largos, textos traducidos) supera el tamaño configurado, debe
+	# crecer hacia la izquierda y hacia arriba, nunca fuera de la ventana.
+	quick_root.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	quick_root.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	quick_root.offset_left = -360.0
 	quick_root.offset_top = -86.0
 	quick_root.offset_right = -14.0
@@ -367,11 +427,13 @@ func _create_quick_inventory_hud() -> void:
 	quick_root.add_child(quick_inventory_panel)
 	quick_inventory_message = Label.new()
 	quick_inventory_message.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	quick_inventory_message.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	quick_inventory_message.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	quick_inventory_message.z_index = 10
 	quick_inventory_message.offset_left = -360.0
-	quick_inventory_message.offset_top = -112.0
+	quick_inventory_message.offset_top = -124.0
 	quick_inventory_message.offset_right = -14.0
-	quick_inventory_message.offset_bottom = -88.0
+	quick_inventory_message.offset_bottom = -100.0
 	quick_inventory_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(quick_inventory_message)
 	game.set("quick_inventory_message", quick_inventory_message)
@@ -512,6 +574,10 @@ func show_result(result: String) -> void:
 	retry_button.visible = true
 
 func _update_party_hud() -> void:
+	# El roster puede crecer después de crear el HUD (réplicas de bots del
+	# anfitrión, jugadores que entran): hay que rehacer las filas.
+	if _party_hud_members_changed():
+		_rebuild_party_hud()
 	var player = game.get("player") as CharacterBody3D
 	if player != null and is_instance_valid(player):
 		_update_party_member_hud(player)
@@ -526,8 +592,9 @@ func _update_party_member_hud(character: CharacterBody3D) -> void:
 		return
 	var is_player = character == game.get("player")
 	var name_label = character.get_meta("party_name_label", null) as Label
-	if is_player and name_label != null:
-		name_label.text = tr("UI_PLAYER")
+	if name_label != null:
+		var base_name := tr("UI_PLAYER") if is_player else _ally_display_name(character)
+		name_label.text = base_name + _party_state_suffix(character)
 	var item_label = character.get_meta("party_item_label", null) as Label
 	if item_label != null:
 		item_label.text = _get_party_item_summary(character, is_player)

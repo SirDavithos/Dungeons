@@ -269,6 +269,9 @@ func get_connection_hint() -> String:
 			return tr("UI_LAN_DIRECT_JOIN") % [address, active_room_port]
 	return tr("UI_LAN_PORT_ONLY") % active_room_port
 
+func get_local_player_name() -> String:
+	return _get_local_player_name()
+
 func _get_local_player_name() -> String:
 	var game_state = get_node_or_null("/root/GameState")
 	var character_data := _get_local_character_data()

@@ -82,6 +82,8 @@ func spawn_enemy(is_brute: bool, index: int, is_blocker: bool = false) -> Charac
 
 func spawn_final_boss() -> CharacterBody3D:
 	var boss_enemy = game.get("boss_enemy") as CharacterBody3D
+	if bool(game.get("boss_defeated")):
+		return boss_enemy
 	if bool(game.get("boss_spawner_active")):
 		return boss_enemy
 	game.set("boss_spawner_active", true)
@@ -264,8 +266,7 @@ func handle_allied_ai(delta: float) -> void:
 					game.set("enemies_killed", int(game.get("enemies_killed")) + 1)
 					game.set("wave_kills", int(game.get("wave_kills")) + 1)
 					if game.get("boss_enemy") == target_enemy:
-						game.set("boss_enemy", null)
-						game.set("boss_spawner_active", false)
+						game.call("_mark_boss_defeated", target_enemy)
 				else:
 					if target_enemy.has_meta("blocker") and target_enemy.get_meta("blocker", false):
 						ally.set_meta("blocking", true)

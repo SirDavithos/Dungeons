@@ -40,6 +40,10 @@ func _apply_font_to_tree(node: Node) -> void:
 		node.add_theme_font_override("mono_font", menu_font)
 	elif node is LineEdit:
 		node.add_theme_font_override("font", menu_font)
+	elif node is ItemList:
+		node.add_theme_font_override("font", menu_font)
+	elif node is PopupMenu:
+		node.add_theme_font_override("font", menu_font)
 
 	for child in node.get_children():
 		_apply_font_to_tree(child)

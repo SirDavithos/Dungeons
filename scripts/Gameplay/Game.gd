@@ -24,6 +24,11 @@ const MAX_LOBBY_ALLIES: int = 3
 const PARTY_MEMBER_REVIVE_HEALTH_RATIO: float = 0.35
 const PARTY_MEMBER_MAX_FALLS: int = 3
 const VOID_FALL_THRESHOLD: float = -10.0
+# El MTU de ENet es de 1392 bytes: los paquetes mayores se fragmentan y pierden
+# información, así que las instantáneas (enemigos y party) van por trozos.
+const NETWORK_SNAPSHOT_CHUNK_BYTES: int = 1000
+# Margen para detectar que el contador de lotes del anfitrión se reinició.
+const SNAPSHOT_BATCH_RESET_THRESHOLD: int = 1000
 
 @onready var world_label: Label3D = $Label3D
 
@@ -31,9 +36,21 @@ var player: CharacterBody3D
 var enemies: Array[CharacterBody3D] = []
 var allied_bots: Array[CharacterBody3D] = []
 var remote_players: Dictionary = {}
+var bot_replicas: Dictionary = {}
 var network_player_sync_timer: float = 0.0
+# Canal aparte para el estado de la party (salud, derribado/crítico/muerto y
+# posición de los bots). Se numera por separado del canal de enemigos para que
+# un lote perdido de uno no descarte los del otro.
+var network_party_batch: int = 0
+var network_party_batch_received: int = -1
+var network_party_chunks: Dictionary = {}
+var network_party_seen: Dictionary = {}
 var network_enemies: Dictionary = {}
 var next_network_enemy_id: int = 0
+var network_snapshot_batch: int = 0
+var network_snapshot_batch_received: int = -1
+var network_snapshot_chunks: Dictionary = {}
+var network_snapshot_seen: Dictionary = {}
 var last_session_state: Dictionary = {}
 var network_session_state_timer: float = 0.0
 var player_health: float = 100.0
@@ -66,6 +83,7 @@ var goal_position: Vector3 = Vector3(0.0, 1.2, -18.0)
 var goal_reached: bool = false
 var boss_enemy: CharacterBody3D
 var boss_spawner_active: bool = false
+var boss_defeated: bool = false
 var gameplay_hud
 var enemy_system
 var mission_flow
@@ -178,9 +196,25 @@ func _is_network_game() -> bool:
 		and room_manager.is_session_active()
 	)
 
+# Cuando el nodo sale del árbol (cambio de escena, cierre de partida) la
+# propiedad `multiplayer` devuelve null y leerla o usarla lanza errores. Lo
+# mismo ocurre si la sesión ya se cerró y el peer se liberó. Los paquetes que
+# llegan tarde deben cortarse antes de tocar el estado de red.
+func _network_api() -> MultiplayerAPI:
+	if not is_inside_tree():
+		return null
+	var api := multiplayer
+	if api == null or not api.has_multiplayer_peer():
+		return null
+	return api
+
+func _is_network_server() -> bool:
+	var api := _network_api()
+	return api != null and api.is_server()
+
 # Los enemigos solo se simulan en el anfitrión. Los clientes reciben réplicas.
 func _simulates_enemies() -> bool:
-	return not _is_network_game() or multiplayer.is_server()
+	return not _is_network_game() or _is_network_server()
 
 func _process(delta: float) -> void:
 	if player == null:
@@ -367,15 +401,7 @@ func _handle_bandage_input(delta: float) -> bool:
 	_set_action_progress("UI_ACTION_USING_BANDAGE", bandage_progress / use_time)
 	if bandage_progress >= use_time:
 		var heal_amount = float(bandage.get("effects", {}).get("heal", 40.0))
-		if target == player:
-			player_health = min(player_max_health, player_health + heal_amount)
-			player.set_meta("health", player_health)
-		else:
-			target.set_meta("health", minf(
-				float(target.get_meta("max_health", 100.0)),
-				float(target.get_meta("health", 0.0)) + heal_amount
-			))
-			_update_ally_health_bar(target)
+		_heal_party_member(target, heal_amount)
 		_consume_quick_item(bandage)
 		status_label.text = tr("UI_BANDAGE_COMPLETED")
 		_reset_bandage_progress()
@@ -456,6 +482,11 @@ func _find_interaction_target() -> Node3D:
 
 func _revive_party_member(member: CharacterBody3D) -> void:
 	if member == null or not is_instance_valid(member) or not member.get_meta("downed", false) or member.get_meta("dead", false):
+		return
+	if _is_network_game() and not _is_network_server():
+		var target_uid := _party_member_uid(member)
+		if not target_uid.is_empty():
+			_request_party_revive.rpc_id(1, target_uid)
 		return
 	member.set_meta("downed", false)
 	member.set_meta("critical", false)
@@ -829,9 +860,9 @@ func _perform_attack() -> void:
 		wave_kills += 1
 		status_label.text = tr("UI_ENEMY_FALLEN")
 		if boss_enemy == target:
-			boss_enemy.set_meta("alive", false)
-			# Forzamos la llamada inmediata para asegurar que el panel se abra en el mismo frame
-			_check_mission_end()
+			# El jefe queda derrotado de forma permanente, incluso si luego
+			# su cuerpo cae al vacío o lo remata un aliado.
+			_mark_boss_defeated(target)
 	_update_hud()
 
 func _show_ranged_projectile(target: CharacterBody3D, color: Color, source: CharacterBody3D = null) -> void:
@@ -1000,6 +1031,8 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 				enemies_killed += 1
 				wave_kills += 1
 				status_label.text = tr("UI_ENEMY_FALLEN")
+				if boss_enemy == enemy:
+					_mark_boss_defeated(enemy)
 			return
 
 		var incoming_damage_to_player: float = float(enemy.get_meta("damage", 8.0)) * _damage_multiplier_for_direction(attack_direction)
@@ -1130,13 +1163,17 @@ func _check_mission_end() -> void:
 		
 	# Regla exclusiva para las Minas de Gharok
 	if current_mission_id == "gharok":
-		if goal_reached and boss_enemy != null and is_instance_valid(boss_enemy):
-			if not boss_enemy.get_meta("alive", false) and (boss_enemy.get_meta("defeated_by_player", true) or boss_enemy.get_meta("fell", false)):
-				victory = true
-				world_label.text = tr("UI_MISSION_COMPLETED")
-				status_label.text = tr("UI_MISSION_COMPLETED")
-				_result_message("Misión completada")
-			return
+		var boss_down := boss_defeated
+		if not boss_down and boss_enemy != null and is_instance_valid(boss_enemy):
+			boss_down = (
+				not boss_enemy.get_meta("alive", false)
+				and (boss_enemy.get_meta("defeated_by_player", false) or boss_enemy.get_meta("fell", false))
+			)
+		if goal_reached and boss_down:
+			victory = true
+			world_label.text = tr("UI_MISSION_COMPLETED")
+			status_label.text = tr("UI_MISSION_COMPLETED")
+			_result_message("Misión completada")
 		return
 
 	# Regla para la Pirámide del Ritual en su oleada final (Jefe)
@@ -1256,12 +1293,10 @@ func _setup_level_geometry() -> void:
 			goal_marker.position = goal_position
 			if goal_marker.get_parent() == null:
 				add_child(goal_marker)
-		if player != null:
-			player.position = Vector3(0.0, 1.2, 18.0)
-		if player != null and camera_3d != null:
-			camera_3d.position = player.position + Vector3(0.0, 6.0, 7.0)
 
 func _update_gharok_objective() -> void:
+	if victory or defeat or boss_defeated:
+		return
 	if mission_flow != null:
 		mission_flow.update_objective()
 		if player != null and not bool(get("goal_reached")):
@@ -1283,8 +1318,25 @@ func _update_gharok_objective() -> void:
 		world_label.text = "%s - %s" % [_localized_mission_title(), tr("UI_GHAROK_ACCESS_CORRIDOR")]
 
 func _spawn_final_boss() -> void:
+	if boss_defeated:
+		return
 	if enemy_system != null:
 		enemy_system.spawn_final_boss()
+
+# Marca al jefe como derrotado de forma persistente. Así no se vuelve a invocar
+# aunque su nodo se oculte, caiga al vacío o lo mate un aliado.
+func _mark_boss_defeated(boss: CharacterBody3D) -> void:
+	if boss == null or not is_instance_valid(boss):
+		return
+	if not boss.get_meta("boss", false):
+		return
+	boss_enemy = boss
+	boss_defeated = true
+	boss_spawner_active = true
+	boss.set_meta("alive", false)
+	boss.set_meta("defeated_by_player", true)
+	boss.visible = false
+	_check_mission_end()
 
 func _get_enemy_spawn_position(index: int) -> Vector3:
 	return enemy_system.get_enemy_spawn_position(index) if enemy_system != null else Vector3.ZERO
@@ -1304,6 +1356,7 @@ func _start_wave() -> void:
 			enemy.queue_free()
 	enemies.clear()
 	boss_spawner_active = false
+	boss_defeated = false
 	boss_enemy = null
 	var corridor_enemies = [Vector3(0.0, 1.2, 8.0), Vector3(-2.0, 1.2, 3.5), Vector3(2.0, 1.2, -2.0)]
 	for index in range(corridor_enemies.size()):
@@ -1360,7 +1413,11 @@ func _spawn_player() -> void:
 	
 	player = CharacterBody3D.new()
 	player.name = "Player"
-	player.position = Vector3(0.0, 1.2, 5.0)
+	var spawn_marker := get_node_or_null("PlayerSpawn") as Marker3D
+	if spawn_marker != null:
+		player.position = spawn_marker.position
+	else:
+		player.position = Vector3(0.0, 1.2, 5.0)
 	player.set_meta("alive", true)
 	player.set_meta("ally", true)
 	player.set_meta("downed", false)
@@ -1374,6 +1431,7 @@ func _spawn_player() -> void:
 	var character_data = _get_selected_character_data()
 	player.set_meta("character_data", character_data.duplicate(true))
 	player.set_meta("character_name", str(character_data.get("name", "Player")))
+	player.set_meta("display_name", _local_player_display_name())
 	player.set_meta("archetype", str(character_data.get("archetype", "físico")).to_lower())
 	var player_color = Color(0.2, 0.7, 1.0)
 	var player_scale = _get_character_visual_scale(character_data)
@@ -1382,6 +1440,7 @@ func _spawn_player() -> void:
 			player_color = character_data["color"]
 		if character_data.has("scale"):
 			player_scale = character_data["scale"]
+	player.set_meta("body_color", player_color)
 
 	var mesh = MeshInstance3D.new()
 	mesh.name = "BodyMesh"
@@ -1444,6 +1503,19 @@ func _get_character_visual_scale(character_data: Dictionary) -> Vector3:
 		_:
 			return Vector3.ONE
 
+# Formación compacta: el pasillo de Gharok mide 8 unidades de ancho, así que
+# los aliados no pueden aparecer en fila hacia un lateral.
+func _get_party_spawn_offset(party_slot: int) -> Vector3:
+	match party_slot:
+		1:
+			return Vector3(-1.5, 0.0, 0.0)
+		2:
+			return Vector3(1.5, 0.0, 0.0)
+		3:
+			return Vector3(0.0, 0.0, 1.5)
+		_:
+			return Vector3(0.0, 0.0, -1.5)
+
 func _spawn_lobby_bots() -> void:
 	for bot in allied_bots:
 		if bot != null and is_instance_valid(bot):
@@ -1460,7 +1532,7 @@ func _spawn_lobby_bots() -> void:
 	var network_session: bool = _is_network_game()
 	# Los clientes no simulan a los aliados del anfitrión: sus posiciones y su
 	# combate son autoritativos del host, así que aquí no se crean bots.
-	if network_session and not multiplayer.is_server():
+	if network_session and not _is_network_server():
 		return
 	var bot_entries: Array[Dictionary] = []
 	if network_session:
@@ -1493,7 +1565,7 @@ func _spawn_lobby_bots() -> void:
 		spawned_character_slots.append(source_slot)
 		var ally = CharacterBody3D.new()
 		ally.name = "LobbyBot_%d" % party_slot_index
-		ally.position = player.position + Vector3(1.6 + party_slot_index * 1.6, 1.2, 0.0)
+		ally.position = player.position + _get_party_spawn_offset(party_slot_index)
 		ally.set_meta("alive", true)
 		ally.set_meta("ally", true)
 		ally.set_meta("downed", false)
@@ -1501,6 +1573,8 @@ func _spawn_lobby_bots() -> void:
 		ally.set_meta("dead", false)
 		ally.set_meta("fall_count", 0)
 		ally.set_meta("bot_slot", source_slot)
+		ally.set_meta("party_slot", party_slot_index)
+		ally.set_meta("display_name", _party_bot_display_name(bot_data, party_slot_index))
 		ally.set_meta("health", float(bot_data.get("max_health", 100.0)))
 		ally.set_meta("max_health", float(bot_data.get("max_health", 100.0)))
 		ally.set_meta("damage", 8.0 + float(bot_data.get("power", 10.0)) * 0.35)
@@ -1528,6 +1602,7 @@ func _spawn_lobby_bots() -> void:
 		mesh.material_override = material
 		mesh.scale = _get_character_visual_scale(bot_data)
 		ally.add_child(mesh)
+		ally.set_meta("body_color", bot_color)
 		var collider = CollisionShape3D.new()
 		var shape = CapsuleShape3D.new()
 		shape.radius = 0.48
@@ -1537,7 +1612,7 @@ func _spawn_lobby_bots() -> void:
 		_create_facing_indicator(ally, bot_color)
 		_create_ally_health_bar(ally)
 		add_child(ally)
-		ally.set_meta("last_safe_position", ally.global_position)
+		ally.set_meta("last_safe_position", player.global_position)
 		var bot_equipped: Dictionary = {}
 		for slot_name in bot_data.get("loadout", {}):
 			var bot_item = ItemCatalogResource.create_item(str(bot_data["loadout"][slot_name]))
@@ -1550,8 +1625,11 @@ func _sync_network_party_players() -> void:
 	var room_manager = get_node_or_null("/root/RoomManager")
 	if player == null:
 		return
+	var api := _network_api()
+	if api == null:
+		return
 	_prune_invalid_allies()
-	var local_peer_id := multiplayer.get_unique_id()
+	var local_peer_id := api.get_unique_id()
 	var active_peer_ids: Array[int] = []
 	if _is_network_game():
 		for player_info in room_manager.room_players:
@@ -1567,6 +1645,8 @@ func _sync_network_party_players() -> void:
 				_spawn_remote_player(peer_id, player_info, character_data)
 			elif is_instance_valid(remote_players[peer_id]):
 				var remote_actor := remote_players[peer_id] as CharacterBody3D
+				# El nombre visible lo fija la instantánea de party del
+				# anfitrión; aquí solo se actualiza la referencia del roster.
 				remote_actor.set_meta("player_name", str(player_info.get("name", tr("UI_PLAYER"))))
 	for peer_id in remote_players.keys():
 		if int(peer_id) in active_peer_ids:
@@ -1587,12 +1667,13 @@ func _spawn_remote_player(peer_id: int, player_info: Dictionary, character_data:
 	var party_slot := int(player_info.get("party_slot", 1))
 	var remote_actor := CharacterBody3D.new()
 	remote_actor.name = "RemotePlayer_%d" % peer_id
-	remote_actor.position = player.position + Vector3(1.6 + party_slot * 1.6, 1.2, 0.0)
+	remote_actor.position = player.position + _get_party_spawn_offset(party_slot)
 	remote_actor.set_meta("alive", true)
 	remote_actor.set_meta("ally", true)
 	remote_actor.set_meta("network_player", true)
 	remote_actor.set_meta("peer_id", peer_id)
 	remote_actor.set_meta("player_name", str(player_info.get("name", tr("UI_PLAYER"))))
+	remote_actor.set_meta("display_name", str(player_info.get("name", tr("UI_PLAYER"))))
 	remote_actor.set_meta("downed", false)
 	remote_actor.set_meta("critical", false)
 	remote_actor.set_meta("dead", false)
@@ -1612,6 +1693,7 @@ func _spawn_remote_player(peer_id: int, player_info: Dictionary, character_data:
 	body_mesh.material_override = material
 	body_mesh.scale = _get_character_visual_scale(character_data)
 	remote_actor.add_child(body_mesh)
+	remote_actor.set_meta("body_color", player_color)
 
 	var collider := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
@@ -1622,49 +1704,477 @@ func _spawn_remote_player(peer_id: int, player_info: Dictionary, character_data:
 	_create_facing_indicator(remote_actor, player_color)
 	_create_ally_health_bar(remote_actor)
 	add_child(remote_actor)
-	remote_actor.set_meta("last_safe_position", remote_actor.global_position)
+	remote_actor.set_meta("last_safe_position", player.global_position)
 	remote_players[peer_id] = remote_actor
 	allied_bots.append(remote_actor)
+
+# --- Estado autoritativo de la party (anfitrión -> clientes) -----------------
+#
+# El anfitrión simula el combate, así que es la única autoridad sobre la salud y
+# el estado (derribado/crítico/muerto) de todos los miembros: su jugador, sus
+# bots y los avatares de los clientes. Cada entrada del paquete es:
+#   [uid, nombre, salud_max, salud, caídas, flags, x, y, z, yaw, color]
+# donde uid es "peer:<id>" o "bot:<party_slot>" y flags es un bitmask:
+# 1 = derribado, 2 = crítico, 4 = muerto.
+
+func _party_member_uid(member: CharacterBody3D) -> String:
+	if member == null or not is_instance_valid(member):
+		return ""
+	if member == player:
+		var api := _network_api()
+		var local_id := api.get_unique_id() if api != null else 1
+		return "peer:%d" % local_id
+	if member.get_meta("network_player", false):
+		return "peer:%d" % int(member.get_meta("peer_id", -1))
+	var party_slot := int(member.get_meta("party_slot", -1))
+	if party_slot < 0:
+		return ""
+	return "bot:%d" % party_slot
+
+func _party_state_flags(member: CharacterBody3D) -> int:
+	var flags := 0
+	if member.get_meta("downed", false):
+		flags |= 1
+	if member.get_meta("critical", false):
+		flags |= 2
+	if member.get_meta("dead", false):
+		flags |= 4
+	return flags
+
+func _local_player_display_name() -> String:
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if room_manager != null:
+		# El nombre del roster es el que ven los demás peers: usarlo también en
+		# local evita que la etiqueta cambie según quién pregunte.
+		var api := _network_api()
+		var local_id := api.get_unique_id() if api != null else 1
+		for player_info in room_manager.room_players:
+			if int(player_info.get("peer_id", -1)) != local_id:
+				continue
+			var roster_name := str(player_info.get("name", "")).strip_edges()
+			if not roster_name.is_empty():
+				return roster_name
+		if room_manager.has_method("get_local_player_name"):
+			var room_name := str(room_manager.call("get_local_player_name")).strip_edges()
+			if not room_name.is_empty():
+				return room_name
+	var character_data := _get_selected_character_data()
+	var character_name := str(character_data.get("name", "")).strip_edges()
+	if not character_name.is_empty():
+		return character_name
+	return tr("UI_PLAYER")
+
+func _party_bot_display_name(bot_data: Dictionary, party_slot: int) -> String:
+	var bot_name := str(bot_data.get("name", "")).strip_edges()
+	if not bot_name.is_empty():
+		return bot_name
+	return tr("UI_BOT_OPTION") % party_slot
+
+func _party_state_entry(member: CharacterBody3D) -> Array:
+	var uid := _party_member_uid(member)
+	if uid.is_empty():
+		return []
+	var is_local_player := member == player
+	var member_position := member.global_position
+	var max_health := player_max_health if is_local_player else float(member.get_meta("max_health", 100.0))
+	var health := player_health if is_local_player else float(member.get_meta("health", max_health))
+	var body_color: Color = member.get_meta("body_color", Color(0.2, 0.7, 1.0))
+	return [
+		uid,
+		str(member.get_meta("display_name", "")),
+		max_health,
+		health,
+		int(member.get_meta("fall_count", 0)),
+		_party_state_flags(member),
+		member_position.x,
+		member_position.y,
+		member_position.z,
+		member.rotation.y,
+		body_color,
+	]
+
+func _send_party_state() -> void:
+	var entries: Array = []
+	if player != null and player.is_inside_tree():
+		entries.append(_party_state_entry(player))
+	for ally in allied_bots:
+		if ally == null or not is_instance_valid(ally) or not ally.is_inside_tree():
+			continue
+		var entry := _party_state_entry(ally)
+		if entry.is_empty():
+			continue
+		entries.append(entry)
+	var chunks := _split_snapshot_entries(entries)
+	network_party_batch += 1
+	var chunk_count := chunks.size()
+	for chunk_index in range(chunk_count):
+		_sync_party_state.rpc(network_party_batch, chunk_index, chunk_count, chunks[chunk_index])
+
+@rpc("authority", "call_remote", "unreliable")
+func _sync_party_state(batch_id: int, chunk_index: int, chunk_count: int, entries: Array) -> void:
+	var api := _network_api()
+	if api == null or not _is_network_game() or api.is_server():
+		return
+	_receive_party_chunk(batch_id, chunk_index, chunk_count, entries)
+
+func _receive_party_chunk(batch_id: int, chunk_index: int, chunk_count: int, entries: Array) -> void:
+	if batch_id < network_party_batch_received:
+		# Mismo criterio que en los enemigos: un lote muy anterior solo se
+		# acepta si el contador del anfitrión se reinició por cambio de escena.
+		if (network_party_batch_received - batch_id) < SNAPSHOT_BATCH_RESET_THRESHOLD:
+			return
+	if batch_id != network_party_batch_received:
+		network_party_batch_received = batch_id
+		network_party_chunks.clear()
+		network_party_seen.clear()
+	network_party_chunks[chunk_index] = true
+	for entry in entries:
+		_apply_party_state_entry(entry)
+	if network_party_chunks.size() < chunk_count:
+		# Lote incompleto: se aplica lo recibido, pero no se elimina ninguna
+		# réplica (podría venir en el trozo perdido).
+		return
+	_prune_missing_party_replicas()
+	network_party_chunks.clear()
+	network_party_seen.clear()
+
+func _apply_party_state_entry(entry: Variant) -> void:
+	if typeof(entry) != TYPE_ARRAY:
+		return
+	var values := entry as Array
+	if values.size() < 10:
+		return
+	var uid := str(values[0])
+	if uid.is_empty():
+		return
+	var api := _network_api()
+	if api == null:
+		return
+	var display_name := str(values[1])
+	var max_health := float(values[2])
+	var health := float(values[3])
+	var fall_count := int(values[4])
+	var flags := int(values[5])
+	var target_position := Vector3(float(values[6]), float(values[7]), float(values[8]))
+	var yaw := float(values[9])
+	var body_color := Color(0.2, 0.7, 1.0)
+	if values.size() > 10 and typeof(values[10]) == TYPE_COLOR:
+		body_color = values[10]
+
+	var is_local_player := uid == "peer:%d" % api.get_unique_id()
+	var actor: CharacterBody3D
+	if is_local_player:
+		actor = player
+	elif uid.begins_with("bot:"):
+		actor = _ensure_bot_replica(int(uid.substr(4)), display_name, body_color)
+	else:
+		actor = remote_players.get(int(uid.substr(5))) as CharacterBody3D
+	if actor == null or not is_instance_valid(actor) or not actor.is_inside_tree():
+		return
+	network_party_seen[uid] = true
+	if not display_name.is_empty():
+		actor.set_meta("display_name", display_name)
+	_apply_party_member_state(actor, health, max_health, fall_count, flags)
+	# La posición del jugador propio la manda este cliente y la de los demás
+	# jugadores llega por _broadcast_player_transform. Solo los bots necesitan
+	# que el anfitrión les dicte dónde están.
+	if is_local_player or actor.get_meta("network_player", false):
+		return
+	var is_new_replica: bool = not bool(actor.get_meta("replica_placed", false))
+	if is_new_replica or actor.get_meta("dead", false):
+		actor.global_position = target_position
+		actor.set_meta("replica_placed", true)
+	else:
+		actor.global_position = actor.global_position.lerp(target_position, 0.35)
+	actor.rotation.y = yaw
+
+func _ensure_bot_replica(bot_slot: int, display_name: String, body_color: Color) -> CharacterBody3D:
+	var existing := bot_replicas.get(bot_slot) as CharacterBody3D
+	if existing != null and is_instance_valid(existing) and existing.is_inside_tree():
+		return existing
+	var replica := CharacterBody3D.new()
+	replica.name = "NetworkBot_%d" % bot_slot
+	var spawn_origin := player.global_position if player != null else Vector3.ZERO
+	replica.position = spawn_origin + _get_party_spawn_offset(bot_slot)
+	replica.set_meta("alive", true)
+	replica.set_meta("ally", true)
+	replica.set_meta("bot_replica", true)
+	replica.set_meta("party_slot", bot_slot)
+	replica.set_meta("bot_slot", -1)
+	replica.set_meta("display_name", display_name)
+	replica.set_meta("downed", false)
+	replica.set_meta("critical", false)
+	replica.set_meta("dead", false)
+	replica.set_meta("fall_count", 0)
+	replica.set_meta("health", 100.0)
+	replica.set_meta("max_health", 100.0)
+	replica.set_meta("body_color", body_color)
+
+	var body_mesh := MeshInstance3D.new()
+	body_mesh.name = "BodyMesh"
+	var capsule := CapsuleMesh.new()
+	capsule.radius = 0.48
+	capsule.height = 1.6
+	body_mesh.mesh = capsule
+	var material := StandardMaterial3D.new()
+	material.albedo_color = body_color
+	body_mesh.material_override = material
+	replica.add_child(body_mesh)
+
+	var collider := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.48
+	shape.height = 1.6
+	collider.shape = shape
+	replica.add_child(collider)
+	_create_facing_indicator(replica, body_color)
+	_create_ally_health_bar(replica)
+	add_child(replica)
+	replica.set_meta("last_safe_position", replica.global_position)
+	bot_replicas[bot_slot] = replica
+	allied_bots.append(replica)
+	return replica
+
+# Aplica un estado recibido del anfitrión sin ejecutar la lógica de autoridad
+# (contador de caídas, misión fallida, etc.), que solo corre en el anfitrión.
+func _apply_party_member_state(member: CharacterBody3D, health: float, max_health: float, fall_count: int, flags: int) -> void:
+	if member == null or not is_instance_valid(member):
+		return
+	var downed := (flags & 1) != 0
+	var critical := (flags & 2) != 0
+	var dead := (flags & 4) != 0
+	var alive := not downed and not dead
+	var applied_max := max_health if max_health > 0.0 else float(member.get_meta("max_health", 100.0))
+	var applied_health := clampf(health, 0.0, maxf(1.0, applied_max))
+	member.set_meta("max_health", applied_max)
+	member.set_meta("health", applied_health)
+	member.set_meta("fall_count", fall_count)
+	member.set_meta("downed", downed)
+	member.set_meta("critical", critical)
+	member.set_meta("dead", dead)
+	member.set_meta("alive", alive)
+	var is_local_player := member == player
+	if is_local_player:
+		player_max_health = applied_max
+		player_health = applied_health
+		if not alive:
+			player_blocking = false
+			_reset_bandage_progress()
+	var collider := member.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var body_mesh := member.get_node_or_null("BodyMesh") as MeshInstance3D
+	if dead:
+		# Al jugador propio no se le teletransporta al vacío ni se le quita el
+		# colisionador: la cámara sigue en la escena y la derrota la decide el
+		# anfitrión.
+		if is_local_player:
+			member.velocity = Vector3.ZERO
+			if body_mesh != null:
+				body_mesh.visible = false
+		else:
+			member.visible = false
+			member.position.y = -100.0
+		if collider != null and not is_local_player:
+			collider.set_deferred("disabled", true)
+	elif downed:
+		member.rotation.z = PI * 0.5
+		member.position.y = maxf(member.position.y, 0.9)
+		member.visible = true
+		if body_mesh != null:
+			body_mesh.visible = true
+		if collider != null and not is_local_player:
+			collider.set_deferred("disabled", true)
+	else:
+		member.rotation.z = 0.0
+		member.visible = true
+		if body_mesh != null:
+			body_mesh.visible = true
+		if collider != null:
+			collider.set_deferred("disabled", false)
+	_update_ally_health_bar(member)
+
+func _prune_missing_party_replicas() -> void:
+	for bot_slot in bot_replicas.keys():
+		if network_party_seen.has("bot:%d" % int(bot_slot)):
+			continue
+		var replica := bot_replicas[bot_slot] as CharacterBody3D
+		if replica != null and is_instance_valid(replica):
+			allied_bots.erase(replica)
+			replica.queue_free()
+		bot_replicas.erase(bot_slot)
+
+func _find_party_member_by_uid(uid: String) -> CharacterBody3D:
+	if uid.is_empty():
+		return null
+	if uid.begins_with("bot:"):
+		var bot_slot := int(uid.substr(4))
+		for ally in allied_bots:
+			if ally == null or not is_instance_valid(ally):
+				continue
+			if ally == player or ally.get_meta("network_player", false):
+				continue
+			if int(ally.get_meta("party_slot", -1)) == bot_slot:
+				return ally
+		return null
+	if uid.begins_with("peer:"):
+		var peer_id := int(uid.substr(5))
+		var api := _network_api()
+		if api != null and peer_id == api.get_unique_id():
+			return player
+		return remote_players.get(peer_id) as CharacterBody3D
+	return null
+
+func _apply_party_member_heal(member: CharacterBody3D, amount: float) -> void:
+	if member == null or not is_instance_valid(member) or amount <= 0.0:
+		return
+	if member.get_meta("downed", false) or member.get_meta("dead", false):
+		return
+	if member == player:
+		player_health = minf(player_max_health, player_health + amount)
+		member.set_meta("health", player_health)
+	else:
+		member.set_meta("health", minf(
+			float(member.get_meta("max_health", 100.0)),
+			float(member.get_meta("health", 0.0)) + amount
+		))
+	_update_ally_health_bar(member)
+
+# La curación y la reanimación son autoritativas del anfitrión: en un cliente
+# se envían como petición y el resultado llega por _sync_party_state.
+func _heal_party_member(member: CharacterBody3D, amount: float) -> void:
+	if member == null or not is_instance_valid(member) or amount <= 0.0:
+		return
+	if _is_network_game() and not _is_network_server():
+		var uid := _party_member_uid(member)
+		if not uid.is_empty():
+			_request_party_heal.rpc_id(1, uid, amount)
+		return
+	_apply_party_member_heal(member, amount)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_party_heal(uid: String, amount: float) -> void:
+	var api := _network_api()
+	if api == null or not api.is_server() or not _is_network_game():
+		return
+	var applied := clampf(amount, 0.0, 200.0)
+	if applied <= 0.0:
+		return
+	var member := _find_party_member_by_uid(uid)
+	if member == null or not member.get_meta("alive", false):
+		return
+	var sender_actor := remote_players.get(api.get_remote_sender_id()) as CharacterBody3D
+	if sender_actor == null or not is_instance_valid(sender_actor):
+		return
+	if sender_actor.global_position.distance_to(member.global_position) > ALLY_INTERACTION_RANGE * 2.0:
+		return
+	_apply_party_member_heal(member, applied)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_party_revive(uid: String) -> void:
+	var api := _network_api()
+	if api == null or not api.is_server() or not _is_network_game():
+		return
+	var member := _find_party_member_by_uid(uid)
+	if member == null or not member.get_meta("downed", false) or member.get_meta("dead", false):
+		return
+	var sender_actor := remote_players.get(api.get_remote_sender_id()) as CharacterBody3D
+	if sender_actor == null or not is_instance_valid(sender_actor):
+		return
+	if not sender_actor.get_meta("alive", false):
+		return
+	if sender_actor.global_position.distance_to(member.global_position) > ALLY_INTERACTION_RANGE * 2.0:
+		return
+	_revive_party_member(member)
+
+# El cliente recoloca su cuerpo al caer al vacío, pero es el anfitrión quien
+# decide si eso lo derriba: su réplica del avatar puede no haber visto la caída.
+@rpc("any_peer", "call_remote", "reliable")
+func _request_party_fall() -> void:
+	var api := _network_api()
+	if api == null or not api.is_server() or not _is_network_game():
+		return
+	var actor := remote_players.get(api.get_remote_sender_id()) as CharacterBody3D
+	if actor == null or not is_instance_valid(actor):
+		return
+	if not actor.get_meta("alive", false) or actor.get_meta("downed", false) or actor.get_meta("dead", false):
+		return
+	actor.global_position = actor.get_meta("last_safe_position", actor.global_position)
+	actor.velocity = Vector3.ZERO
+	_down_party_member(actor)
 
 func _update_network_player_sync(delta: float) -> void:
 	var room_manager = get_node_or_null("/root/RoomManager")
 	if not _is_network_game():
+		return
+	var api := _network_api()
+	if api == null:
+		return
+	if player == null or not player.is_inside_tree():
 		return
 	network_player_sync_timer -= delta
 	if network_player_sync_timer > 0.0:
 		return
 	network_player_sync_timer = 0.1
 	_sync_network_party_players()
-	if multiplayer.is_server():
+	if api.is_server():
 		_send_enemy_snapshot()
+		_send_party_state()
 		network_session_state_timer += 0.1
 		if network_session_state_timer >= 1.0:
 			# Reenvío periódico: el cliente puede no haber cargado la escena aún.
 			network_session_state_timer = 0.0
 			last_session_state = {}
 		_send_session_state()
-	var local_peer_id := multiplayer.get_unique_id()
+	var local_peer_id := api.get_unique_id()
 	if room_manager.is_host:
 		_broadcast_player_transform.rpc(local_peer_id, player.global_position, player.rotation.y)
 	else:
 		_submit_player_transform.rpc_id(1, local_peer_id, player.global_position, player.rotation.y)
 
 func _send_enemy_snapshot() -> void:
-	var snapshot: Array = []
+	var entries: Array = []
 	for enemy in enemies:
-		if enemy == null or not is_instance_valid(enemy):
+		if enemy == null or not is_instance_valid(enemy) or not enemy.is_inside_tree():
 			continue
 		var enemy_id := _ensure_network_enemy_id(enemy)
 		var enemy_position := enemy.global_position
-		snapshot.append({
-			"id": enemy_id,
-			"kind": _network_enemy_kind(enemy),
-			"p": [enemy_position.x, enemy_position.y, enemy_position.z],
-			"h": float(enemy.get_meta("health", 0.0)),
-			"mh": float(enemy.get_meta("max_health", 0.0)),
-			"a": bool(enemy.get_meta("alive", false)),
-		})
-	_sync_enemy_snapshot.rpc(snapshot)
+		# Formato compacto: un array por enemigo en vez de un diccionario con
+		# claves de texto, que ocupaba el doble de espacio en el paquete.
+		entries.append([
+			enemy_id,
+			_network_enemy_kind(enemy),
+			enemy_position.x,
+			enemy_position.y,
+			enemy_position.z,
+			float(enemy.get_meta("health", 0.0)),
+			float(enemy.get_meta("max_health", 0.0)),
+			bool(enemy.get_meta("alive", false)),
+		])
+	var chunks := _split_snapshot_entries(entries)
+	network_snapshot_batch += 1
+	var chunk_count := chunks.size()
+	for chunk_index in range(chunk_count):
+		_sync_enemy_snapshot.rpc(network_snapshot_batch, chunk_index, chunk_count, chunks[chunk_index])
+
+# Divide la instantánea en trozos que quepan por debajo del MTU de ENet.
+func _split_snapshot_entries(entries: Array) -> Array:
+	var chunks: Array = []
+	var current: Array = []
+	var current_size: int = 0
+	for entry in entries:
+		var entry_size := var_to_bytes(entry).size() + 8
+		if not current.is_empty() and current_size + entry_size > NETWORK_SNAPSHOT_CHUNK_BYTES:
+			chunks.append(current)
+			current = []
+			current_size = 0
+		current.append(entry)
+		current_size += entry_size
+	if not current.is_empty():
+		chunks.append(current)
+	if chunks.is_empty():
+		# Un lote vacío también viaja: es lo que elimina las réplicas que ya
+		# no existen en el anfitrión.
+		chunks.append([])
+	return chunks
 
 func _ensure_network_enemy_id(enemy: CharacterBody3D) -> int:
 	if enemy.has_meta("network_enemy_id"):
@@ -1684,55 +2194,85 @@ func _network_enemy_kind(enemy: CharacterBody3D) -> String:
 	return str(enemy.get_meta("type", "raider"))
 
 @rpc("authority", "call_remote", "unreliable")
-func _sync_enemy_snapshot(snapshot: Array) -> void:
-	if not _is_network_game() or multiplayer.is_server():
+func _sync_enemy_snapshot(batch_id: int, chunk_index: int, chunk_count: int, entries: Array) -> void:
+	var api := _network_api()
+	if api == null or not _is_network_game() or api.is_server():
 		return
-	var seen: Dictionary = {}
-	for entry in snapshot:
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var enemy_id := int(entry.get("id", -1))
-		if enemy_id < 0:
-			continue
-		seen[enemy_id] = true
-		var is_new := false
-		var enemy := network_enemies.get(enemy_id) as CharacterBody3D
-		if enemy == null or not is_instance_valid(enemy):
-			enemy = _spawn_enemy_replica(str(entry.get("kind", "raider")))
-			if enemy == null:
-				continue
-			is_new = true
-			enemy.set_meta("network_enemy_id", enemy_id)
-			enemy.set_meta("network_replica", true)
-			enemy.name = "NetworkEnemy_%d" % enemy_id
-			network_enemies[enemy_id] = enemy
-			enemies.append(enemy)
-			if enemy.get_meta("boss", false):
-				boss_enemy = enemy
-		var alive := bool(entry.get("a", true))
-		var packed = entry.get("p", [])
-		if packed is Array and packed.size() == 3:
-			var target_position := Vector3(float(packed[0]), float(packed[1]), float(packed[2]))
-			if alive and not is_new:
-				enemy.global_position = enemy.global_position.lerp(target_position, 0.35)
-			else:
-				# Primera aparición o muerte: posición exacta, sin interpolar.
-				enemy.global_position = target_position
-		enemy.set_meta("health", float(entry.get("h", 0.0)))
-		var reported_max_health := float(entry.get("mh", 0.0))
-		if reported_max_health > 0.0:
-			enemy.set_meta("max_health", reported_max_health)
-		enemy.set_meta("alive", alive)
-		enemy.visible = alive
-		if not alive and boss_enemy == enemy:
-			boss_enemy = null
+	_receive_snapshot_chunk(batch_id, chunk_index, chunk_count, entries)
+
+func _receive_snapshot_chunk(batch_id: int, chunk_index: int, chunk_count: int, entries: Array) -> void:
+	if batch_id < network_snapshot_batch_received:
+		# Un lote antiguo solo es aceptable si el contador del anfitrión se ha
+		# reiniciado por un cambio de escena: en ese caso lo tratamos como
+		# lote nuevo en vez de congelar la sincronización.
+		if (network_snapshot_batch_received - batch_id) < SNAPSHOT_BATCH_RESET_THRESHOLD:
+			return
+	if batch_id != network_snapshot_batch_received:
+		network_snapshot_batch_received = batch_id
+		network_snapshot_chunks.clear()
+		network_snapshot_seen.clear()
+	network_snapshot_chunks[chunk_index] = true
+	for entry in entries:
+		_apply_snapshot_entry(entry)
+	if network_snapshot_chunks.size() < chunk_count:
+		# Lote incompleto (se perdió un trozo): se actualizan los enemigos
+		# recibidos pero no se elimina ninguna réplica.
+		return
+	_prune_missing_enemies()
+	network_snapshot_chunks.clear()
+	network_snapshot_seen.clear()
+
+func _apply_snapshot_entry(entry: Variant) -> void:
+	if typeof(entry) != TYPE_ARRAY:
+		return
+	var values := entry as Array
+	if values.size() < 8:
+		return
+	var enemy_id := int(values[0])
+	if enemy_id < 0:
+		return
+	network_snapshot_seen[enemy_id] = true
+	var is_new := false
+	var enemy := network_enemies.get(enemy_id) as CharacterBody3D
+	if enemy == null or not is_instance_valid(enemy):
+		enemy = _spawn_enemy_replica(str(values[1]))
+		if enemy == null:
+			return
+		is_new = true
+		enemy.set_meta("network_enemy_id", enemy_id)
+		enemy.set_meta("network_replica", true)
+		enemy.name = "NetworkEnemy_%d" % enemy_id
+		network_enemies[enemy_id] = enemy
+		enemies.append(enemy)
+		if enemy.get_meta("boss", false):
+			boss_enemy = enemy
+	if not enemy.is_inside_tree():
+		return
+	var alive := bool(values[7])
+	var target_position := Vector3(float(values[2]), float(values[3]), float(values[4]))
+	if alive and not is_new:
+		enemy.global_position = enemy.global_position.lerp(target_position, 0.35)
+	else:
+		# Primera aparición o muerte: posición exacta, sin interpolar.
+		enemy.global_position = target_position
+	enemy.set_meta("health", float(values[5]))
+	var reported_max_health := float(values[6])
+	if reported_max_health > 0.0:
+		enemy.set_meta("max_health", reported_max_health)
+	enemy.set_meta("alive", alive)
+	enemy.visible = alive
+	if not alive and boss_enemy == enemy:
+		boss_defeated = true
+
+func _prune_missing_enemies() -> void:
 	for enemy_id in network_enemies.keys():
-		if seen.has(enemy_id):
+		if network_snapshot_seen.has(enemy_id):
 			continue
 		var stale := network_enemies[enemy_id] as CharacterBody3D
 		if stale != null and is_instance_valid(stale):
 			enemies.erase(stale)
 			if boss_enemy == stale:
+				boss_defeated = true
 				boss_enemy = null
 			stale.queue_free()
 		network_enemies.erase(enemy_id)
@@ -1760,7 +2300,8 @@ func _send_session_state() -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _sync_session_state(state: Dictionary) -> void:
-	if not _is_network_game() or multiplayer.is_server():
+	var api := _network_api()
+	if api == null or not _is_network_game() or api.is_server():
 		return
 	current_wave = int(state.get("wave", current_wave))
 	wave_total = int(state.get("total", wave_total))
@@ -1790,12 +2331,15 @@ func _find_enemy_by_network_id(enemy_id: int) -> CharacterBody3D:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_enemy_damage(enemy_id: int, damage: float) -> void:
-	if not multiplayer.is_server():
+	var api := _network_api()
+	if api == null or not api.is_server():
 		return
-	if multiplayer.get_remote_sender_id() <= 1:
+	if api.get_remote_sender_id() <= 1:
 		return
 	var enemy := _find_enemy_by_network_id(enemy_id)
 	if enemy == null or not enemy.get_meta("alive", false):
+		return
+	if not enemy.is_inside_tree():
 		return
 	var applied := clampf(damage, 0.0, 250.0)
 	var health := float(enemy.get_meta("health", 12.0)) - applied
@@ -1809,12 +2353,12 @@ func _request_enemy_damage(enemy_id: int, damage: float) -> void:
 	enemies_killed += 1
 	wave_kills += 1
 	if boss_enemy == enemy:
-		boss_enemy.set_meta("alive", false)
-		_check_mission_end()
+		_mark_boss_defeated(enemy)
 
 @rpc("any_peer", "call_remote", "unreliable")
 func _submit_player_transform(peer_id: int, new_position: Vector3, yaw: float) -> void:
-	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != peer_id:
+	var api := _network_api()
+	if api == null or not api.is_server() or api.get_remote_sender_id() != peer_id:
 		return
 	_apply_remote_player_transform(peer_id, new_position, yaw)
 	_broadcast_player_transform.rpc(peer_id, new_position, yaw)
@@ -1824,6 +2368,8 @@ func _broadcast_player_transform(peer_id: int, new_position: Vector3, yaw: float
 	_apply_remote_player_transform(peer_id, new_position, yaw)
 
 func _apply_remote_player_transform(peer_id: int, new_position: Vector3, yaw: float) -> void:
+	if not is_inside_tree():
+		return
 	if not remote_players.has(peer_id):
 		return
 	var remote_actor := remote_players[peer_id] as CharacterBody3D
@@ -1943,12 +2489,14 @@ func _apply_temporary_item(item: Dictionary) -> void:
 	]
 
 func _on_return_to_lobby() -> void:
-	if _is_network_game() and not multiplayer.is_server():
+	if _is_network_game() and not _is_network_server():
 		# Un cliente no puede volver al lobby por su cuenta: abandona la sesión.
 		var room_manager = get_node_or_null("/root/RoomManager")
 		if room_manager != null:
 			room_manager.leave_room()
-		get_tree().call_deferred("change_scene_to_file", "res://scenes/Menu/MainMenu.tscn")
+		var tree := get_tree()
+		if tree != null:
+			tree.call_deferred("change_scene_to_file", "res://scenes/Menu/MainMenu.tscn")
 		return
 	if not _can_control_session_flow():
 		return
@@ -1977,15 +2525,18 @@ func _on_retry_pressed() -> void:
 		_change_session_scene("res://scenes/Gameplay/Game.tscn")
 
 func _can_control_session_flow() -> bool:
-	return not _is_network_game() or multiplayer.is_server()
+	return not _is_network_game() or _is_network_server()
 
 func _change_session_scene(target_path: String) -> void:
 	if target_path.is_empty() or not ResourceLoader.exists(target_path):
 		return
-	if not _is_network_game():
-		get_tree().change_scene_to_file(target_path)
+	var tree := get_tree()
+	if tree == null:
 		return
-	if not multiplayer.is_server():
+	if not _is_network_game():
+		tree.change_scene_to_file(target_path)
+		return
+	if not _is_network_server():
 		return
 	_sync_session_scene.rpc(target_path)
 	_change_session_scene_locally(target_path)
@@ -1997,9 +2548,11 @@ func _sync_session_scene(target_path: String) -> void:
 func _change_session_scene_locally(target_path: String) -> void:
 	if target_path.is_empty() or not ResourceLoader.exists(target_path):
 		return
-	if get_tree() != null:
-		get_tree().paused = false
-	get_tree().change_scene_to_file(target_path)
+	var tree := get_tree()
+	if tree == null:
+		return
+	tree.paused = false
+	tree.change_scene_to_file(target_path)
 
 func _handle_fallen_entities() -> void:
 	_handle_void_fall(player)
@@ -2022,11 +2575,10 @@ func _handle_fallen_entities() -> void:
 			enemy.visible = false
 			enemy.position.y = -100.0
 			
-			# Corrección: si el enemigo que cayó o murió es el jefe actual (sea Gharok o Ritual), 
-			# limpiamos las variables globales de control de forma correcta.
-			if boss_enemy == enemy:
-				boss_enemy = null
-				boss_spawner_active = false
+			# El jefe caído al vacío cuenta como derrotado, pero conservamos la
+			# referencia para que no se vuelva a invocar en el siguiente frame.
+			if boss_enemy == enemy and not boss_defeated:
+				_mark_boss_defeated(enemy)
 
 func _update_party_safe_positions() -> void:
 	if player != null and is_instance_valid(player):
@@ -2054,6 +2606,11 @@ func _handle_void_fall(member: CharacterBody3D) -> void:
 	var safe_position: Vector3 = member.get_meta("last_safe_position", member.global_position)
 	member.global_position = safe_position
 	member.velocity = Vector3.ZERO
+	# En red, el cliente recoloca su cuerpo pero no se autoderriba: el estado lo
+	# decide el anfitrión y llega por _sync_party_state.
+	if member == player and _is_network_game() and not _is_network_server():
+		_request_party_fall.rpc_id(1)
+		return
 	_down_party_member(member)
 
 func _register_occlusion_walls() -> void:

@@ -18,6 +18,7 @@ func _ready() -> void:
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)
 	_apply_language_labels()
+	call_deferred("_focus_first_slot")
 
 func _apply_language_labels() -> void:
 	var game_state = get_node_or_null("/root/GameState")
@@ -190,6 +191,7 @@ func _on_delete_slot(slot_index: int) -> void:
 		manager.delete_character(slot_index)
 	refresh_characters()
 	build_slots()
+	call_deferred("_focus_first_slot")
 
 func _on_restore_defaults_pressed() -> void:
 	if restore_defaults_dialog == null:
@@ -215,6 +217,7 @@ func _restore_initial_data() -> void:
 		return
 	refresh_characters()
 	build_slots()
+	call_deferred("_focus_first_slot")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
@@ -229,3 +232,10 @@ func _on_back_pressed() -> void:
 		get_tree().change_scene_to_file("res://scenes/Multiplayer/Multiplayer.tscn")
 		return
 	get_tree().change_scene_to_file("res://scenes/Menu/MainMenu.tscn")
+
+func _focus_first_slot() -> void:
+	for node in slot_container.find_children("*", "Button", true, false):
+		if node is Button and not node.is_queued_for_deletion() and node.is_visible_in_tree():
+			node.grab_focus()
+			return
+	back_button.grab_focus()

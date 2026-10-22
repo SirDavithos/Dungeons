@@ -16,6 +16,7 @@ func _ready() -> void:
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)
 	_apply_language_labels()
+	add_member_button.grab_focus()
 
 func _on_language_changed(_locale_code: String) -> void:
 	_apply_language_labels()

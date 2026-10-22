@@ -158,10 +158,17 @@ func update_step() -> void:
 		3:
 			step_title.text = tr("UI_CHARACTER_CREATION_STEP_APPEARANCE")
 			build_appearance_step()
+	_focus_first_option()
 
 func clear_options() -> void:
 	for child in options_box.get_children():
 		child.queue_free()
+
+func _focus_first_option() -> void:
+	for node in options_box.find_children("*", "Button", true, false):
+		if node is Button and not node.is_queued_for_deletion() and node.is_visible_in_tree():
+			node.grab_focus()
+			return
 
 func create_button(text: String, color: Color = Color(0.2, 0.2, 0.2, 1.0), pressed_callback: Callable = Callable()) -> Button:
 	var button = Button.new()

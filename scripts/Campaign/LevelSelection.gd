@@ -29,6 +29,7 @@ func _ready() -> void:
 		if not _select_mission(initial_mission_id):
 			_select_mission(&"bastion")
 	_update_selected_mission_style()
+	_focus_selected_mission()
 
 func _on_language_changed(_locale_code: String) -> void:
 	_apply_language_labels()
@@ -89,6 +90,15 @@ func _update_selected_mission_style() -> void:
 			chapter_2_button.modulate = Color(0.5, 1.0, 0.7, 1.0)
 		&"temple":
 			chapter_3_button.modulate = Color(0.5, 1.0, 0.7, 1.0)
+
+func _focus_selected_mission() -> void:
+	match selected_mission_id:
+		&"gharok":
+			chapter_2_button.grab_focus()
+		&"temple":
+			chapter_3_button.grab_focus()
+		_:
+			chapter_1_button.grab_focus()
 
 func _on_chapter_1_pressed() -> void:
 	_select_mission(&"bastion")

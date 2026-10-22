@@ -26,6 +26,7 @@ func _ready() -> void:
 	if not SELECTABLE_DIFFICULTIES.has(game_state.selected_difficulty_id):
 		game_state.selected_difficulty_id = "normal"
 	_update_selection_style()
+	_focus_selected_difficulty()
 
 func _on_language_changed(_locale_code: String) -> void:
 	_apply_language_labels()
@@ -73,6 +74,19 @@ func _update_selection_style() -> void:
 			normal_button.modulate = Color(0.5, 1.0, 0.7, 1.0)
 		"hard":
 			hard_button.modulate = Color(0.5, 1.0, 0.7, 1.0)
+
+func _focus_selected_difficulty() -> void:
+	var game_state = get_node_or_null("/root/GameState")
+	var selected_id: String = "normal"
+	if game_state != null:
+		selected_id = str(game_state.selected_difficulty_id)
+	match selected_id:
+		"easy":
+			easy_button.grab_focus()
+		"hard":
+			hard_button.grab_focus()
+		_:
+			normal_button.grab_focus()
 
 func _on_continue_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/Campaign/LevelSelection.tscn")

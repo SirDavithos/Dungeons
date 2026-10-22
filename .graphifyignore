@@ -1,4 +1,59 @@
+# .graphifyignore — rutas que Graphify no debe leer como fuente.
+#
+# Sintaxis: un patrón por línea, sin soporte de negación (`!`).
+# Cada patrón se compara contra la ruta relativa, el nombre del archivo y
+# cada segmento de la ruta, así que `addons/` excluye esa carpeta en
+# cualquier nivel. Los archivos ocultos ya se omiten siempre.
+
+# ─── Salida del propio Graphify ──────────────────────────────────────────────
+# graph.json, graph.html, GRAPH_REPORT.md, caché y manifests.
+# graphify-out/memory/ se re-incluye automáticamente (consultas guardadas).
+graphify-out/
+
+# ─── Godot: caché del editor e importaciones ─────────────────────────────────
+# Todo esto se regenera al abrir el proyecto o al ejecutar --import.
+# `.godot/` y `.import/` ya se omiten por ser carpetas ocultas; se listan
+# para dejar explícita la intención.
 .godot/
 .import/
-export_presets.cfg
 *.translation
+*.uid
+*.import
+export_presets.cfg
+
+# ─── Terceros y experimentos descartados ─────────────────────────────────────
+# addons/terrain_3d es un addon local sin trackear, usado solo por demo/.
+# demo/ es un experimento de terreno/navegación muerto (ver AGENTS.md).
+addons/
+demo/
+
+# ─── Binarios: no hay estructura que extraer ─────────────────────────────────
+assets/audio/
+assets/models/
+assets/textures/
+assets/fonts/
+extras/music/
+*.wav
+*.ogg
+*.mp3
+*.flac
+*.mp4
+*.webm
+*.mov
+*.pck
+*.exe
+*.dll
+*.pdb
+
+# ─── Conversación histórica ──────────────────────────────────────────────────
+# Fundamentos.txt es el registro de la conversación inicial, no una spec.
+# El roadmap y AGENTS.md son la fuente vigente; se excluye para que el mapa
+# no se llene de decisiones ya superadas. Borra esta línea si lo quieres dentro.
+Fundamentos.txt
+
+# ─── Ruido de sistema y editor ───────────────────────────────────────────────
+*.log
+*.bak
+*.tmp
+Thumbs.db
+desktop.ini

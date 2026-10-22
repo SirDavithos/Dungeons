@@ -77,28 +77,28 @@ estos seres empezaron a moldear este primer plano infinito, y cada uno moldeó f
 - el vortice es invisible a simple vista, pero sigue activo drenando la magia del mundo hasta que esta haya abandonado el mundo y haya vuelto a su creador.
 - 
 ## Campañas futuras
-Los goblins del bosque.
+### Los goblins del bosque.
 - unos goblins secuestraron mujeres del pueblo. y se pagará dinero a aquel que pueda regresarlas a salvo y que extermine a los goblins.
 - los goblins son unicamente machos, y secuestran mujeres para poder reproducirse.
 - adoran a un antiguo culto de los dragones, secuestran huevos de dragon y con mucha suerte a dragones jovenes o adultos, los amarran y realizan un ritual para devolverles su inteligencia. pero la naturaleza retorcida de los goblins corrompe a estos dragones.
 
-la torre del mago
+### la torre del mago
 - un mago que empezó a experimentar con la magia arcana y quedó enloquecido, se encerró en una torre, y con magia la empezó a modificar y hacer crecer en altura.
 - dentro la torre esta se siente infinita
 - utilizó conocimientos de la primera edad para crear automatas de metal.
 
-el nigromante
+### el nigromante
 - en las ruinas al norte en un castillo olvidado por las guerras un nigromante de edades pasadas imbuyó su alma en una filacteria. tratará de restaurar la gloria de su reino antiguo.
 - es una historia de varias campañas (3 probablemente) donde te enfrentarás a las creaciones del nigromante, muertos reanimados, zombies y almas.
 
-guerra del imperio
+### guerra del imperio
 - un imperio declaró la guerra al reino que gobierna sobre este pueblo, la guerra es innevitable y se hizo un llamado a las armas a todo el que esté dispuesto a ayudar
 - asedios, infiltraciones en "sigilo" y batallas medianas
 
-las ruinas de los enanos de la primera era
+### las ruinas de los enanos de la primera era
 - unas ruinas de los enanos de antaño fueron descubieras y un explorador pagará a aquel dispuesto a ayudar.
 - se explorarán unas ruinas repletas de criaturas sin nombre y sin forma.
 
-el viaje al infierno.
+### el viaje al infierno.
 - un explorador ha descubierto una entrada a los anillos internos de la tierra
 

@@ -86,11 +86,15 @@ func _on_apply_pressed() -> void:
 
 	var selected_resolution = RESOLUTION_VALUES[resolution_button.selected]
 	game_state.window_resolution = selected_resolution
-	_apply_resolution(selected_resolution)
 
 	var selected_mode = WINDOW_MODE_VALUES[window_mode_button.selected]
 	game_state.window_mode = selected_mode
+	# El modo se aplica antes que la resolución: cambiar el tamaño mientras la
+	# ventana sigue en pantalla completa deja el viewport con un tamaño que no
+	# coincide con la ventana al volver al modo ventana.
 	_apply_window_mode(selected_mode)
+	if selected_mode != "Pantalla completa":
+		_apply_resolution(selected_resolution)
 	_apply_quality(selected_quality)
 
 	print("Configuración gráfica aplicada: %s | %s | %s" % [selected_quality, selected_resolution, selected_mode])
@@ -128,7 +132,19 @@ func _apply_resolution(resolution_text: String) -> void:
 		return
 	var width = int(parts[0])
 	var height = int(parts[1])
-	DisplayServer.window_set_size(Vector2i(width, height))
+	var screen = DisplayServer.window_get_current_screen()
+	var usable = DisplayServer.screen_get_usable_rect(screen)
+	# La resolución pedida puede ser mayor que el área útil de la pantalla (por
+	# ejemplo 1920x1080 en un monitor 1080p con barra de tareas). Si se aplica
+	# tal cual, el borde inferior de la ventana queda fuera de la pantalla y
+	# recorta el HUD. Se limita al área útil menos un margen para la barra de
+	# título de la ventana y se centra.
+	var window_margin = 60
+	var max_size = Vector2i(usable.size.x, maxi(320, usable.size.y - window_margin))
+	var window_size = Vector2i(mini(width, max_size.x), mini(height, max_size.y))
+	DisplayServer.window_set_size(window_size)
+	var centered = usable.position + (usable.size - window_size) / 2
+	DisplayServer.window_set_position(Vector2i(maxi(centered.x, usable.position.x), maxi(centered.y, usable.position.y)))
 
 func _apply_window_mode(mode_name: String) -> void:
 	match mode_name:

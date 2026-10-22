@@ -14,6 +14,7 @@ extras/                         Contenido opcional: galería, lore, música y co
 mods/                           Paquetes de mods por ID, con manifiesto y contenido
 resources/                      Definiciones y recursos de contenido por dominio
   campaigns/                    Campañas y misiones en formato .tres
+  ui/                           Tema compartido de la interfaz y estilos base
 translations/                    Catálogos CSV de traducción; claves estables por idioma
 scenes/                         Escenas Godot organizadas por flujo o dominio
   Campaign/                     Flujo de campaña, lobby, misiones y equipo
@@ -155,6 +156,8 @@ Esto permite que la colección de armas sea más parecida a un sistema de “tom
 - El `GameDirector.gd` no debe conocer detalles de cada arma, sino solo la presión, el control del objetivo, la composición de enemigos y la fase actual del nivel. La lógica de decisiones de ataque y horda vive en el Director; la lógica de ataque de cada unidad vive en el enemigo o en la IA.
 - Un sistema auxiliar debe tener una responsabilidad clara y una API pública pequeña. Ponerlo junto al dominio que lo usa; no crear carpetas genéricas como `Utils` sin un dueño concreto.
 - Mantener las reglas exclusivas de una misión en su script de nivel o en `MissionFlow.gd` cuando corresponda; no mezclar lógica de campaña con lógica de combate.
+- Los estilos base de la interfaz viven en `resources/ui/DungeonsTheme.tres` y se aplican desde `project.godot`; `scripts/UI/RpgScreenStyle.gd` añade las variantes de las pantallas RPG. No duplicar `StyleBox` en escenas ni en scripts nuevos.
+- Cada pantalla asigna foco inicial a su control principal (`grab_focus()`) y maneja `ui_cancel` para volver atrás.
 - Los archivos `.uid` son metadatos de Godot: no editarlos manualmente ni usarlos para documentar lógica.
 - Al mover o renombrar scripts, actualizar referencias `preload`, `extends`, recursos en `.tscn` y esta guía en el mismo cambio.
 - Los modos `arena` y `versus` comparten la base del mismo flujo del juego; solo cambian `GameModeDefinition`, `DirectorProfile`, objetivos y `MatchRules`.

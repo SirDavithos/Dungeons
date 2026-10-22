@@ -58,6 +58,8 @@ func is_mission_complete() -> bool:
 	var current_mission_id = str(game.get("current_mission_id"))
 	if current_mission_id == "gharok":
 		var goal_reached = bool(game.get("goal_reached"))
+		if goal_reached and bool(game.get("boss_defeated")):
+			return true
 		var boss_enemy = game.get("boss_enemy") as CharacterBody3D
 		if goal_reached and boss_enemy != null and is_instance_valid(boss_enemy):
 			return not boss_enemy.get_meta("alive", false)

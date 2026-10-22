@@ -34,6 +34,10 @@ window/stretch/aspect="expand"
 
 project/assembly_name="Dungeons"
 
+[gui]
+
+theme/custom="res://resources/ui/DungeonsTheme.tres"
+
 [internationalization]
 
 locale/translations=PackedStringArray("res://translations/ui.en.translation", "res://translations/ui.es.translation")

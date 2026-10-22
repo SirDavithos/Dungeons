@@ -234,6 +234,9 @@ UI_NO_WEAPON,No weapon,Sin arma
 UI_PARTY_PLAYER_ITEM_SUMMARY,[%s] [pot],[%s] [poc]
 UI_PARTY_ALLY_EQUIPMENT_SUMMARY,[sh] [pot],[esc] [poc]
 UI_PARTY_ALLY_WEAPON_SUMMARY,[weapon],[arma]
+UI_PARTY_STATE_DOWNED,[downed],[derribado]
+UI_PARTY_STATE_CRITICAL,[critical],[crítico]
+UI_PARTY_STATE_DEAD,[dead],[muerto]
 UI_ROOM_CREATOR,Room creator,Creador de la sala
 UI_PLAYER,Player,Jugador
 UI_SLOT_OPEN,Open,Abierto
