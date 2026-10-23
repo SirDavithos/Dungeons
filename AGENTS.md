@@ -14,12 +14,19 @@ Using the editor binary from `.vscode/settings.json`:
 
 ## Mapa del proyecto (Graphify)
 
-El proyecto usa el fork de Graphify para Godot instalado en `C:\Users\Davithos\graphify-godot` (parser de GDScript, `.tscn` y `.tres`).
+El proyecto usa el fork de Graphify para Godot (parser de GDScript, `.tscn` y `.tres`), **aislado del `graphify` normal que usan otros proyectos**. La rama activa es `godot-v0.9.95` en el worktree `C:\Users\Davithos\graphify-godot-v095` (paquete `0.9.95+godot1`, base upstream `v0.9.95`). El worktree `C:\Users\Davithos\graphify-godot` conserva `v0.5.0-godot1` como rollback.
 
+- Comando del proyecto: `graphify-godot ...` (wrapper en `%LOCALAPPDATA%\Python\bin\graphify-godot.cmd`, apunta al venv nuevo). No uses `graphify` ni la skill global normal en este proyecto: ese es el paquete normal (`anytechie-graphify`) del Python global, pertenece a otros proyectos y no entiende GDScript. Para volver al fork antiguo, usa `graphify-godot-v050 ...`.
+- No instales el fork con `pip` en el Python global: el otro proyecto lo sobrescribe. Para reinstalarlo o actualizarlo, usa solo su venv:
+  `& "C:\Users\Davithos\graphify-godot-v095\.venv\Scripts\python.exe" -m pip install -e "C:\Users\Davithos\graphify-godot-v095"`
+  Si el wrapper no existe, invoca directamente `C:\Users\Davithos\graphify-godot-v095\.venv\Scripts\graphify.exe`.
+- Los IDs de archivo conservan la extensión (`MainMenu.gd` → `main_menu_gd`, `MainMenu.tscn` → `main_menu_tscn`) y se calculan relativos a `project.godot`, para que escenas y scripts con el mismo nombre no colapsen y el grafo sea portable.
 - Salidas generadas en `graphify-out/`: `graph.json` (datos), `graph.html` (mapa navegable), `GRAPH_REPORT.md` (auditoría) y `cache/`. No las edites a mano; pueden ir por detrás del código.
 - `.graphifyignore` excluye `.godot/`, `*.uid`, `*.translation`, `addons/`, `demo/`, binarios de `assets/`, `extras/music/` y `Fundamentos.txt`. Si añades una carpeta pesada o generada, ignórala ahí antes de regenerar.
-- Consultar sin reconstruir: `graphify query "..."`, `graphify path "Game.gd" "MissionFlow.gd"`, `graphify explain "GameEnemySystem"`.
-- `graphify update .` solo re-extrae código (sin LLM) y conserva las etiquetas de comunidad por pertenencia de nodos; los cambios en docs, papers o imágenes siguen necesitando el flujo completo del skill.
+- Consultar sin reconstruir: `graphify-godot query "..."`, `graphify-godot path "Game.gd" "MissionFlow.gd"`, `graphify-godot explain "GameEnemySystem"`.
+- `graphify-godot update .` solo re-extrae código (sin LLM); `--no-cluster` conserva nodos y etiquetas pero no asigna comunidades. `cluster-only` de 0.9.95 puede colapsar nodos de docs cuya etiqueta coincide con un script y negarse a sobrescribir: no fuerces esa pérdida. El grafo actual se reclasificó conservando 1003 nodos y 50 comunidades (25 etiquetas antiguas); un rebuild semántico completo requiere el backend LLM.
+- Estado de publicación: el fork y el tag `v0.9.95-godot1` están **solo en local**; todavía no hay repositorio personal en GitHub y no se ha subido nada. El `origin` del repo apunta a `hidalgob/graphify-godot`, que no es de este fork; el respaldo es el bundle `C:\Users\Davithos\graphify-godot-backups\graphify-godot-v0.5.0-godot1-20261023.bundle` y el worktree/tag locales.
+- El wrapper fija `GRAPHIFY_NO_AUTO_REFRESH=1` y `GRAPHIFY_NO_SKILL_WARNING=1`; las skills globales de `.claude`/`.copilot` pertenecen a la versión normal (`anytechie-graphify` 0.4.41). No ejecutes `graphify-godot install`: copiaría la skill del fork sobre la normal. Usa `graphify-godot` solo para el grafo del proyecto.
 
 ## Source of truth
 
