@@ -24,6 +24,7 @@ AudioManager="*res://scripts/Core/AudioManager.gd"
 MenuTheme="*res://scripts/Menu/MenuTheme.gd"
 RoomManager="*res://scripts/Multiplayer/RoomManager.gd"
 InventoryController="*res://scripts/Systems/InventoryController.gd"
+DevConsole="*res://scenes/Systems/DevConsole.tscn"
 
 [display]
 

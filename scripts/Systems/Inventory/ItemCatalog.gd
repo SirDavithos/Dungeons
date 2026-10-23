@@ -52,6 +52,24 @@ static func create_item(item_id: String) -> Dictionary:
 			return ItemData.create(item_id, "Anillo rubí", "jewelry", "ring", 0.1, Color(0.8, 0.1, 0.15), 1, 0.0, 1.0, 0.0, 0, 40)
 	return {}
 
+static func get_item_ids() -> Array[String]:
+	return [
+		"short_sword",
+		"greatsword",
+		"longbow",
+		"wand",
+		"staff",
+		"hatchet",
+		"shield_wood",
+		"helmet_iron",
+		"armor_leather",
+		"bandage",
+		"potion_strength",
+		"potion_swiftness",
+		"scroll_fire",
+		"ring_ruby",
+	]
+
 static func shop_stock() -> Array:
 	return [
 		create_item("potion_strength"), create_item("potion_swiftness"),

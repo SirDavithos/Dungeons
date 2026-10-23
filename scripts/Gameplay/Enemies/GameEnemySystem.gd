@@ -154,6 +154,7 @@ func _spawn_boss_replica(is_ritual: bool = false) -> CharacterBody3D:
 	boss.set_meta("move_speed", 1.7)
 	boss.set_meta("boss", true)
 	boss.set_meta("type", "boss")
+	boss.set_meta("network_kind", "ritual_boss" if is_ritual else "boss")
 	var mesh = MeshInstance3D.new()
 	var capsule = CapsuleMesh.new()
 	capsule.radius = radius
