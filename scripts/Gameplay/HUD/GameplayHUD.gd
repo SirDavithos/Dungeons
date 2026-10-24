@@ -585,16 +585,16 @@ func _update_party_hud() -> void:
 			_update_party_member_hud(ally)
 
 func _update_party_member_hud(character: CharacterBody3D) -> void:
-	var health_bar = character.get_meta("party_health_bar", null) as ProgressBar
-	var resource_bar = character.get_meta("party_resource_bar", null) as ProgressBar
+	var health_bar = character.get_meta("party_health_bar", false) as ProgressBar
+	var resource_bar = character.get_meta("party_resource_bar", false) as ProgressBar
 	if health_bar == null or resource_bar == null:
 		return
 	var is_player = character == game.get("player")
-	var name_label = character.get_meta("party_name_label", null) as Label
+	var name_label = character.get_meta("party_name_label", false) as Label
 	if name_label != null:
 		var base_name := tr("UI_PLAYER") if is_player else _ally_display_name(character)
 		name_label.text = base_name + _party_state_suffix(character)
-	var item_label = character.get_meta("party_item_label", null) as Label
+	var item_label = character.get_meta("party_item_label", false) as Label
 	if item_label != null:
 		item_label.text = _get_party_item_summary(character, is_player)
 	var maximum_health = float(game.get("player_max_health")) if is_player else float(character.get_meta("max_health", 100.0))
