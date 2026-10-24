@@ -50,6 +50,7 @@ scripts/                        Código GDScript organizado por responsabilidad
   Systems/                      Sistemas compartidos del juego
     InventoryController.gd      Cofre/equipo activo y persistencia por perfil
     InventorySystem.gd          Reglas del cofre, equipo, peso y guardado
+    DevConsole.gd               Consola de desarrollo (solo builds de depuración)
     Inventory/                  Widgets de inventario y equipo
       InventoryItemIcon.gd
       InventorySlotControl.gd
@@ -70,7 +71,7 @@ scripts/                        Código GDScript organizado por responsabilidad
     DifficultySeal.gd           Sello de dificultad dibujado por código (pergamino de campaña)
 ```
 
-`project.godot` declara los autoloads globales: `LocalizationManager`, `GameState`, `CharacterManager`, `AudioManager`, `MenuTheme`, `RoomManager` e `InventoryController`. Si se añade o elimina uno, actualizar este mapa y revisar quién depende de él.
+`project.godot` declara los autoloads globales: `LocalizationManager`, `GameState`, `CharacterManager`, `AudioManager`, `MenuTheme`, `RoomManager`, `InventoryController` y `DevConsole` (consola de depuración). Si se añade o elimina uno, actualizar este mapa y revisar quién depende de él.
 
 ### Localización
 
@@ -92,8 +93,8 @@ La estructura ya no está centrada en un único `Game.gd` con toda la lógica. E
 - `CharacterManager.gd` carga y guarda los perfiles en `user://characters.cfg`; `InventoryController.gd` mantiene el cofre y el equipo activos por perfil. La tienda notifica los cambios para persistir las compras junto con el oro.
 - El contenido de objetos es data-driven: `ItemCatalog.gd` escanea `resources/items/**/*.tres` y registra cada `ItemDefinition` por id; `resources/characters/kits/default_kit.tres` define el cofre/equipo inicial, `resources/shop/bastion_stock.tres` el surtido de la tienda y `resources/characters/presets/*.tres` los tres perfiles de prueba. Añadir un objeto no requiere editar un `match` ni los consumidores.
 - La pantalla de selección ofrece restaurar los perfiles, cofres, progreso y desbloqueos iniciales del prototipo con confirmación; el guardado de idioma y ajustes es independiente y no se borra.
-- El bucle cooperativo local trata al jugador controlado y a los bots como miembros de una misma party: `Game.gd` aplica `downed`/`critical`/`dead`, levantamiento, curación con vendas y derrota por caída; `GameEnemySystem.gd` ejecuta la IA y el rescate de bots. `RoomManager.gd` ofrece sesiones ENet sobre LAN/IP, anuncio/descubrimiento UDP, roster/readiness del lobby y transición compartida a misión. En el lobby online los bots del anfitrión ocupan slots de party y un peer entrante reemplaza primero un bot; Gameplay recibe perfiles de bots y réplicas visuales de peers con posición/orientación sincronizadas. En la primera etapa de autoridad de red, el anfitrión simula enemigos, oleadas y estado de misión, y replica spawn, posición, salud, muerte y jefe a los clientes; los clientes desactivan su propio spawn/IA y envían al anfitrión las peticiones de daño de sus ataques. Salud de jugadores, estados `downed`/`critical`/`dead`, ataques enemigos contra clientes, inventario, objetos e interacción todavía no tienen autoridad/sincronización de red completa ni hay voz. Steam lobbies/P2P quedan pendientes de integrar Steamworks.
-- `RoomManager.gd` recibe anuncios LAN por UDP en el puerto `24562` y aloja/acepta conexiones ENet en el puerto configurable (por defecto `24561`). El descubrimiento depende de que el cortafuegos permita UDP en la LAN; conexiones fuera de la red local requieren compartir la IP pública y configurar la redirección del puerto ENet. El descubrimiento LAN no sustituye un directorio público ni el transporte P2P de Steam.
+- El bucle cooperativo local trata al jugador controlado y a los bots como miembros de una misma party: `Game.gd` aplica `downed`/`critical`/`dead`, levantamiento, curación con vendas y derrota por caída; `GameEnemySystem.gd` ejecuta la IA y el rescate de bots. `RoomManager.gd` ofrece sesiones ENet sobre LAN/IP, anuncio/descubrimiento UDP, roster/readiness del lobby y transición compartida a misión. En el lobby online los bots del anfitrión ocupan slots de party y un peer entrante reemplaza primero un bot; Gameplay recibe perfiles de bots y réplicas visuales de peers. La partida online es autoritativa del anfitrión: enemigos, oleadas, estado de misión, salud/estados de la party y bots aliados se simulan allí y se replican a los clientes; los clientes envían al anfitrión daño de ataques, curas, reanimaciones y caídas. Inventario, objetos/recogidas y orbes de salud aún no tienen autoridad de red; tampoco hay voz ni Steamworks. Ver «Sincronización de red» más abajo.
+- `RoomManager.gd` recibe anuncios LAN por UDP en el puerto `24562` y aloja/acepta conexiones ENet en el puerto configurable (por defecto `24561`). La consulta de descubrimiento se envía al broadcast global y a un broadcast dirigido por cada subred privada local (`x.y.z.255`), para no depender solo de `255.255.255.255`. El descubrimiento depende de que el cortafuegos permita UDP en la LAN; conexiones fuera de la red local requieren compartir la IP pública y configurar la redirección del puerto ENet. El descubrimiento LAN no sustituye un directorio público ni el transporte P2P de Steam.
 - `RoomManager.party_slots` conserva los cuatro puestos de party como jugadores, bots o slots abiertos/cerrados; `room_players` representa solo peers conectados. La unión toma primero un slot de bot y conserva la definición del bot para poder restaurar ese slot si el peer se desconecta antes de terminar la sesión.
 - `MenuTheme.gd` aplica la fuente global a los controles existentes y a los que se añaden al árbol. Para procesar nodos nuevos de forma diferida conserva su `instance_id` y vuelve a resolverlo al ejecutarse; si el nodo ya fue liberado, no intenta acceder a una referencia inválida.
 - `Game.gd` sigue siendo el coordinador de nivel, pero delega en `GameDirector.gd`, `GameEnemySystem.gd`, `MissionFlow.gd`, `GameplayHUD.gd` y `GameVisuals.gd`. También aplica la regeneración acotada de maná/energía del jugador y de los bots, y consume los efectos de las pociones de vida, maná y energía.
@@ -102,6 +103,34 @@ La estructura ya no está centrada en un único `Game.gd` con toda la lógica. E
 - `ExtrasCatalog.gd` valida y carga los metadatos de lore, galería y música desde `extras/catalog/catalog.json`; `GameState.gd` conserva los IDs descubiertos en `user://extras_unlocked.cfg`. El guardado actual es global a la instalación, no por personaje, y los eventos de mundo para descubrir contenido aún no están integrados.
 - `GameVisuals.gd` crea y actualiza los elementos visuales del personaje: cuerpo, indicador de dirección, salud de aliados y cubo de color del arma.
 - `GameEnemySystem.gd` se encarga de generar hordas, elite/specials y agentes de tipos de enemigo, con roles como `grabber`, `tank`, `horde_puller` o `disruptor`.
+- `DevConsole.gd` es un overlay de diagnóstico persistente que solo responde en builds de depuración (F1 o `` ` ``). `map` reutiliza el flujo de escena del anfitrión, `spawn`/`killall`/`heal` llaman a métodos de depuración de `Game.gd` y solo se permiten en el anfitrión o en modo local; `give` modifica el cofre local, que todavía no se sincroniza en red.
+
+## Sincronización de red (estado actual)
+
+La partida cooperativa es autoritativa del anfitrión. `RoomManager.gd` crea el servidor ENet y coordina el lobby; el protocolo de gameplay vive en `Game.gd`, sobre la escena de nivel compartida (mismo nombre de raíz en todos los peers). Los clientes no simulan enemigos ni la IA de los aliados del anfitrión: aplican el estado replicado y envían peticiones.
+
+### Canales y RPC
+
+| Flujo | RPC / función | Transporte | Autoridad |
+| --- | --- | --- | --- |
+| Transform de jugadores | `_submit_player_transform` → `_broadcast_player_transform` | no fiable | el cliente envía su posición; el anfitrión valida el emisor y retransmite |
+| Instantánea de enemigos | `_send_enemy_snapshot` → `_sync_enemy_snapshot` | no fiable, por lotes | anfitrión |
+| Estado de la party | `_send_party_state` → `_sync_party_state` | no fiable, por lotes | anfitrión |
+| Estado de sesión/objetivo | `_send_session_state` → `_sync_session_state` | fiable | anfitrión |
+| Daño a enemigos | `_request_enemy_damage` | fiable | el cliente pide; el anfitrión valida emisor, distancia y cadencia |
+| Efecto de ataque | `_sync_attack_visual` | no fiable | el anfitrión retransmite el golpe/proyectil a los demás peers |
+| Cura y reanimación | `_request_party_heal`, `_request_party_revive` | fiable | el cliente pide; el anfitrión valida alcance y estado |
+| Caída al vacío del cliente | `_request_party_fall` | fiable | el cliente recoloca su cuerpo; el anfitrión decide el derribo |
+| Cambio de escena | `_sync_session_scene` | fiable | solo el anfitrión |
+
+- **Lotes por MTU:** las instantáneas se serializan como arrays compactos y se dividen en trozos de menos de `NETWORK_SNAPSHOT_CHUNK_BYTES` (1.000 bytes) medidos con `var_to_bytes`. Cada envío lleva `batch_id`, `chunk_index` y `chunk_count`; el receptor aplica los trozos recibidos y solo poda réplicas ausentes cuando ha llegado el lote completo. Un lote vacío también se envía para eliminar réplicas. Enemigos y party usan contadores de lote separados para que la pérdida de un lote de un canal no descarte el otro.
+- **Enemigos:** el anfitrión asigna un `network_enemy_id` estable y replica tipo (`raider`, `brute`, `blocker`, `boss`, `ritual_boss`), posición, salud, salud máxima y vivo/muerto. El cliente crea réplicas sin IA, interpola posición (posición exacta al aparecer o morir) y marca `boss_defeated` cuando corresponde. Los clientes no ejecutan `_start_wave`, la IA ni el fin de misión.
+- **Party:** cada entrada es `[uid, nombre, salud_max, salud, caídas, flags, x, y, z, yaw, color]`, con `uid` = `peer:<id>` o `bot:<party_slot>` y flags 1/2/4 = derribado/crítico/muerto. El cliente aplica la salud y los estados a su propio jugador (sin ceder el movimiento), crea réplicas `NetworkBot_<slot>` de los bots del anfitrión y las poda cuando desaparecen. El HUD de party reconstruye sus filas y añade `[derribado]`, `[crítico]` o `[muerto]`.
+- **Sesión:** oleada, total, bajas, objetivo alcanzado, textos de estado y victoria/derrota viajan de forma fiable al cambiar y se reenvían cada segundo. El fin de misión lo decide únicamente el anfitrión.
+- **Peticiones de cliente:** el anfitrión acota el daño de ataque (0–250), comprueba que el enemigo exista y siga vivo, limita la cadencia por peer y valida la distancia con el alcance declarado por el arma (máximo 24 m más un margen de latencia); después retransmite el efecto visual del golpe o proyectil. También valida el alcance de curas/reanimaciones antes de aplicarlas. Una caída al vacío del cliente recoloca su cuerpo en local, pero el derribo lo decide el anfitrión.
+- **Flujo de escena:** el anfitrión inicia la misión con `RoomManager._start_mission_on_peers` (`call_local`, fiable) y controla reintentar, siguiente misión y volver al lobby. Los botones equivalentes de un cliente no cambian la escena; «Volver al lobby» en un cliente abandona la sesión y vuelve al menú principal. Si se pierde al anfitrión, el cliente cierra la sesión, despausa el árbol y vuelve a `MainMenu`.
+- **Paquetes tardíos:** los handlers comprueban `_network_api()`, `is_inside_tree()` y que la sesión siga activa antes de tocar estado; un nodo que ya abandonó la escena no procesa el paquete.
+- **Pendiente:** inventario/equipo, objetos y recogidas, orbes de salud con autoridad, animación/cooldowns de combate, reconexión/late-join, voz de proximidad y Steamworks. `Game.gd` sigue concentrando estos RPC; si el protocolo crece, el siguiente paso es extraerlo a un módulo de red sin cambiar los canales.
 
 La estructura de campaña separa giros globales de eventos locales y convierte cada misión en una secuencia de segmentos del nivel. La implementación actual de `CampaignDefinition` usa:
 
@@ -197,6 +226,7 @@ El refactor ya ha dejado implantadas varias extracciones clave:
 - El HUD de partida vive en `GameplayHUD.gd`.
 - El visual de arma/cubo en jugador y enemigos se recrea con `GameVisuals.gd` y el sistema de enemigos, evitando que desaparezca durante la actualización visual.
 - El catálogo de objetos es data-driven: `ItemCatalog.gd` indexa los `ItemDefinition` de `resources/items/`, `InventorySystem`/`Shop`/`Game.gd` consumen `ItemInstance` y los kits, presets y surtido viven en `.tres`.
+- El protocolo de red (transform de jugadores, instantáneas de enemigos y party, estado de sesión, peticiones de cliente y cambio de escena) sigue dentro de `Game.gd`. Es la principal deuda de extracción del coordinador: si crece, mover esos RPC a un módulo de red manteniendo los mismos canales y lotes.
 
 Todavía no está todo migrado a una arquitectura totalmente limpia: `Game.gd` sigue manejando parte de la geometría y del ciclo de juego, y la geometría fija de algunos niveles puede seguir repartida entre escena y runtime. La intención es mantener la estructura modular ya aplicada y seguir reduciendo la dependencia directa de `Game.gd` sin romper el flujo de prototipo.
 
@@ -206,7 +236,7 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 
 | Funcionalidad | Archivo y funciones principales |
 | --- | --- |
-| Carga y selección de campañas/misiones | [`CampaignCatalog.gd`](../scripts/Campaign/CampaignCatalog.gd), [`CampaignRouter.gd`](../scripts/Campaign/CampaignRouter.gd): `get_campaigns()`, `get_mission()`, `start_campaign()`, `advance_to_next_mission()` |
+| Carga y selección de campañas/misiones | [`CampaignCatalog.gd`](../scripts/Campaign/CampaignCatalog.gd), [`CampaignRouter.gd`](../scripts/Campaign/CampaignRouter.gd): `get_campaigns()`, `get_missions()`, `get_mission()`, `start_campaign()`, `advance_to_next_mission()` |
 | Estado y persistencia de campaña | [`GameState.gd`](../scripts/Core/GameState.gd): `save_game_progress()`, `restore_initial_game_data()` |
 | Perfiles persistidos | [`CharacterManager.gd`](../scripts/Core/CharacterManager.gd): `save_now()`, `restore_initial_data()` |
 | Selección y persistencia de dificultad | [`DifficultyCatalog.gd`](../scripts/Campaign/DifficultyCatalog.gd), [`MissionsBoard.gd`](../scripts/Campaign/MissionsBoard.gd): `get_difficulties()`, `normalize_id()`, `_select_difficulty()` |
@@ -220,11 +250,13 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 | HUD de partida y result panel | [`GameplayHUD.gd`](../scripts/Gameplay/HUD/GameplayHUD.gd): `setup()`, `_create_hud()`, `refresh()`, `_on_next_mission_pressed()` |
 | Apariencia de actores, barras y color de arma | [`GameVisuals.gd`](../scripts/Gameplay/Systems/GameVisuals.gd): `add_player_visuals()`, `add_enemy_visuals()`, `update_weapon_visual()`, `update_combatant_attack_visual()` |
 | Cámara, orbes y oclusión | [`GameCamera.gd`](../scripts/Gameplay/Systems/GameCamera.gd), [`GameHealthOrbs.gd`](../scripts/Gameplay/Systems/GameHealthOrbs.gd), [`GameWallOcclusion.gd`](../scripts/Gameplay/Systems/GameWallOcclusion.gd) |
-| Caída, rescate y vendas de party (prototipo local) | [`Game.gd`](../scripts/Gameplay/Game.gd): `_apply_party_member_damage()`, `_down_party_member()`, `_revive_party_member()`, `_handle_bandage_input()`; [`GameEnemySystem.gd`](../scripts/Gameplay/Enemies/GameEnemySystem.gd): `handle_allied_ai()`; [`GameHealthOrbs.gd`](../scripts/Gameplay/Systems/GameHealthOrbs.gd): `process_pickups()` |
-| Lobby, selección de equipo y campaña | [`Lobby.gd`](../scripts/Campaign/Lobby.gd), [`MissionsBoard.gd`](../scripts/Campaign/MissionsBoard.gd), [`DifficultySeal.gd`](../scripts/UI/DifficultySeal.gd) |
+| Caída, rescate, vendas y estados de party | [`Game.gd`](../scripts/Gameplay/Game.gd): `_apply_party_member_damage()`, `_down_party_member()`, `_revive_party_member()`, `_handle_bandage_input()`, `_request_party_heal()`, `_request_party_revive()`, `_request_party_fall()`; [`GameEnemySystem.gd`](../scripts/Gameplay/Enemies/GameEnemySystem.gd): `handle_allied_ai()`; [`GameHealthOrbs.gd`](../scripts/Gameplay/Systems/GameHealthOrbs.gd): `process_pickups()` |
+| Sincronización de red (autoridad del anfitrión) | [`Game.gd`](../scripts/Gameplay/Game.gd): `_update_network_player_sync()`, `_send_enemy_snapshot()`, `_sync_enemy_snapshot()`, `_send_party_state()`, `_sync_party_state()`, `_send_session_state()`, `_sync_session_state()`, `_request_enemy_damage()`, `_sync_attack_visual()`, `_sync_session_scene()`; [`RoomManager.gd`](../scripts/Multiplayer/RoomManager.gd): `create_room()`, `discover_lan()`, `join_room()`, `start_mission()`, `_start_mission_on_peers()` |
+| Lobby, selección de equipo, campaña y misión | [`Lobby.gd`](../scripts/Campaign/Lobby.gd), [`MissionsBoard.gd`](../scripts/Campaign/MissionsBoard.gd), [`DifficultySeal.gd`](../scripts/UI/DifficultySeal.gd) |
 | Creación/selección/datos de personaje | [`CharacterCreation.gd`](../scripts/Character/CharacterCreation.gd), [`CharacterSelect.gd`](../scripts/Character/CharacterSelect.gd), [`CharacterData.gd`](../scripts/Character/CharacterData.gd) |
 | Inventario, equipo y objetos | [`Inventory.gd`](../scripts/Systems/Inventory.gd), [`InventorySystem.gd`](../scripts/Systems/InventorySystem.gd), [`InventoryController.gd`](../scripts/Systems/InventoryController.gd), [`ItemCatalog.gd`](../scripts/Systems/Items/ItemCatalog.gd), [`ItemDefinition.gd`](../scripts/Systems/Items/ItemDefinition.gd), [`ItemInstance.gd`](../scripts/Systems/Items/ItemInstance.gd) |
 | Tienda y surtido | [`Shop.gd`](../scripts/Systems/Shop/Shop.gd), [`ShopStock.gd`](../scripts/Systems/Shop/ShopStock.gd), [`bastion_stock.tres`](../resources/shop/bastion_stock.tres) |
+| Consola de desarrollo | [`DevConsole.gd`](../scripts/Systems/DevConsole.gd): `_on_command_submitted()`, `_command_map()`, `_command_give()`, `_command_spawn()`; [`Game.gd`](../scripts/Gameplay/Game.gd): `debug_spawn_enemy()`, `debug_kill_all_enemies()`, `debug_heal_party()` |
 | Menú y ajustes | [`MainMenu.gd`](../scripts/Menu/MainMenu.gd), [`Settings.gd`](../scripts/Menu/Settings.gd), [`ControlsSettings.gd`](../scripts/Menu/ControlsSettings.gd) |
 | Administración y validación de mods | `scripts/Systems/Mods/`, `scenes/Settings/ModsManager.tscn`: propuesta pendiente para manifiestos, activación/desactivación y compatibilidad online |
 | Salas multijugador LAN/IP (ENet y descubrimiento UDP) | [`RoomManager.gd`](../scripts/Multiplayer/RoomManager.gd): `create_room()`, `discover_lan()`, `join_room()`, `start_mission()`; [`RoomBrowser.gd`](../scripts/Multiplayer/RoomBrowser.gd), [`RoomCreation.gd`](../scripts/Multiplayer/RoomCreation.gd) |
@@ -233,7 +265,7 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 
 Las escenas se agrupan por el flujo que presentan y suelen compartir nombre con su script controlador. La escena define nodos, layout, geometría fija y marcadores; el script conecta esos elementos y ejecuta sus reglas.
 
-Para Gameplay, consultar `scenes/Gameplay/Game.tscn`, `BastionLevel.tscn`, `GharokLevel.tscn` y `TempleLevel.tscn`. Los puntos de aparición se llaman `PlayerSpawn`; objetivos de nivel como `GharokFinalRoom` y `RitualBase` se consultan desde los scripts de misión.
+Para Gameplay, consultar `scenes/Gameplay/Game.tscn`, `BastionLevel.tscn`, `GharokLevel.tscn` y `TempleLevel.tscn`. Los puntos de aparición se llaman `PlayerSpawn`; objetivos de nivel como `GharokFinalRoom` y `RitualBase` se consultan desde los scripts de misión. `scenes/Systems/DevConsole.tscn` es el overlay de la consola de desarrollo que se instancia como autoload.
 
 ## Cambios a esta guía
 

@@ -451,3 +451,25 @@ UI_WAITING_FOR_HOST,Waiting for host...,Esperando al anfitrión...
 UI_WAITING_FOR_PLAYERS,Waiting for all players to be ready.,Esperando a que todos estén listos.
 UI_PLAYER_READY,Ready,Listo
 UI_PLAYER_NOT_READY,Not ready,No está listo
+UI_DEV_CONSOLE_TITLE,Developer console,Consola de desarrollo
+UI_DEV_CONSOLE_HINT,F1 or ` to toggle · Esc to close,F1 o ` para abrir/cerrar · Esc para cerrar
+UI_DEV_CONSOLE_PLACEHOLDER,Type a command and press Enter...,Escribe un comando y pulsa Intro...
+UI_DEV_CONSOLE_WELCOME,Developer console ready. Type help for commands.,Consola de desarrollo lista. Escribe help para ver los comandos.
+UI_DEV_CONSOLE_HOST_ONLY,Only the host can run this command.,Solo el anfitrión puede ejecutar este comando.
+UI_DEV_CONSOLE_NO_GAME,No active game.,No hay una partida activa.
+UI_DEV_CONSOLE_UNKNOWN_COMMAND,Unknown command: %s,Comando desconocido: %s
+UI_DEV_CONSOLE_USAGE,Usage: %s,Uso: %s
+UI_DEV_CONSOLE_ITEM_NOT_FOUND,Unknown item: %s,Objeto desconocido: %s
+UI_DEV_CONSOLE_ITEM_GRANTED,Granted %d x %s.,Otorgados %d x %s.
+UI_DEV_CONSOLE_CHEST_FULL,Chest is full: %s,El cofre está lleno: %s
+UI_DEV_CONSOLE_LOCAL_INVENTORY,Chest is local; this change is not synced to other players.,El cofre es local; este cambio no se sincroniza con los demás jugadores.
+UI_DEV_CONSOLE_MAP_NOT_FOUND,Unknown mission or scene: %s,Misión o escena desconocida: %s
+UI_DEV_CONSOLE_MAP_FAILED,Could not load the mission.,No se pudo cargar la misión.
+UI_DEV_CONSOLE_ENEMY_NOT_FOUND,Unknown enemy: %s,Enemigo desconocido: %s
+UI_DEV_CONSOLE_SPAWNED,Spawned %d enemy/enemies (%s).,Generados %d enemigos (%s).
+UI_DEV_CONSOLE_SPAWN_FAILED,Could not spawn enemies.,No se pudieron generar enemigos.
+UI_DEV_CONSOLE_KILLED,Defeated %d enemies.,Derrotados %d enemigos.
+UI_DEV_CONSOLE_HEALED,Healed %d party members.,Curados %d miembros del equipo.
+UI_DEV_CONSOLE_LIST_UNKNOWN,Unknown list: %s,Lista desconocida: %s
+UI_DEV_CONSOLE_STATUS,Mission: %s | Wave: %d/%d | Enemies: %d | Role: %s | Players: %d,Misión: %s | Oleada: %d/%d | Enemigos: %d | Rol: %s | Jugadores: %d
+UI_DEV_CONSOLE_STATUS_NO_GAME,No active game | Role: %s | Players: %d,No hay una partida activa | Rol: %s | Jugadores: %d

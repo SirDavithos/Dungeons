@@ -20,6 +20,10 @@ const CHARACTER_JUMP_SPEED: float = 6.2
 const ALLY_REVIVE_TIME: float = 3.0
 const ALLY_INTERACTION_RANGE: float = 2.2
 const HOLD_INTERACTION_RANGE: float = 2.0
+# Validación básica de ataques de clientes en el anfitrión. El alcance real
+# depende del arma; este límite evita peticiones desde el otro extremo del mapa.
+const NETWORK_MAX_ATTACK_RANGE: float = 24.0
+const NETWORK_MIN_ATTACK_INTERVAL_MSEC: int = 100
 const MAX_LOBBY_ALLIES: int = 3
 const PARTY_MEMBER_REVIVE_HEALTH_RATIO: float = 0.35
 const PARTY_MEMBER_MAX_FALLS: int = 3
@@ -60,6 +64,8 @@ var network_snapshot_batch: int = 0
 var network_snapshot_batch_received: int = -1
 var network_snapshot_chunks: Dictionary = {}
 var network_snapshot_seen: Dictionary = {}
+# Última petición de daño aceptada por peer, para limitar la cadencia.
+var network_attack_times: Dictionary = {}
 var last_session_state: Dictionary = {}
 var network_session_state_timer: float = 0.0
 var player_health: float = 100.0
@@ -211,6 +217,10 @@ func _is_network_game() -> bool:
 		and room_manager != null
 		and room_manager.is_session_active()
 	)
+
+func _is_dev_console_open() -> bool:
+	var console := get_node_or_null("/root/DevConsole")
+	return console != null and console.has_method("is_console_open") and bool(console.is_console_open())
 
 # Cuando el nodo sale del árbol (cambio de escena, cierre de partida) la
 # propiedad `multiplayer` devuelve null y leerla o usarla lanza errores. Lo
@@ -401,6 +411,15 @@ func _get_total_waves_for_mission() -> int:
 
 func _handle_player_input(delta: float) -> void:
 	if not is_inside_tree() or player == null or not is_instance_valid(player) or not player.is_inside_tree():
+		return
+	if _is_dev_console_open():
+		# La consola captura el teclado: el jugador no debe moverse ni atacar.
+		player.velocity.x = 0.0
+		player.velocity.z = 0.0
+		player.velocity.y -= 18.0 * delta
+		if player.is_on_floor() and player.velocity.y < 0.0:
+			player.velocity.y = 0.0
+		player.move_and_slide()
 		return
 	if player.get_meta("downed", false) or player.get_meta("dead", false):
 		player.velocity.x = 0.0
@@ -747,7 +766,7 @@ func _exit_tree() -> void:
 		tree.paused = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if inventory_open:
+	if inventory_open or _is_dev_console_open():
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -973,18 +992,23 @@ func _perform_attack() -> void:
 		player_mana = maxf(0.0, player_mana - mana_cost)
 		_notify_actor_resource_spent(player, "mana")
 	_degrade_item(active_weapon)
+	var attack_color: Color = active_weapon.get_icon_color() if is_ranged else Color.WHITE
 	var health = float(target.get_meta("health", 12.0)) - damage
 	if _simulates_enemies():
 		target.set_meta("health", health)
+		if _is_network_game():
+			var api := _network_api()
+			if api != null:
+				var target_network_id := _ensure_network_enemy_id(target)
+				_sync_attack_visual.rpc(api.get_unique_id(), target_network_id, hit_direction, damage, is_ranged, attack_color)
 	else:
 		# El cliente no aplica daño: lo solicita al anfitrión, dueño de los enemigos.
 		var target_network_id := int(target.get_meta("network_enemy_id", -1))
 		if target_network_id >= 0:
-			_request_enemy_damage.rpc_id(1, target_network_id, damage)
+			_request_enemy_damage.rpc_id(1, target_network_id, damage, hit_direction, is_ranged, attack_color, attack_range)
 	_show_hit_indicator(target, hit_direction, damage)
 	if is_ranged:
-		var projectile_color := active_weapon.get_icon_color()
-		_show_ranged_projectile(target, projectile_color)
+		_show_ranged_projectile(target, attack_color)
 	player_attack_cooldown = 0.45 / max(0.25, attack_speed)
 	if is_bow:
 		status_label.text = tr("UI_ARROW_ATTACK_STATUS") % [
@@ -1492,6 +1516,81 @@ func _get_enemy_spawn_position(index: int) -> Vector3:
 
 func _spawn_enemy(is_brute: bool, index: int, is_blocker: bool = false) -> CharacterBody3D:
 	return enemy_system.spawn_enemy(is_brute, index, is_blocker) if enemy_system != null else null
+
+# Comandos de la consola de desarrollo. Solo se ejecutan donde se simulan los
+# enemigos (anfitrión o partida local); los clientes no pueden invocarlos.
+func debug_spawn_enemy(kind: String, count: int = 1) -> int:
+	if not _simulates_enemies() or player == null or enemy_system == null:
+		return 0
+	var normalized := kind.to_lower()
+	if not (normalized in ["raider", "brute", "blocker", "boss", "ritual_boss"]):
+		return -1
+	var amount := clampi(count, 1, 20)
+	var spawned := 0
+	for index in range(amount):
+		var enemy: CharacterBody3D = null
+		if normalized == "boss" or normalized == "ritual_boss":
+			enemy = enemy_system.spawn_replica(normalized)
+		else:
+			enemy = _spawn_enemy(normalized == "brute", enemies.size() + index, normalized == "blocker")
+		if enemy == null:
+			break
+		var angle := randf() * TAU
+		var radius := randf_range(4.0, 7.0)
+		if normalized == "boss" or normalized == "ritual_boss":
+			radius = randf_range(6.0, 9.0)
+		enemy.position = player.global_position + Vector3(cos(angle) * radius, 1.2, sin(angle) * radius)
+		enemies.append(enemy)
+		spawned += 1
+	return spawned
+
+func debug_kill_all_enemies() -> int:
+	if not _simulates_enemies():
+		return 0
+	var killed := 0
+	for enemy in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if not bool(enemy.get_meta("alive", false)):
+			continue
+		enemy.set_meta("alive", false)
+		enemy.visible = false
+		enemy.position.y = -100.0
+		enemies_killed += 1
+		wave_kills += 1
+		killed += 1
+		if boss_enemy == enemy:
+			_mark_boss_defeated(enemy)
+	_update_hud()
+	return killed
+
+func debug_heal_party() -> int:
+	if not _simulates_enemies():
+		return 0
+	var healed := 0
+	if player != null and is_instance_valid(player):
+		_debug_heal_member(player)
+		healed += 1
+	for ally in allied_bots:
+		if ally == null or not is_instance_valid(ally):
+			continue
+		_debug_heal_member(ally)
+		healed += 1
+	_update_hud()
+	return healed
+
+func _debug_heal_member(member: CharacterBody3D) -> void:
+	var max_health := float(member.get_meta("max_health", 100.0))
+	member.set_meta("health", max_health)
+	member.set_meta("downed", false)
+	member.set_meta("critical", false)
+	member.set_meta("dead", false)
+	member.set_meta("alive", true)
+	member.set_meta("fall_count", 0)
+	member.visible = true
+	if member == player:
+		player_health = max_health
+		player_mana = player_max_mana
 
 func _set_enemy_color(enemy: CharacterBody3D, color: Color) -> void:
 	if enemy_system != null:
@@ -2502,21 +2601,46 @@ func _find_enemy_by_network_id(enemy_id: int) -> CharacterBody3D:
 	return null
 
 @rpc("any_peer", "call_remote", "reliable")
-func _request_enemy_damage(enemy_id: int, damage: float) -> void:
+func _request_enemy_damage(enemy_id: int, damage: float, direction: String, is_ranged: bool, attack_color: Color, attack_range: float) -> void:
 	var api := _network_api()
 	if api == null or not api.is_server():
 		return
-	if api.get_remote_sender_id() <= 1:
+	var sender_id := api.get_remote_sender_id()
+	if sender_id <= 1:
+		return
+	var sender_actor := remote_players.get(sender_id) as CharacterBody3D
+	if sender_actor == null or not is_instance_valid(sender_actor) or not sender_actor.is_inside_tree():
+		return
+	if not bool(sender_actor.get_meta("alive", false)) or bool(sender_actor.get_meta("downed", false)) or bool(sender_actor.get_meta("dead", false)):
 		return
 	var enemy := _find_enemy_by_network_id(enemy_id)
 	if enemy == null or not enemy.get_meta("alive", false):
 		return
 	if not enemy.is_inside_tree():
 		return
+	var now := Time.get_ticks_msec()
+	var last_attack := int(network_attack_times.get(sender_id, 0))
+	if now - last_attack < NETWORK_MIN_ATTACK_INTERVAL_MSEC:
+		return
+	# El cliente envía el alcance de su arma; el anfitrión lo acota y añade un
+	# margen para la latencia. No sustituye una validación por arma, pero evita
+	# peticiones desde el otro extremo del mapa.
+	var allowed_range := clampf(attack_range, 0.0, NETWORK_MAX_ATTACK_RANGE) + 2.0
+	if sender_actor.global_position.distance_to(enemy.global_position) > allowed_range:
+		return
+	var safe_direction := direction
+	if not (safe_direction in ["Frontal", "Trasero", "Lateral"]):
+		safe_direction = "Frontal"
 	var applied := clampf(damage, 0.0, 250.0)
+	if applied <= 0.0:
+		return
+	network_attack_times[sender_id] = now
 	var health := float(enemy.get_meta("health", 12.0)) - applied
 	enemy.set_meta("health", health)
-	_show_hit_indicator(enemy, "Frontal", applied)
+	_show_hit_indicator(enemy, safe_direction, applied)
+	if is_ranged:
+		_show_ranged_projectile(enemy, attack_color, sender_actor)
+	_sync_attack_visual.rpc(sender_id, enemy_id, safe_direction, applied, is_ranged, attack_color)
 	if health > 0.0:
 		return
 	enemy.set_meta("alive", false)
@@ -2526,6 +2650,25 @@ func _request_enemy_damage(enemy_id: int, damage: float) -> void:
 	wave_kills += 1
 	if boss_enemy == enemy:
 		_mark_boss_defeated(enemy)
+
+@rpc("authority", "call_remote", "unreliable")
+func _sync_attack_visual(peer_id: int, enemy_id: int, direction: String, damage: float, is_ranged: bool, attack_color: Color) -> void:
+	var api := _network_api()
+	if api == null or not _is_network_game() or api.is_server():
+		return
+	if peer_id == api.get_unique_id():
+		# El atacante ya dibujó su propio efecto al ejecutar el ataque.
+		return
+	var enemy := _find_enemy_by_network_id(enemy_id)
+	if enemy == null or not is_instance_valid(enemy) or not enemy.is_inside_tree():
+		return
+	_show_hit_indicator(enemy, direction, damage)
+	if not is_ranged:
+		return
+	var source := remote_players.get(peer_id) as CharacterBody3D
+	if source == null or not is_instance_valid(source) or not source.is_inside_tree():
+		return
+	_show_ranged_projectile(enemy, attack_color, source)
 
 @rpc("any_peer", "call_remote", "unreliable")
 func _submit_player_transform(peer_id: int, new_position: Vector3, yaw: float) -> void:

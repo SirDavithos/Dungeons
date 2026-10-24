@@ -10,6 +10,10 @@ La escena principal actualmente apunta a una pantalla de inicio simple con estil
 
 Abre el proyecto en Godot 4.7.2 y pulsa Ejecutar.
 
+## Consola de desarrollo
+
+En builds de depuración, `F1` o `` ` `` abre la consola y `Esc` la cierra. `help` lista los comandos; `map`, `spawn`, `killall` y `heal` requieren ser el anfitrión o jugar en local. `give` añade objetos al inventario local, que todavía no se sincroniza en red.
+
 ## Organización del código
 
 Consulta [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) para el mapa de carpetas, responsabilidades e índice de funciones principales.

@@ -5,6 +5,7 @@ const CampaignDefinitionResource = preload("res://scripts/Campaign/Data/Campaign
 const MissionDefinitionResource = preload("res://scripts/Campaign/Data/MissionDefinition.gd")
 const CAMPAIGN_DIRECTORY: String = "res://resources/campaigns"
 const CAMPAIGN_PATH: String = "res://resources/campaigns/%s.tres"
+const MISSION_DIRECTORY: String = "res://resources/campaigns/missions"
 const MISSION_PATH: String = "res://resources/campaigns/missions/%s.tres"
 
 ## Campañas jugables ordenadas por nombre de archivo. Se descartan las que no
@@ -34,6 +35,21 @@ static func get_campaign(campaign_id: StringName) -> CampaignDefinition:
 	if not ResourceLoader.exists(path):
 		return null
 	return ResourceLoader.load(path) as CampaignDefinition
+
+static func get_missions() -> Array[MissionDefinition]:
+	var missions: Array[MissionDefinition] = []
+	var directory := DirAccess.open(MISSION_DIRECTORY)
+	if directory == null:
+		return missions
+	var file_names := directory.get_files()
+	file_names.sort()
+	for file_name in file_names:
+		if not file_name.ends_with(".tres"):
+			continue
+		var mission := ResourceLoader.load(MISSION_DIRECTORY + "/" + file_name) as MissionDefinition
+		if mission != null:
+			missions.append(mission)
+	return missions
 
 static func get_mission(mission_id: StringName) -> MissionDefinition:
 	var path := MISSION_PATH % String(mission_id)

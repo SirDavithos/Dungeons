@@ -58,6 +58,12 @@ static func get_all_definitions() -> Array[ItemDefinition]:
 	definitions.sort_custom(func(a: ItemDefinition, b: ItemDefinition) -> bool: return a.id < b.id)
 	return definitions
 
+static func get_item_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for definition in get_all_definitions():
+		ids.append(definition.id)
+	return ids
+
 static func create_instance(item_id: String) -> ItemInstance:
 	var definition := get_definition(item_id)
 	if definition == null:

@@ -83,7 +83,15 @@ estos seres empezaron a moldear este primer plano infinito, y cada uno moldeó f
 - unos goblins secuestraron mujeres del pueblo. y se pagará dinero a aquel que pueda regresarlas a salvo y que extermine a los goblins.
 - los goblins son unicamente machos, y secuestran mujeres para poder reproducirse.
 - adoran a un antiguo culto de los dragones, secuestran huevos de dragon y con mucha suerte a dragones jovenes o adultos, los amarran y realizan un ritual para devolverles su inteligencia. pero la naturaleza retorcida de los goblins corrompe a estos dragones.
-
+arañas = smoker
+lobo = hunter
+dragon = tank
+goblin cuerno/tambor ~ witch
+goblin secuestrador = jockey
+brujo o chanmán = spitter
+ = charger
+ = boomer
+- los enemigos especiales representan counters de estrategias que se desarrollan por los jugadores
 ### la torre del mago
 - un mago que empezó a experimentar con la magia arcana y quedó enloquecido, se encerró en una torre, y con magia la empezó a modificar y hacer crecer en altura.
 - dentro la torre esta se siente infinita
@@ -104,3 +112,12 @@ estos seres empezaron a moldear este primer plano infinito, y cada uno moldeó f
 ### el viaje al infierno.
 - un explorador ha descubierto una entrada a los anillos internos de la tierra
 
+## giros
+
+giros por clima u hora del día
+niebla de sangre: recibe daño cada cierto tiempo
+magia acumulada: todos puen elegir un poder mágico extra
+instrucción marcial: todos pueden hacer un poder marcial extra
+
+## especiales
+ brujo que interrumpe curaciones
