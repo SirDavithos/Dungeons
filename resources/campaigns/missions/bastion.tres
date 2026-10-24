@@ -6,5 +6,5 @@
 [resource]
 script = ExtResource("1")
 id = &"bastion"
-display_name = "La caída del bastión"
+name_key = "UI_MISSION_BASTION"
 scene = ExtResource("2")

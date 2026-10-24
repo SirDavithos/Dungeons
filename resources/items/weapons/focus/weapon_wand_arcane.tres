@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Items/ItemDefinition.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = "weapon_wand_arcane"
+name_key = "UI_ITEM_WAND"
+item_type = "weapon"
+slot_type = "weapon"
+weight = 0.8
+occupied_slots = 1
+icon_color = Color(0.35, 0.62, 0.95, 1)
+damage = 7.0
+attack_speed = 1.0
+attack_range = 14.0
+attack_mode = "arcane_focus"
+ammo_capacity = 0
+mana_cost = 8.0
+armor = 0.0
+max_durability = 55
+price_gold = 70

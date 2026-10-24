@@ -50,6 +50,8 @@ func _spawn_initial_guardians() -> void:
 		enemies.append(guardian)
 
 func _process(delta: float) -> void:
+	if not is_inside_tree() or player == null or not is_instance_valid(player) or not player.is_inside_tree():
+		return
 	# Los clientes no dirigen las fases del templo: reciben el estado del anfitrión.
 	if not _simulates_enemies():
 		super._process(delta)

@@ -3,9 +3,9 @@ extends Node3D
 
 const GameplayHUDSystem = preload("res://scripts/Gameplay/HUD/GameplayHUD.gd")
 const CampaignRouterSystem = preload("res://scripts/Campaign/CampaignRouter.gd")
+const CampaignCatalogSystem = preload("res://scripts/Campaign/CampaignCatalog.gd")
 const GameEnemySystemScript = preload("res://scripts/Gameplay/Enemies/GameEnemySystem.gd")
 const MissionFlowScript = preload("res://scripts/Gameplay/Missions/MissionFlow.gd")
-const ItemCatalogResource = preload("res://scripts/Systems/Inventory/ItemCatalog.gd")
 const GameVisualsScript = preload("res://scripts/Gameplay/Systems/GameVisuals.gd")
 
 @onready var camera_3d: Camera3D = $Camera3D
@@ -24,11 +24,20 @@ const MAX_LOBBY_ALLIES: int = 3
 const PARTY_MEMBER_REVIVE_HEALTH_RATIO: float = 0.35
 const PARTY_MEMBER_MAX_FALLS: int = 3
 const VOID_FALL_THRESHOLD: float = -10.0
+# Valores provisionales de recuperación de recurso: la regeneración espera un
+# margen tras gastar y se detiene al llenar la barra. Ajustar con pruebas.
+const RESOURCE_REGEN_DELAY: float = 3.0
+const MANA_REGEN_PER_SECOND: float = 4.0
+const ENERGY_REGEN_PER_SECOND: float = 5.0
 # El MTU de ENet es de 1392 bytes: los paquetes mayores se fragmentan y pierden
 # información, así que las instantáneas (enemigos y party) van por trozos.
 const NETWORK_SNAPSHOT_CHUNK_BYTES: int = 1000
 # Margen para detectar que el contador de lotes del anfitrión se reinició.
 const SNAPSHOT_BATCH_RESET_THRESHOLD: int = 1000
+const INVENTORY_SCENE_PATH: String = "res://scenes/Gameplay/Inventory.tscn"
+# Al cerrar con la misma tecla que abre, evitamos que el nivel reabra el
+# inventario en el mismo fotograma al reanudarse.
+const INVENTORY_REOPEN_GUARD_MS: int = 250
 
 @onready var world_label: Label3D = $Label3D
 
@@ -57,6 +66,11 @@ var player_health: float = 100.0
 var player_max_health: float = 100.0
 var player_mana: float = 0.0
 var player_max_mana: float = 0.0
+var player_energy: float = 100.0
+var player_max_energy: float = 100.0
+var player_resource_kind: String = "energy"
+var player_mana_regen_delay: float = 0.0
+var player_energy_regen_delay: float = 0.0
 var player_attack_power: float = 8.0
 var player_move_speed: float = 5.5
 var player_block_multiplier: float = 0.2
@@ -112,26 +126,26 @@ var temporary_buff_time: float = 0.0
 var game_camera: GameCamera = GameCamera.new()
 var wall_occlusion: GameWallOcclusion = GameWallOcclusion.new()
 var health_orb_system: GameHealthOrbs = GameHealthOrbs.new()
+var inventory_overlay: CanvasLayer
+var inventory_open: bool = false
+var inventory_reopen_guard_until: int = 0
 
 func _ready() -> void:
 	var scene_name = String(name)
 	var game_state = get_node_or_null("/root/GameState")
 	if scene_name == "GharokLevel":
 		current_mission_id = "gharok"
-		current_mission_name = "Minas de Gharok"
 		_play_level_music("res://extras/music/th06_08.wav")
 	elif scene_name == "BastionLevel":
 		current_mission_id = "bastion"
-		current_mission_name = "La caída del bastión"
 		_play_level_music("res://extras/music/th06_06.wav")
 	elif scene_name == "TempleLevel":
 		current_mission_id = "temple"
-		current_mission_name = "Pirámide del ritual"
 		_play_level_music("res://extras/music/th06_12.wav")
 	elif game_state != null:
 		current_mission_id = game_state.selected_mission_id if game_state.selected_mission_id != "" else current_mission_id
-		if game_state.selected_mission_name != "":
-			current_mission_name = game_state.selected_mission_name
+		current_mission_name = game_state.selected_mission_name
+	current_mission_name = _resolve_mission_name(current_mission_id, current_mission_name)
 	mission_total_waves = 4 if current_mission_id == "temple" else TOTAL_WAVES
 	if world_label == null:
 		world_label = Label3D.new()
@@ -177,16 +191,18 @@ func _play_level_music(path: String) -> void:
 		audio_manager.play_music(path)
 
 func _localized_mission_title() -> String:
-	match current_mission_id:
-		"bastion":
-			return tr("UI_MISSION_BASTION")
-		"gharok":
-			return tr("UI_MISSION_GHAROK")
-		"temple":
-			return tr("UI_TEMPLE_RITUAL_PYRAMID")
-	return current_mission_name
+	return _resolve_mission_name(current_mission_id, current_mission_name)
+
+## El nombre visible de la misión sale de su `MissionDefinition`; así una
+## campaña nueva no necesita entradas en `Game.gd`.
+func _resolve_mission_name(mission_id: String, fallback: String) -> String:
+	var mission := CampaignCatalogSystem.get_mission(StringName(mission_id))
+	var localized := CampaignCatalogSystem.mission_name(mission)
+	return localized if not localized.is_empty() else fallback
 
 func _is_network_game() -> bool:
+	if not is_inside_tree():
+		return false
 	var game_state = get_node_or_null("/root/GameState")
 	var room_manager = get_node_or_null("/root/RoomManager")
 	return (
@@ -217,11 +233,16 @@ func _simulates_enemies() -> bool:
 	return not _is_network_game() or _is_network_server()
 
 func _process(delta: float) -> void:
-	if player == null:
+	if inventory_open:
+		return
+	# Durante un cambio de escena el nivel puede recibir un último fotograma
+	# fuera del árbol. El jugador y su mundo ya no son válidos: no simular.
+	if not is_inside_tree() or player == null or not is_instance_valid(player) or not player.is_inside_tree():
 		return
 
 	_update_network_player_sync(delta)
 	_update_temporary_buffs(delta)
+	_update_player_resources(delta)
 	player_attack_cooldown = max(0.0, player_attack_cooldown - delta)
 	player_parry_timer = max(0.0, player_parry_timer - delta)
 	enemy_attack_timer = max(0.0, enemy_attack_timer - delta)
@@ -230,6 +251,8 @@ func _process(delta: float) -> void:
 		if ally != null and is_instance_valid(ally):
 			var ally_cooldown = float(ally.get_meta("attack_cooldown", 0.0))
 			ally.set_meta("attack_cooldown", max(0.0, ally_cooldown - delta))
+			if not ally.get_meta("network_player", false):
+				_update_actor_resources(ally, delta)
 			if ally.has_meta("blocking"):
 				ally.set_meta("blocking", bool(ally.get_meta("blocking", false)))
 
@@ -270,10 +293,51 @@ func _process(delta: float) -> void:
 	_follow_camera()
 	_update_hud()
 
+func _update_player_resources(delta: float) -> void:
+	if player.get_meta("downed", false) or player.get_meta("dead", false):
+		return
+	player_mana_regen_delay = maxf(0.0, player_mana_regen_delay - delta)
+	player_energy_regen_delay = maxf(0.0, player_energy_regen_delay - delta)
+	if player_mana_regen_delay <= 0.0 and player_mana < player_max_mana:
+		player_mana = minf(player_max_mana, player_mana + MANA_REGEN_PER_SECOND * delta)
+	if player_energy_regen_delay <= 0.0 and player_energy < player_max_energy:
+		player_energy = minf(player_max_energy, player_energy + ENERGY_REGEN_PER_SECOND * delta)
+
+func _update_actor_resources(actor: CharacterBody3D, delta: float) -> void:
+	if actor == null or not is_instance_valid(actor):
+		return
+	if actor.get_meta("downed", false) or actor.get_meta("dead", false):
+		return
+	var mana_delay := maxf(0.0, float(actor.get_meta("mana_regen_delay", 0.0)) - delta)
+	actor.set_meta("mana_regen_delay", mana_delay)
+	var mana := float(actor.get_meta("mana", 0.0))
+	var max_mana := float(actor.get_meta("max_mana", 0.0))
+	if mana_delay <= 0.0 and mana < max_mana:
+		actor.set_meta("mana", minf(max_mana, mana + MANA_REGEN_PER_SECOND * delta))
+	var energy_delay := maxf(0.0, float(actor.get_meta("energy_regen_delay", 0.0)) - delta)
+	actor.set_meta("energy_regen_delay", energy_delay)
+	var energy := float(actor.get_meta("energy", 0.0))
+	var max_energy := float(actor.get_meta("max_energy", 0.0))
+	if energy_delay <= 0.0 and energy < max_energy:
+		actor.set_meta("energy", minf(max_energy, energy + ENERGY_REGEN_PER_SECOND * delta))
+
+func _notify_actor_resource_spent(actor: CharacterBody3D, resource_kind: String) -> void:
+	if actor == null or not is_instance_valid(actor):
+		return
+	if actor == player:
+		if resource_kind == "mana":
+			player_mana_regen_delay = RESOURCE_REGEN_DELAY
+		elif resource_kind == "energy":
+			player_energy_regen_delay = RESOURCE_REGEN_DELAY
+		return
+	actor.set_meta("%s_regen_delay" % resource_kind, RESOURCE_REGEN_DELAY)
+
 func _follow_camera() -> void:
 	game_camera.follow(player)
 
 func _get_selected_character_data() -> Dictionary:
+	if not is_inside_tree():
+		return {}
 	var game_state = get_node_or_null("/root/GameState")
 	var manager = get_node_or_null("/root/CharacterManager")
 	if game_state == null or manager == null:
@@ -294,13 +358,20 @@ func _apply_selected_character_stats() -> void:
 		return
 	var max_health_value = float(data.get("max_health", 100))
 	var max_mana_value = float(data.get("max_mana", 80))
+	var max_energy_value = float(data.get("max_energy", 100))
 	var power_value = float(data.get("power", 10))
 	var resistance_value = float(data.get("resistance", 10))
+	var archetype = str(data.get("archetype", "físico")).to_lower()
 
+	player_resource_kind = "mana" if archetype in ["mágico", "magical"] else "energy"
 	player_max_health = max_health_value
 	player_health = clamp(float(data.get("health", max_health_value)), 0.0, player_max_health)
 	player_max_mana = max_mana_value
 	player_mana = clamp(float(data.get("mana", max_mana_value)), 0.0, player_max_mana)
+	player_max_energy = max_energy_value
+	player_energy = clamp(float(data.get("energy", max_energy_value)), 0.0, player_max_energy)
+	player_mana_regen_delay = 0.0
+	player_energy_regen_delay = 0.0
 	player_attack_power = 6.0 + (power_value * 0.8)
 	player_move_speed = CHARACTER_MOVE_SPEED
 	player_block_multiplier = max(0.15, 0.45 - (resistance_value * 0.02))
@@ -318,8 +389,8 @@ func _apply_selected_character_loadout() -> void:
 		if str(slot_name).begins_with("weapon_"):
 			inventory_system.equipped[slot_name] = null
 	for slot_name in loadout:
-		var item = ItemCatalogResource.create_item(str(loadout[slot_name]))
-		if item.is_empty() or not inventory_system.equip_item(item, str(slot_name)):
+		var item := ItemCatalog.create_instance(str(loadout[slot_name]))
+		if item == null or not inventory_system.equip_item(item, str(slot_name)):
 			push_warning("No se pudo equipar %s en %s" % [str(loadout[slot_name]), str(slot_name)])
 	controller.notify_inventory_changed()
 
@@ -329,6 +400,8 @@ func _get_total_waves_for_mission() -> int:
 	return TOTAL_WAVES
 
 func _handle_player_input(delta: float) -> void:
+	if not is_inside_tree() or player == null or not is_instance_valid(player) or not player.is_inside_tree():
+		return
 	if player.get_meta("downed", false) or player.get_meta("dead", false):
 		player.velocity.x = 0.0
 		player.velocity.z = 0.0
@@ -338,6 +411,8 @@ func _handle_player_input(delta: float) -> void:
 		player.move_and_slide()
 		return
 	_handle_quick_inventory_input()
+	if inventory_open:
+		return
 	if _handle_bandage_input(delta):
 		return
 	if _handle_interaction_input(delta):
@@ -378,8 +453,8 @@ func _handle_bandage_input(delta: float) -> bool:
 		_reset_bandage_progress()
 		return false
 	var healing_items = _get_quick_category_items(2)
-	var bandage = healing_items[0] if not healing_items.is_empty() else {}
-	if str(bandage.get("type", "")) != "bandage":
+	var bandage: ItemInstance = healing_items[0] if not healing_items.is_empty() else null
+	if bandage == null or bandage.get_item_type() != "bandage":
 		_reset_bandage_progress()
 		return false
 
@@ -397,10 +472,11 @@ func _handle_bandage_input(delta: float) -> bool:
 		bandage_target = target
 	bandage_active = true
 	bandage_progress += delta
-	var use_time = float(bandage.get("effects", {}).get("use_time", 2.0))
+	var effect := bandage.get_effect()
+	var use_time := effect.use_time if effect != null and effect.use_time > 0.0 else 2.0
 	_set_action_progress("UI_ACTION_USING_BANDAGE", bandage_progress / use_time)
 	if bandage_progress >= use_time:
-		var heal_amount = float(bandage.get("effects", {}).get("heal", 40.0))
+		var heal_amount := effect.heal if effect != null and effect.heal > 0.0 else 40.0
 		_heal_party_member(target, heal_amount)
 		_consume_quick_item(bandage)
 		status_label.text = tr("UI_BANDAGE_COMPLETED")
@@ -598,13 +674,13 @@ func _update_temporary_buffs(delta: float) -> void:
 		temporary_power_bonus = 0.0
 		temporary_speed_bonus = 0.0
 
-func _consume_quick_item(item: Dictionary) -> void:
+func _consume_quick_item(item: ItemInstance) -> void:
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller != null:
-		var shared_inventory = controller.get_inventory_system().inventory
-		var shared_index = shared_inventory.find(item)
+		var shared_chest = controller.get_inventory_system().chest
+		var shared_index = shared_chest.find(item)
 		if shared_index >= 0:
-			shared_inventory.remove_at(shared_index)
+			shared_chest.remove_at(shared_index)
 		controller.notify_inventory_changed()
 	var local_index = quick_inventory_items.find(item)
 	if local_index >= 0:
@@ -617,9 +693,62 @@ func _handle_quick_inventory_input() -> void:
 		if Input.is_action_just_pressed("quick_slot_%d" % (index + 1)):
 			_select_quick_category(index)
 	if Input.is_action_just_pressed("open_inventory"):
-		get_tree().change_scene_to_file("res://scenes/Gameplay/Inventory.tscn")
+		_open_inventory_overlay()
+
+# El inventario se abre encima del nivel y lo pausa. Cambiar de escena desde
+# `_process` dejaba al nivel procesando fuera del árbol y además perdía la
+# partida al volver. La pantalla comparte el mismo `Inventory.tscn` del lobby.
+func _open_inventory_overlay() -> void:
+	if inventory_open or not is_inside_tree():
+		return
+	if Time.get_ticks_msec() < inventory_reopen_guard_until:
+		return
+	var scene := load(INVENTORY_SCENE_PATH) as PackedScene
+	if scene == null:
+		push_error("No se pudo cargar el inventario: %s" % INVENTORY_SCENE_PATH)
+		return
+	var overlay = scene.instantiate()
+	if overlay == null:
+		return
+	if overlay.has_method("setup_gameplay_overlay"):
+		overlay.call("setup_gameplay_overlay", Callable(self, "_close_inventory_overlay"))
+	var layer := CanvasLayer.new()
+	layer.name = "InventoryOverlay"
+	layer.layer = 120
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	layer.add_child(overlay)
+	add_child(layer)
+	inventory_overlay = layer
+	inventory_open = true
+	var tree := get_tree()
+	if tree != null:
+		tree.paused = true
+
+func _close_inventory_overlay() -> void:
+	if not inventory_open:
+		return
+	inventory_open = false
+	inventory_reopen_guard_until = Time.get_ticks_msec() + INVENTORY_REOPEN_GUARD_MS
+	if inventory_overlay != null and is_instance_valid(inventory_overlay):
+		inventory_overlay.queue_free()
+	inventory_overlay = null
+	var tree := get_tree()
+	if tree != null:
+		tree.paused = false
+	_on_inventory_changed()
+
+func _exit_tree() -> void:
+	inventory_open = false
+	if inventory_overlay != null and is_instance_valid(inventory_overlay):
+		inventory_overlay.queue_free()
+	inventory_overlay = null
+	var tree := get_tree()
+	if tree != null:
+		tree.paused = false
 
 func _unhandled_input(event: InputEvent) -> void:
+	if inventory_open:
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_cycle_quick_inventory(1)
@@ -667,8 +796,11 @@ func _get_quick_category_items(category_index: int) -> Array:
 		return equipped_items
 	var matching_items: Array = []
 	var healing_item_taken := false
-	for item in quick_inventory_items:
-		var item_type = str(item.get("type", ""))
+	for entry in quick_inventory_items:
+		var item := entry as ItemInstance
+		if item == null:
+			continue
+		var item_type := item.get_item_type()
 		if category == "healing" and item_type == "bandage" and not healing_item_taken:
 			matching_items.append(item)
 			healing_item_taken = true
@@ -702,7 +834,7 @@ func _get_mouse_world_direction() -> Vector3:
 		return Vector3.FORWARD
 	return aim_direction.normalized()
 
-func _nearest_enemy() -> CharacterBody3D:
+func _nearest_enemy(max_distance: float = INF) -> CharacterBody3D:
 	var closest_enemy: CharacterBody3D = null
 	var closest_distance: float = INF
 	for enemy in enemies:
@@ -711,6 +843,8 @@ func _nearest_enemy() -> CharacterBody3D:
 		if not enemy.has_meta("alive") or not enemy.get_meta("alive", false):
 			continue
 		var distance = player.global_position.distance_to(enemy.global_position)
+		if distance > max_distance:
+			continue
 		if distance < closest_distance:
 			closest_distance = distance
 			closest_enemy = enemy
@@ -780,33 +914,42 @@ func _show_hit_indicator(enemy: CharacterBody3D, direction_name: String, damage:
 func _perform_attack() -> void:
 	if player_attack_cooldown > 0.0 or victory or defeat:
 		return
-	var active_weapon = _get_active_weapon()
-	if active_weapon.is_empty():
+	var active_weapon := _get_active_weapon()
+	if active_weapon == null:
 		status_label.text = tr("UI_NO_EQUIPPED_WEAPON")
 		return
 	var selected_data = _get_selected_character_data()
 	var archetype = str(selected_data.get("archetype", "físico")).to_lower()
 	var is_mage = archetype in ["mágico", "magical"]
-	var attack_mode = str(active_weapon.get("attack_mode", "melee"))
+	var attack_mode := active_weapon.get_attack_mode()
 	if attack_mode == "bow" and archetype not in ["físico", "physical"]:
 		status_label.text = tr("UI_BOW_REQUIRES_PHYSICAL")
 		return
 	var is_bow = attack_mode == "bow"
 	var is_magic_ranged = attack_mode == "arcane_focus" and is_mage
 	var is_ranged = is_bow or is_magic_ranged
-	var attack_range = float(active_weapon.get("attack_range", 2.8)) if is_ranged else 2.8
-	var aim_direction = _get_mouse_world_direction()
-	var target = _nearest_aimed_enemy(attack_range, aim_direction) if is_ranged else _nearest_enemy()
+	var attack_range := active_weapon.get_attack_range()
+	var aim_direction := _get_mouse_world_direction()
+	var target: CharacterBody3D = null
+	if is_ranged:
+		target = _nearest_aimed_enemy(attack_range, aim_direction)
+	else:
+		target = _nearest_enemy(attack_range)
 	if target == null:
-		status_label.text = tr("UI_AIM_ENEMY_IN_RANGE") if is_ranged else tr("UI_NO_TARGETS")
+		if is_ranged:
+			status_label.text = tr("UI_AIM_ENEMY_IN_RANGE")
+		elif _nearest_enemy() != null:
+			status_label.text = tr("UI_OUT_OF_RANGE")
+		else:
+			status_label.text = tr("UI_NO_TARGETS")
 		return
 	if player.global_position.distance_to(target.global_position) > attack_range:
 		status_label.text = tr("UI_OUT_OF_RANGE")
 		return
-	if is_bow and int(active_weapon.get("ammo", 0)) <= 0:
+	if is_bow and active_weapon.ammo <= 0:
 		status_label.text = tr("UI_NO_ARROWS")
 		return
-	var mana_cost = float(active_weapon.get("mana_cost", 0.0)) if is_magic_ranged else 0.0
+	var mana_cost = active_weapon.get_mana_cost() if is_magic_ranged else 0.0
 	if player_mana < mana_cost:
 		status_label.text = tr("UI_NOT_ENOUGH_MANA")
 		return
@@ -821,13 +964,14 @@ func _perform_attack() -> void:
 		hit_direction = "Trasero"
 	else:
 		hit_direction = "Lateral"
-	var weapon_damage = float(active_weapon.get("damage", 0.0))
+	var weapon_damage := active_weapon.get_damage()
 	var damage = (player_attack_power + temporary_power_bonus + weapon_damage) * _damage_multiplier_for_direction(hit_direction)
-	var attack_speed = float(active_weapon.get("attack_speed", 1.0))
+	var attack_speed := active_weapon.get_attack_speed()
 	if is_bow:
-		active_weapon["ammo"] = int(active_weapon.get("ammo", 0)) - 1
+		active_weapon.consume_ammo()
 	if mana_cost > 0.0:
-		player_mana -= mana_cost
+		player_mana = maxf(0.0, player_mana - mana_cost)
+		_notify_actor_resource_spent(player, "mana")
 	_degrade_item(active_weapon)
 	var health = float(target.get_meta("health", 12.0)) - damage
 	if _simulates_enemies():
@@ -839,14 +983,14 @@ func _perform_attack() -> void:
 			_request_enemy_damage.rpc_id(1, target_network_id, damage)
 	_show_hit_indicator(target, hit_direction, damage)
 	if is_ranged:
-		var projectile_color: Color = active_weapon.get("icon_color", Color.WHITE)
+		var projectile_color := active_weapon.get_icon_color()
 		_show_ranged_projectile(target, projectile_color)
 	player_attack_cooldown = 0.45 / max(0.25, attack_speed)
 	if is_bow:
 		status_label.text = tr("UI_ARROW_ATTACK_STATUS") % [
 			tr(_hit_direction_key(hit_direction)),
-			int(active_weapon.get("ammo", 0)),
-			int(active_weapon.get("max_ammo", 15)),
+			active_weapon.ammo,
+			active_weapon.get_max_ammo(),
 		]
 	elif is_magic_ranged:
 		status_label.text = tr("UI_SPELL_ATTACK_STATUS") % [tr(_hit_direction_key(hit_direction)), mana_cost]
@@ -884,48 +1028,53 @@ func _show_ranged_projectile(target: CharacterBody3D, color: Color, source: Char
 	tween.tween_property(projectile, "global_position", target_position, 0.18)
 	tween.tween_callback(projectile.queue_free)
 
-func _get_active_weapon() -> Dictionary:
+func _get_active_weapon() -> ItemInstance:
+	if not is_inside_tree():
+		return null
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller == null:
-		return {}
+		return null
 	var equipped = controller.get_inventory_system().equipped
 	var category = quick_inventory_categories[quick_inventory_category]
 	if category != "weapon_1" and category != "weapon_2":
 		category = "weapon_1"
 	for slot_name in equipped.keys():
 		if str(slot_name).begins_with(category) and equipped[slot_name] != null:
-			return equipped[slot_name]
-	return {}
+			return equipped[slot_name] as ItemInstance
+	return null
 
 func _get_equipped_armor_value() -> float:
+	if not is_inside_tree():
+		return 0.0
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller == null:
 		return 0.0
 	var total_armor := 0.0
-	var counted_items: Array = []
-	for item in controller.get_inventory_system().equipped.values():
-		if item != null and str(item.get("type", "")) in ["armor", "shield"] and not counted_items.has(item):
-			total_armor += float(item.get("armor", 0.0))
+	var counted_items: Array[ItemInstance] = []
+	for entry in controller.get_inventory_system().equipped.values():
+		var item := entry as ItemInstance
+		if item != null and item.get_item_type() in ["armor", "shield"] and not counted_items.has(item):
+			total_armor += item.get_armor()
 			counted_items.append(item)
 	return total_armor
 
 func _degrade_equipped_armor() -> void:
+	if not is_inside_tree():
+		return
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller == null:
 		return
-	var degraded_items: Array = []
-	for item in controller.get_inventory_system().equipped.values():
-		if item != null and str(item.get("type", "")) in ["armor", "shield"] and not degraded_items.has(item):
+	var degraded_items: Array[ItemInstance] = []
+	for entry in controller.get_inventory_system().equipped.values():
+		var item := entry as ItemInstance
+		if item != null and item.get_item_type() in ["armor", "shield"] and not degraded_items.has(item):
 			_degrade_item(item)
 			degraded_items.append(item)
 
-func _degrade_item(item: Dictionary) -> void:
-	if item == null or int(item.get("max_durability", 0)) <= 0:
+func _degrade_item(item: ItemInstance) -> void:
+	if item == null:
 		return
-	item["durability"] = max(0, int(item.get("durability", 0)) - 1)
-	if item["durability"] == 0:
-		item["damage"] = 0.0
-		item["armor"] = 0.0
+	item.degrade()
 
 
 func _start_parry() -> void:
@@ -976,11 +1125,11 @@ func _update_weapon_visual() -> void:
 	var weapon_cube = player.get_node_or_null("WeaponColorCube") as MeshInstance3D
 	if weapon_cube == null:
 		return
-	var active_weapon = _get_active_weapon()
-	weapon_cube.visible = not active_weapon.is_empty()
-	if active_weapon.is_empty():
+	var active_weapon := _get_active_weapon()
+	weapon_cube.visible = active_weapon != null
+	if active_weapon == null:
 		return
-	var weapon_color = active_weapon.get("icon_color", Color(0.2, 0.7, 1.0))
+	var weapon_color := active_weapon.get_icon_color()
 	if player_attack_cooldown > 0.0:
 		weapon_color = Color(1.0, 0.18, 0.08)
 	var material = weapon_cube.material_override as StandardMaterial3D
@@ -1479,6 +1628,12 @@ func _spawn_player() -> void:
 		controller.inventory_changed.connect(_on_inventory_changed)
 
 func _on_inventory_changed() -> void:
+	if not is_inside_tree():
+		return
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller != null:
+		quick_inventory_items = controller.get_inventory_system().chest.duplicate()
+	quick_consumable_index = 0
 	_update_player_equipment_visuals()
 	_update_weapon_visual()
 	_update_quick_inventory_hud()
@@ -1490,7 +1645,7 @@ func _update_player_equipment_visuals() -> void:
 	if controller == null:
 		return
 	var inventory_system = controller.get_inventory_system()
-	game_visuals.update_player_equipment_visuals(player, inventory_system.equipped, inventory_system.inventory)
+	game_visuals.update_player_equipment_visuals(player, inventory_system.equipped, inventory_system.chest)
 
 func _get_character_visual_scale(character_data: Dictionary) -> Vector3:
 	if character_data.has("scale"):
@@ -1581,12 +1736,21 @@ func _spawn_lobby_bots() -> void:
 		ally.set_meta("move_speed", CHARACTER_MOVE_SPEED)
 		ally.set_meta("attack_cooldown", 0.0)
 		ally.set_meta("blocking", false)
-		ally.set_meta("archetype", str(bot_data.get("archetype", "físico")).to_lower())
-		ally.set_meta("mana", float(bot_data.get("mana", bot_data.get("max_mana", 0.0))))
-		var ranged_weapon: Dictionary = {}
+		var bot_archetype := str(bot_data.get("archetype", "físico")).to_lower()
+		var bot_max_mana := float(bot_data.get("max_mana", 0.0))
+		var bot_max_energy := float(bot_data.get("max_energy", 100.0))
+		ally.set_meta("archetype", bot_archetype)
+		ally.set_meta("resource_kind", "mana" if bot_archetype in ["mágico", "magical"] else "energy")
+		ally.set_meta("max_mana", bot_max_mana)
+		ally.set_meta("mana", clampf(float(bot_data.get("mana", bot_max_mana)), 0.0, bot_max_mana))
+		ally.set_meta("max_energy", bot_max_energy)
+		ally.set_meta("energy", clampf(float(bot_data.get("energy", bot_max_energy)), 0.0, bot_max_energy))
+		ally.set_meta("mana_regen_delay", 0.0)
+		ally.set_meta("energy_regen_delay", 0.0)
+		var ranged_weapon: ItemInstance = null
 		for item_id in bot_data.get("loadout", {}).values():
-			var bot_weapon = ItemCatalogResource.create_item(str(item_id))
-			if str(bot_weapon.get("attack_mode", "")) in ["bow", "arcane_focus"]:
+			var bot_weapon := ItemCatalog.create_instance(str(item_id))
+			if bot_weapon != null and bot_weapon.get_attack_mode() in ["bow", "arcane_focus"]:
 				ranged_weapon = bot_weapon
 				break
 		ally.set_meta("ranged_weapon", ranged_weapon)
@@ -1615,10 +1779,10 @@ func _spawn_lobby_bots() -> void:
 		ally.set_meta("last_safe_position", player.global_position)
 		var bot_equipped: Dictionary = {}
 		for slot_name in bot_data.get("loadout", {}):
-			var bot_item = ItemCatalogResource.create_item(str(bot_data["loadout"][slot_name]))
-			if not bot_item.is_empty():
+			var bot_item := ItemCatalog.create_instance(str(bot_data["loadout"][slot_name]))
+			if bot_item != null:
 				bot_equipped[slot_name] = bot_item
-		game_visuals.update_player_equipment_visuals(ally, bot_equipped, bot_data.get("inventory", []))
+		game_visuals.update_player_equipment_visuals(ally, bot_equipped, [])
 		allied_bots.append(ally)
 
 func _sync_network_party_players() -> void:
@@ -1680,6 +1844,14 @@ func _spawn_remote_player(peer_id: int, player_info: Dictionary, character_data:
 	remote_actor.set_meta("fall_count", 0)
 	remote_actor.set_meta("health", float(character_data.get("max_health", 100.0)))
 	remote_actor.set_meta("max_health", float(character_data.get("max_health", 100.0)))
+	var remote_archetype := str(character_data.get("archetype", "físico")).to_lower()
+	var remote_max_mana := float(character_data.get("max_mana", 0.0))
+	var remote_max_energy := float(character_data.get("max_energy", 100.0))
+	remote_actor.set_meta("resource_kind", "mana" if remote_archetype in ["mágico", "magical"] else "energy")
+	remote_actor.set_meta("max_mana", remote_max_mana)
+	remote_actor.set_meta("mana", clampf(float(character_data.get("mana", remote_max_mana)), 0.0, remote_max_mana))
+	remote_actor.set_meta("max_energy", remote_max_energy)
+	remote_actor.set_meta("energy", clampf(float(character_data.get("energy", remote_max_energy)), 0.0, remote_max_energy))
 
 	var body_mesh := MeshInstance3D.new()
 	body_mesh.name = "BodyMesh"
@@ -2463,30 +2635,46 @@ func _use_quick_inventory_item(index: int) -> void:
 	var selected_item_index = quick_consumable_index if index == 3 else 0
 	if selected_item_index >= category_items.size():
 		selected_item_index = 0
-	var item = category_items[selected_item_index]
-	var item_type = str(item.get("type", ""))
+	var item: ItemInstance = category_items[selected_item_index]
+	var item_type := item.get_item_type()
 	if item_type not in ["potion", "scroll"]:
 		quick_inventory_message.text = tr("UI_QUICK_SLOT_SELECTED") % _localized_item_name(item)
 		return
-	_apply_temporary_item(item)
-	_consume_quick_item(item)
-	quick_inventory_message.text = tr("UI_QUICK_ITEM_USED") % _localized_item_name(item)
+	if _apply_consumable_effect(item):
+		_consume_quick_item(item)
+		quick_inventory_message.text = tr("UI_QUICK_ITEM_USED") % _localized_item_name(item)
+	else:
+		quick_inventory_message.text = tr("UI_CONSUMABLE_NO_EFFECT")
 
-func _localized_item_name(item: Dictionary) -> String:
-	var translation_key = ItemCatalog.get_item_name_translation_key(str(item.get("id", "")))
-	if translation_key.is_empty():
-		return str(item.get("name", tr("UI_ITEM_UNKNOWN")))
-	return tr(translation_key)
+func _localized_item_name(item: ItemInstance) -> String:
+	return item.get_display_name()
 
-func _apply_temporary_item(item: Dictionary) -> void:
-	var effects = item.get("effects", {})
-	temporary_power_bonus = float(effects.get("power", 0.0))
-	temporary_speed_bonus = float(effects.get("agility", 0.0)) * 0.15
-	temporary_buff_time = float(effects.get("duration", 0.0))
-	status_label.text = tr("UI_TEMPORARY_EFFECT_ACTIVE") % [
-		_localized_item_name(item),
-		temporary_buff_time,
-	]
+func _apply_consumable_effect(item: ItemInstance) -> bool:
+	if player.get_meta("downed", false) or player.get_meta("dead", false):
+		return false
+	var effect := item.get_effect()
+	if effect == null:
+		return false
+	var applied := false
+	if effect.heal > 0.0 and player_health < player_max_health:
+		_heal_party_member(player, effect.heal)
+		applied = true
+	if effect.mana > 0.0 and player_resource_kind == "mana" and player_mana < player_max_mana:
+		player_mana = minf(player_max_mana, player_mana + effect.mana)
+		applied = true
+	if effect.energy > 0.0 and player_resource_kind == "energy" and player_energy < player_max_energy:
+		player_energy = minf(player_max_energy, player_energy + effect.energy)
+		applied = true
+	if effect.power > 0.0 or effect.agility > 0.0:
+		temporary_power_bonus = effect.power
+		temporary_speed_bonus = effect.agility * 0.15
+		temporary_buff_time = effect.duration
+		status_label.text = tr("UI_TEMPORARY_EFFECT_ACTIVE") % [
+			_localized_item_name(item),
+			temporary_buff_time,
+		]
+		applied = true
+	return applied
 
 func _on_return_to_lobby() -> void:
 	if _is_network_game() and not _is_network_server():

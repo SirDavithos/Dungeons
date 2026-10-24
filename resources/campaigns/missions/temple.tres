@@ -6,5 +6,5 @@
 [resource]
 script = ExtResource("1")
 id = &"temple"
-display_name = "El templo olvidado"
+name_key = "UI_MISSION_TEMPLE"
 scene = ExtResource("2")

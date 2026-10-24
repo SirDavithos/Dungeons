@@ -8,6 +8,7 @@
 - corregir inconsistencias
 - trols/tantalos/ciclopes/gigantes son casi la mísma wea igual el ogro!!!!
 - llenar huecos
+- golem = bad, automata = god
 ## Las edades del mundo
 ### La primera era
 - el creador decició crear su obra maestra, orgulloso por ella hizo un plano infinito y empezó a moldear la piedra. sintiendose solo creó a los dioses menores y les otorgo parte de su poder a cada uno hasta que quedaron como iguales ante cada uno, pero él siempre conservó mayor poder.
@@ -56,8 +57,9 @@ estos seres empezaron a moldear este primer plano infinito, y cada uno moldeó f
 - este vortice hizo que la escencia del creador empezara a irse del mundo lentamente
 - los elfos y enanos perdieron su escencia inmortal primero, los enanos al llegar a cierta edad empezaron a volverse piedra, y los elfos más viejos se convirtieron en hojas, barro y madera.
 - las criaturas mágicas empezaron a perder sus capacidades.
+    -- Dani: Pienso en el final, dark souls 3 piensa en el final. synecdotche new york
 -- los dragones perdieron el habla y la consciencia. se convirtieron en bestias que causaron destrucción y al final volaron lejos de la civilización para vivir como animales salvajes en bosques montañas mares y cuevas.
--este proceso es realmente lento así que pasó mucho tiempo para notar el deterioro
+- este proceso es realmente lento así que pasó mucho tiempo para notar el deterioro
 
 ### donde estamos en el juego
 - se olvidaron muchos conocimientos y pasaron miles de años hasta que la civilización se alzó de nuevo.

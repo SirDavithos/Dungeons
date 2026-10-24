@@ -16,8 +16,18 @@ var gold_label: Label
 var character_button: Button
 var shop_button: Button
 var lobby_button: Button
+var items_scroll: ScrollContainer
+var gameplay_overlay: bool = false
+var close_callback: Callable
+
+# La misma pantalla se usa desde el lobby y como superposición de la partida.
+# En partida no debe cambiar de escena: el nivel queda pausado debajo.
+func setup_gameplay_overlay(on_close: Callable) -> void:
+	gameplay_overlay = true
+	close_callback = on_close
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller != null:
 		var game_state = get_node_or_null("/root/GameState")
@@ -35,22 +45,24 @@ func _ready() -> void:
 	$Margin/VBox.add_child(message_label)
 	_build_rpg_layout()
 	RpgScreenStyle.style_button(back_button)
-	back_button.visible = false
-	back_button.focus_mode = Control.FOCUS_NONE
+	back_button.visible = gameplay_overlay
+	back_button.focus_mode = Control.FOCUS_ALL if gameplay_overlay else Control.FOCUS_NONE
 	back_button.pressed.connect(_on_back_pressed)
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)
 	_apply_language_labels()
 	_refresh()
+	if gameplay_overlay:
+		back_button.call_deferred("grab_focus")
 
 func _on_language_changed(_locale_code: String) -> void:
 	_apply_language_labels()
 	_refresh()
 
 func _apply_language_labels() -> void:
-	title_label.text = tr("UI_EQUIPMENT_INVENTORY_TITLE")
-	back_button.text = tr("UI_BACK")
+	title_label.text = tr("UI_EQUIPMENT") if gameplay_overlay else tr("UI_EQUIPMENT_CHEST_TITLE")
+	back_button.text = tr("UI_RETURN_TO_GAME") if gameplay_overlay else tr("UI_BACK")
 	if preview_title != null:
 		preview_title.text = tr("UI_CHARACTER")
 	if preview_portrait != null:
@@ -96,11 +108,12 @@ func _build_rpg_layout() -> void:
 	equipment_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	equipment_scroll.add_child(right_equipment_slots)
 	body.add_child(equipment_scroll)
-	var items_scroll = ScrollContainer.new()
+	items_scroll = ScrollContainer.new()
 	items_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	items_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	items_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	items_scroll.add_child(right_items)
+	items_scroll.visible = not gameplay_overlay
 	body.add_child(items_scroll)
 	gold_label = Label.new()
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -119,19 +132,26 @@ func _build_rpg_layout() -> void:
 	nav.add_child(character_button)
 	nav.add_child(shop_button)
 	nav.add_child(lobby_button)
+	nav.visible = not gameplay_overlay
 	$Margin/VBox.add_child(nav)
-	character_button.grab_focus()
+	if not gameplay_overlay:
+		character_button.grab_focus()
 
 func _refresh() -> void:
+	if message_label != null:
+		message_label.text = ""
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller != null:
 		inventory_system = controller.get_inventory_system()
 	render_slots()
 	render_items()
-	capacity_label.text = tr("UI_INVENTORY_CAPACITY") % [
-		inventory_system.get_inventory_weight(),
-		inventory_system.bag_weight_limit,
-	]
+	if gameplay_overlay:
+		capacity_label.text = tr("UI_CHEST_LOBBY_ONLY")
+	else:
+		capacity_label.text = tr("UI_CHEST_CAPACITY") % [
+			inventory_system.get_chest_weight(),
+			inventory_system.chest_weight_limit,
+		]
 	var balance = RpgScreenStyle.get_selected_character()
 	gold_label.text = tr("UI_CURRENCY_BALANCE") % [
 		int(balance.get("gold", 0)),
@@ -156,17 +176,29 @@ func render_slots() -> void:
 func render_items() -> void:
 	for child in right_items.get_children():
 		child.queue_free()
-	var drop_area = InventoryDropArea.new()
-	drop_area.custom_minimum_size = Vector2(0.0, 52.0)
-	drop_area.item_dropped.connect(_on_unequip_drop)
+	# En partida el cofre no se abre: solo se gestiona el equipo puesto. El
+	# contenedor único se administra desde el lobby.
+	if gameplay_overlay:
+		return
+	# Arrastrar un objeto equipado aquí lo devuelve al cofre.
+	var unequip_drop = InventoryDropArea.new()
+	unequip_drop.setup(["equipped"])
+	unequip_drop.custom_minimum_size = Vector2(0.0, 52.0)
+	unequip_drop.item_dropped.connect(_on_unequip_drop)
 	var drop_label = Label.new()
 	drop_label.text = tr("UI_DROP_TO_UNEQUIP")
 	drop_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	drop_area.add_child(drop_label)
-	right_items.add_child(drop_area)
-	_add_section_label(tr("UI_CHARACTER_ITEMS"), right_items)
-	for item_index in range(inventory_system.inventory.size()):
-		_add_item_icon(inventory_system.inventory[item_index], "inventory", item_index)
+	unequip_drop.add_child(drop_label)
+	right_items.add_child(unequip_drop)
+	_add_section_label(tr("UI_CHEST_TITLE"), right_items)
+	if inventory_system.chest.is_empty():
+		var empty_label = Label.new()
+		empty_label.text = tr("UI_CHEST_EMPTY")
+		empty_label.modulate = Color(0.75, 0.72, 0.66)
+		right_items.add_child(empty_label)
+	else:
+		for item_index in range(inventory_system.chest.size()):
+			_add_item_icon(inventory_system.chest[item_index], "chest", item_index)
 
 func _add_section_label(text: String, parent: Control) -> void:
 	var label = Label.new()
@@ -174,15 +206,22 @@ func _add_section_label(text: String, parent: Control) -> void:
 	label.add_theme_font_size_override("font_size", 20)
 	parent.add_child(label)
 
-func _add_item_icon(item: Dictionary, source_container: String, item_index: int) -> void:
+func _add_item_icon(item: ItemInstance, source_container: String, item_index: int) -> void:
 	var icon = InventoryItemIcon.new()
 	icon.setup(item, source_container, item_index)
+	icon.item_activated.connect(_on_item_activated)
+	if source_container == "chest":
+		icon.tooltip_text = tr("UI_DOUBLE_CLICK_TO_EQUIP")
 	right_items.add_child(icon)
 
 func _on_item_dropped(slot_name: String, drag_data: Dictionary) -> void:
-	var item = drag_data.get("item", {})
-	var source_container = str(drag_data.get("source_container", ""))
+	var item := drag_data.get("item") as ItemInstance
+	if item == null:
+		return
+	var source_container := str(drag_data.get("source_container", ""))
 	var source_index = drag_data.get("source_index", -1)
+	if gameplay_overlay and source_container == "chest":
+		return
 	if source_container == "equipped":
 		inventory_system.unequip_slot(str(source_index))
 	if not inventory_system.equip_item(item, slot_name):
@@ -190,10 +229,40 @@ func _on_item_dropped(slot_name: String, drag_data: Dictionary) -> void:
 			inventory_system.equip_item(item, str(source_index))
 		_show_message("UI_SLOT_REJECTS_ITEM")
 		return
-	source_index = int(source_index)
-	if source_container == "inventory" and source_index >= 0 and source_index < inventory_system.inventory.size():
-		inventory_system.inventory.remove_at(source_index)
+	if source_container == "chest":
+		var chest_index := int(source_index)
+		if chest_index >= 0 and chest_index < inventory_system.chest.size() and inventory_system.chest[chest_index] == item:
+			inventory_system.chest.remove_at(chest_index)
+		else:
+			var found_index := inventory_system.chest.find(item)
+			if found_index >= 0:
+				inventory_system.chest.remove_at(found_index)
 	_notify_changed()
+
+func _on_item_activated(source_container: String, item_index: int) -> void:
+	if gameplay_overlay:
+		return
+	if source_container == "chest":
+		_try_equip_from_chest(item_index)
+
+# En el lobby, el doble clic sobre el cofre equipa en la primera ranura
+# compatible. El cofre es el único contenedor, así que no se mueve a ninguna
+# lista de inventario intermedia.
+func _try_equip_from_chest(item_index: int) -> void:
+	if gameplay_overlay:
+		return
+	if item_index < 0 or item_index >= inventory_system.chest.size():
+		return
+	var item := inventory_system.chest[item_index]
+	for slot_name in inventory_system.EQUIPMENT_SLOTS:
+		if not inventory_system.can_equip(item, slot_name):
+			continue
+		if not inventory_system.equip_item(item, slot_name):
+			continue
+		inventory_system.chest.remove_at(item_index)
+		_notify_changed()
+		return
+	_show_message("UI_ITEM_NOT_EQUIPPABLE")
 
 func _notify_changed() -> void:
 	var controller = get_node_or_null("/root/InventoryController")
@@ -207,15 +276,40 @@ func _show_message(translation_key: String) -> void:
 		message_label.text = tr(translation_key)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if gameplay_overlay and InputMap.has_action("open_inventory") and event.is_action_pressed("open_inventory"):
+		_mark_input_handled()
+		_on_back_pressed()
+		return
 	if event.is_action_pressed("ui_cancel"):
+		_mark_input_handled()
 		_on_back_pressed()
 
+# En el lobby, `_on_back_pressed()` cambia de escena y el nodo puede salir del
+# árbol antes de la siguiente línea. Hay que marcar el evento antes de cerrar.
+func _mark_input_handled() -> void:
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.set_input_as_handled()
+
 func _on_unequip_drop(drag_data: Dictionary) -> void:
-	var item = inventory_system.unequip_slot(str(drag_data.get("source_index", "")))
-	if item.is_empty():
+	if gameplay_overlay:
 		return
-	inventory_system.inventory.append(item)
+	if str(drag_data.get("source_container", "")) != "equipped":
+		return
+	var slot_name := str(drag_data.get("source_index", ""))
+	var item := inventory_system.equipped.get(slot_name) as ItemInstance
+	if item == null:
+		return
+	if not inventory_system.can_add_to_chest(item):
+		_show_message("UI_CHEST_FULL")
+		return
+	inventory_system.unequip_slot(slot_name)
+	inventory_system.chest.append(item)
 	_notify_changed()
 
 func _on_back_pressed() -> void:
+	if gameplay_overlay:
+		if close_callback.is_valid():
+			close_callback.call()
+		return
 	get_tree().change_scene_to_file("res://scenes/Campaign/Lobby.tscn")

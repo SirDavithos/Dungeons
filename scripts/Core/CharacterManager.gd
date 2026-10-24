@@ -3,6 +3,11 @@ extends Node
 const MAX_SLOTS: int = 4
 const SAVE_PATH: String = "user://characters.cfg"
 const SAVE_CHECK_INTERVAL: float = 1.0
+const PRESET_PATHS: Array[String] = [
+	"res://resources/characters/presets/aelrin.tres",
+	"res://resources/characters/presets/darian.tres",
+	"res://resources/characters/presets/torgrim.tres",
+]
 
 var pending_slot: int = -1
 var characters: Array = []
@@ -63,6 +68,9 @@ func _load_characters() -> bool:
 			push_error("Character save contains a slot that is not a Dictionary.")
 			return false
 	characters = stored_characters.duplicate(true)
+	for character in characters:
+		if character is Dictionary:
+			_normalize_character_data(character)
 	return true
 
 func save_now() -> void:
@@ -90,84 +98,36 @@ func restore_initial_data() -> void:
 	save_now()
 
 func _seed_default_characters() -> void:
-	var presets: Array = [
-		{
-			"name": "Aelrin",
-			"sex": "hombre",
-			"race": "elfo",
-			"archetype": "mágico",
-			"talent_tree_id": "elemental",
-			"face": 1,
-			"skin_tone": 1,
-			"hairstyle": 1,
-			"hair_color": 1,
-			"level": 1,
-			"max_health": 90,
-			"max_mana": 100,
-			"max_energy": 110,
-			"health": 90,
-			"mana": 100,
-			"energy": 110,
-			"resistance": 10,
-			"power": 14,
-			"agility": 18,
-			"loadout": {"weapon_1_1": "staff", "weapon_2_1": "short_sword"},
-			"color": Color(0.18, 0.85, 0.4),
-			"scale": Vector3(1.25, 1.25, 1.25),
-		},
-		{
-			"name": "Darian",
-			"sex": "hombre",
-			"race": "humano",
-			"archetype": "físico",
-			"talent_tree_id": "caballero",
-			"face": 1,
-			"skin_tone": 2,
-			"hairstyle": 2,
-			"hair_color": 2,
-			"level": 1,
-			"max_health": 100,
-			"max_mana": 80,
-			"max_energy": 100,
-			"health": 100,
-			"mana": 80,
-			"energy": 100,
-			"resistance": 10,
-			"power": 10,
-			"agility": 12,
-			"loadout": {"weapon_1_1": "longbow", "weapon_2_1": "greatsword"},
-			"color": Color(0.2, 0.5, 1.0),
-			"scale": Vector3(1.0, 1.0, 1.0),
-		},
-		{
-			"name": "Torgrim",
-			"sex": "hombre",
-			"race": "enano",
-			"archetype": "físico",
-			"talent_tree_id": "caballero",
-			"face": 1,
-			"skin_tone": 3,
-			"hairstyle": 3,
-			"hair_color": 3,
-			"level": 1,
-			"max_health": 110,
-			"max_mana": 0,
-			"max_energy": 80,
-			"health": 110,
-			"mana": 0,
-			"energy": 80,
-			"resistance": 18,
-			"power": 14,
-			"agility": 4,
-			"loadout": {"weapon_1_1": "hatchet", "weapon_1_2": "shield_wood", "weapon_2_1": "hatchet"},
-			"color": Color(0.45, 0.28, 0.14),
-			"scale": Vector3(0.8, 0.8, 0.8),
-		},
-	]
-
+	var presets := _load_presets()
 	for index in range(presets.size()):
 		if get_character(index) == null:
 			add_character(index, presets[index])
+
+func _load_presets() -> Array[Dictionary]:
+	var presets: Array[Dictionary] = []
+	for path in PRESET_PATHS:
+		if not ResourceLoader.exists(path):
+			push_error("Character preset not found at '%s'." % path)
+			continue
+		var preset := ResourceLoader.load(path) as CharacterPreset
+		if preset == null:
+			push_error("Resource at '%s' is not a CharacterPreset." % path)
+			continue
+		for error in preset.validate():
+			push_error("CharacterPreset '%s' (%s): %s." % [preset.id, path, error])
+		presets.append(preset.to_character_dict())
+	return presets
+
+## Normaliza datos antiguos: ids del catálogo anterior y perfiles sin kit.
+func _normalize_character_data(character: Dictionary) -> void:
+	if not character.has("starting_kit_path"):
+		character["starting_kit_path"] = StartingKit.DEFAULT_PATH
+	var loadout = character.get("loadout", {})
+	if loadout is Dictionary:
+		var normalized_loadout: Dictionary = {}
+		for slot_name in loadout:
+			normalized_loadout[slot_name] = ItemCatalog.resolve_id(str(loadout[slot_name]))
+		character["loadout"] = normalized_loadout
 
 func get_character(slot_index: int):
 	if slot_index < 0 or slot_index >= MAX_SLOTS:
@@ -182,6 +142,7 @@ func add_character(slot_index: int, data: Dictionary) -> void:
 	while characters.size() < MAX_SLOTS:
 		characters.append(null)
 	characters[slot_index] = data.duplicate(true)
+	_normalize_character_data(characters[slot_index])
 	if not _suspend_saves:
 		save_now()
 

@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="CharacterPreset" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/Character/CharacterPreset.gd" id="1_preset"]
+[ext_resource type="Resource" path="res://resources/characters/kits/default_kit.tres" id="2_kit"]
+
+[resource]
+script = ExtResource("1_preset")
+id = "aelrin"
+display_name = "Aelrin"
+sex = "hombre"
+race = "elfo"
+archetype = "mágico"
+talent_tree_id = "elemental"
+face = 1
+skin_tone = 1
+hairstyle = 1
+hair_color = 1
+visual_color = Color(0.18, 0.85, 0.4, 1)
+visual_scale = Vector3(1.25, 1.25, 1.25)
+level = 1
+max_health = 90
+max_mana = 100
+max_energy = 110
+health = 90
+mana = 100
+energy = 110
+resistance = 10
+power = 14
+agility = 18
+loadout = {
+"weapon_1_1": "weapon_staff_arcane",
+"weapon_2_1": "weapon_sword_short"
+}
+starting_kit = ExtResource("2_kit")

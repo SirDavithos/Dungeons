@@ -44,8 +44,8 @@ static func advance_to_next_mission(game_state: Node) -> Resource:
 	return CampaignCatalogResource.get_mission(mission_id)
 
 static func _select_mission(game_state: Node, mission_id: StringName) -> void:
-	var mission = CampaignCatalogResource.get_mission(mission_id)
+	var mission := CampaignCatalogResource.get_mission(mission_id)
 	if mission == null:
 		return
 	game_state.selected_mission_id = String(mission.id)
-	game_state.selected_mission_name = mission.display_name
+	game_state.selected_mission_name = TranslationServer.translate(mission.name_key)

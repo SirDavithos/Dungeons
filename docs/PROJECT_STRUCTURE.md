@@ -14,6 +14,7 @@ extras/                         Contenido opcional: galería, lore, música y co
 mods/                           Paquetes de mods por ID, con manifiesto y contenido
 resources/                      Definiciones y recursos de contenido por dominio
   campaigns/                    Campañas y misiones en formato .tres
+  difficulties/                 Perfiles de dificultad en formato .tres
   ui/                           Tema compartido de la interfaz y estilos base
 translations/                    Catálogos CSV de traducción; claves estables por idioma
 scenes/                         Escenas Godot organizadas por flujo o dominio
@@ -26,8 +27,9 @@ scenes/                         Escenas Godot organizadas por flujo o dominio
     ModsManager.tscn             Administrador de mods (objetivo, aún no implementado)
 scripts/                        Código GDScript organizado por responsabilidad
   Campaign/                     Catálogo, definición y router de campaña
-    Data/                       Definiciones de campaña, misión y eventos
+    Data/                       Definiciones de campaña, misión y dificultad
   Character/                    Datos y flujo de personajes
+    CharacterPreset.gd          Plantilla .tres de los perfiles de prueba
   Core/                         Estado global, servicios de sesión y LocalizationManager
     CharacterManager.gd         Perfiles persistidos en user://characters.cfg
     GameState.gd                Campaña/dificultad y Extras persistidos en user://
@@ -36,7 +38,6 @@ scripts/                        Código GDScript organizado por responsabilidad
       GameDirector.gd           Director del juego: presión, horda, dieta de amenaza y decisiones de spawn
       GameModeDefinition.gd     Definición de arena, versus u otro modo
       DirectorProfile.gd        Perfil de ritmo, presión y composición de especials
-      DifficultyDefinition.gd   Perfil de dificultad: fácil, normal, difícil, experto
       MatchRules.gd             Reglas de victoria, equipos, duración y objetivos
     Enemies/                    IA, fábrica/spawn y tipos de enemigo
       EnemySpecialRole.gd       Roles de apoyo: grabber, horde-puller, disruptor, igniter, tank
@@ -47,13 +48,26 @@ scripts/                        Código GDScript organizado por responsabilidad
   Menu/                         Menús y configuración
   Multiplayer/                  Descubrimiento LAN, transporte ENet e interfaz/coordinación de salas
   Systems/                      Sistemas compartidos del juego
-    InventoryController.gd      Inventario/equipo activo y persistencia por perfil
-    Inventory/                  Catálogo, datos y widgets del inventario
+    InventoryController.gd      Cofre/equipo activo y persistencia por perfil
+    InventorySystem.gd          Reglas del cofre, equipo, peso y guardado
+    Inventory/                  Widgets de inventario y equipo
+      InventoryItemIcon.gd
+      InventorySlotControl.gd
+    Items/                      Definición, instancia, efectos y catálogo de objetos
+      ItemDefinition.gd
+      ItemInstance.gd
+      ItemEffect.gd
+      ItemCatalog.gd
+      StartingKit.gd
+    Shop/                       Pantalla de tienda y surtido por recursos
+      Shop.gd
+      ShopStock.gd
     CurrencySystem.gd           Conversión y normalización de oro, plata y cobre
     Mods/                       Descubrimiento, manifiestos, carga y compatibilidad de mods
     Extras/                     Lectura y validación del catálogo de extras
       ExtrasCatalog.gd          Carga extras/catalog/catalog.json
   UI/                           Controles reutilizables sin reglas de dominio
+    DifficultySeal.gd           Sello de dificultad dibujado por código (pergamino de campaña)
 ```
 
 `project.godot` declara los autoloads globales: `LocalizationManager`, `GameState`, `CharacterManager`, `AudioManager`, `MenuTheme`, `RoomManager` e `InventoryController`. Si se añade o elimina uno, actualizar este mapa y revisar quién depende de él.
@@ -62,7 +76,7 @@ scripts/                        Código GDScript organizado por responsabilidad
 
 El idioma se selecciona en Ajustes y lo administra `LocalizationManager.gd`, que configura `TranslationServer` y persiste el locale en `user://settings.cfg`. Los locales iniciales son `es` (Español) y `en` (English). `GameState.language` conserva una propiedad compatible para los scripts existentes; los textos nuevos deben usar claves estables con `tr("UI_KEY")` y sus traducciones deben agregarse a `translations/ui.csv`, no mediante condicionales por idioma en cada pantalla. Migrar los textos existentes por módulos, sin mezclar claves de traducción con IDs de contenido o de guardado.
 
-Para la estructura propuesta de objetos, recursos `.tres` y personalización, consultar [docs/CONTENT_ARCHITECTURE.md](CONTENT_ARCHITECTURE.md). Esa guía separa el destino de la arquitectura de las carpetas que ya existen hoy.
+Para la estructura propuesta de objetos, recursos `.tres` y personalización, consultar [docs/CONTENT_ARCHITECTURE.md](CONTENT_ARCHITECTURE.md). El catálogo de objetos, los kits, los presets y el surtido de tienda ya están implementados como recursos; esa guía sigue separando lo existente del destino de apariencia, habilidades y talentos.
 
 Dentro de `assets/models/`, mantener las piezas cosméticas de personajes separadas de los modelos de enemigos. Los actores enemigos compuestos pertenecen a `scenes/Gameplay/Actors/Enemies/`.
 
@@ -70,29 +84,36 @@ Dentro de `assets/models/`, mantener las piezas cosméticas de personajes separa
 
 La estructura ya no está centrada en un único `Game.gd` con toda la lógica. El estado actual del prototipo es:
 
-- `CampaignCatalog.gd` carga campañas, misiones y eventos desde `resources/campaigns/*.tres`.
+- `CampaignCatalog.gd` carga campañas y misiones desde `resources/campaigns/*.tres` y `resources/campaigns/missions/*.tres`. Una campaña sin misiones se descarta para que el tablero no muestre un pergamino vacío.
 - `CampaignRouter.gd` selecciona la campaña activa, encuentra la misión actual y avanza al siguiente nivel.
-- `GameState.gd` conserva `active_campaign_id`, `campaign_mission_index`, `selected_mission_id`, `current_mode`, `selected_difficulty_id` y el personaje seleccionado en `user://game_progress.cfg`. La campaña actual se persiste, pero todavía no hay historial de misiones completadas ni reglas completas de reanudación.
-- `CharacterManager.gd` carga y guarda los perfiles en `user://characters.cfg`; `InventoryController.gd` mantiene el inventario y equipo activos por perfil. La tienda notifica los cambios para persistir las compras junto con el oro.
-- La pantalla de selección ofrece restaurar los perfiles, inventarios, progreso y desbloqueos iniciales del prototipo con confirmación; el guardado de idioma y ajustes es independiente y no se borra.
+- `MissionsBoard.gd` es la única pantalla de selección: muestra las campañas como anuncios de pergamino y, al abrir una, permite elegir nivel (números romanos) y dificultad (sellos). La elección vuelve al lobby; `Lobby.gd` arranca la campaña guardada en `GameState.selected_campaign_id`.
+- `DifficultyCatalog.gd` carga los perfiles de `resources/difficulties/*.tres`; cada `DifficultyDefinition` declara su `name_key` y `seal_count`. La dificultad todavía no altera el gameplay.
+- `GameState.gd` conserva `active_campaign_id`, `campaign_mission_index`, `selected_campaign_id`, `selected_mission_id`, `current_mode`, `selected_difficulty_id` y el personaje seleccionado en `user://game_progress.cfg`. La campaña actual se persiste, pero todavía no hay historial de misiones completadas ni reglas completas de reanudación.
+- `CharacterManager.gd` carga y guarda los perfiles en `user://characters.cfg`; `InventoryController.gd` mantiene el cofre y el equipo activos por perfil. La tienda notifica los cambios para persistir las compras junto con el oro.
+- El contenido de objetos es data-driven: `ItemCatalog.gd` escanea `resources/items/**/*.tres` y registra cada `ItemDefinition` por id; `resources/characters/kits/default_kit.tres` define el cofre/equipo inicial, `resources/shop/bastion_stock.tres` el surtido de la tienda y `resources/characters/presets/*.tres` los tres perfiles de prueba. Añadir un objeto no requiere editar un `match` ni los consumidores.
+- La pantalla de selección ofrece restaurar los perfiles, cofres, progreso y desbloqueos iniciales del prototipo con confirmación; el guardado de idioma y ajustes es independiente y no se borra.
 - El bucle cooperativo local trata al jugador controlado y a los bots como miembros de una misma party: `Game.gd` aplica `downed`/`critical`/`dead`, levantamiento, curación con vendas y derrota por caída; `GameEnemySystem.gd` ejecuta la IA y el rescate de bots. `RoomManager.gd` ofrece sesiones ENet sobre LAN/IP, anuncio/descubrimiento UDP, roster/readiness del lobby y transición compartida a misión. En el lobby online los bots del anfitrión ocupan slots de party y un peer entrante reemplaza primero un bot; Gameplay recibe perfiles de bots y réplicas visuales de peers con posición/orientación sincronizadas. En la primera etapa de autoridad de red, el anfitrión simula enemigos, oleadas y estado de misión, y replica spawn, posición, salud, muerte y jefe a los clientes; los clientes desactivan su propio spawn/IA y envían al anfitrión las peticiones de daño de sus ataques. Salud de jugadores, estados `downed`/`critical`/`dead`, ataques enemigos contra clientes, inventario, objetos e interacción todavía no tienen autoridad/sincronización de red completa ni hay voz. Steam lobbies/P2P quedan pendientes de integrar Steamworks.
 - `RoomManager.gd` recibe anuncios LAN por UDP en el puerto `24562` y aloja/acepta conexiones ENet en el puerto configurable (por defecto `24561`). El descubrimiento depende de que el cortafuegos permita UDP en la LAN; conexiones fuera de la red local requieren compartir la IP pública y configurar la redirección del puerto ENet. El descubrimiento LAN no sustituye un directorio público ni el transporte P2P de Steam.
 - `RoomManager.party_slots` conserva los cuatro puestos de party como jugadores, bots o slots abiertos/cerrados; `room_players` representa solo peers conectados. La unión toma primero un slot de bot y conserva la definición del bot para poder restaurar ese slot si el peer se desconecta antes de terminar la sesión.
 - `MenuTheme.gd` aplica la fuente global a los controles existentes y a los que se añaden al árbol. Para procesar nodos nuevos de forma diferida conserva su `instance_id` y vuelve a resolverlo al ejecutarse; si el nodo ya fue liberado, no intenta acceder a una referencia inválida.
-- `Game.gd` sigue siendo el coordinador de nivel, pero delega en `GameDirector.gd`, `GameEnemySystem.gd`, `MissionFlow.gd`, `GameplayHUD.gd` y `GameVisuals.gd`.
+- `Game.gd` sigue siendo el coordinador de nivel, pero delega en `GameDirector.gd`, `GameEnemySystem.gd`, `MissionFlow.gd`, `GameplayHUD.gd` y `GameVisuals.gd`. También aplica la regeneración acotada de maná/energía del jugador y de los bots, y consume los efectos de las pociones de vida, maná y energía.
 - `GameDirector.gd` lee la presión del equipo, el estado del objetivo y la composición del mapa para decidir spawns, reglas por oleada y aparición de specials según el `GameModeDefinition` activo y la `DifficultyDefinition` seleccionada.
-- `DifficultyDefinition.gd` encapsula la progresión de dificultad (`easy`, `normal`, `hard`, `expert`); el Director aplica multiplicadores de salud, daño, presión y recompensas sobre la base del modo.
+- `DifficultyDefinition.gd` (en `scripts/Campaign/Data/`) es el perfil compartido de dificultad (`easy`, `normal`, `advanced`, `expert`, `lunatic`) y hoy solo aporta presentación (`name_key`, `seal_count`); el futuro Director aplicará multiplicadores de salud, daño, presión y recompensas sobre la base del modo.
 - `ExtrasCatalog.gd` valida y carga los metadatos de lore, galería y música desde `extras/catalog/catalog.json`; `GameState.gd` conserva los IDs descubiertos en `user://extras_unlocked.cfg`. El guardado actual es global a la instalación, no por personaje, y los eventos de mundo para descubrir contenido aún no están integrados.
 - `GameVisuals.gd` crea y actualiza los elementos visuales del personaje: cuerpo, indicador de dirección, salud de aliados y cubo de color del arma.
 - `GameEnemySystem.gd` se encarga de generar hordas, elite/specials y agentes de tipos de enemigo, con roles como `grabber`, `tank`, `horde_puller` o `disruptor`.
 
-La estructura de campaña separa giros globales de eventos locales y convierte cada misión en una secuencia de segmentos del nivel. Cada `CampaignDefinition` debe seguir este esquema:
+La estructura de campaña separa giros globales de eventos locales y convierte cada misión en una secuencia de segmentos del nivel. La implementación actual de `CampaignDefinition` usa:
 
-- `campaign_id`, `title`, `ambientación`, `difficulty_tier`, `mode_id`, `twist_id` (opcional) y `mission_order`.
-- `MissionDefinition` incluye `mission_id`, `scene_path`, `mission_type`, `objective`, `segment_sequence` y `event_sequence`.
-- `LevelEventDefinition` configura un evento local reutilizable (Crescendo, Gauntlet, Scavenge/Search o Climax/Escape) con su activador, fases, spawns, objetivo y condición de salida.
-- `CampaignTwistDefinition` define un modificador de gameplay de alcance de campaña; no define oleadas, búsqueda, puzles, parkour, climax ni rescates.
-- `GameModeDefinition` define si la partida es `arena` o `versus` y sus reglas de equipo, objetivo y victoria.
+- `id`, `name_key`, `description_key` y `missions` (orden de los IDs de misión). Nombre y descripción son claves de `translations/ui.csv`.
+- `MissionDefinition` usa `id`, `name_key` y `scene`; la escena es la única referencia al nivel y el nombre visible sale de la clave.
+- `DifficultyDefinition` (en `scripts/Campaign/Data/`) usa `id`, `name_key` y `seal_count`; los cinco perfiles viven en `resources/difficulties/`.
+
+El destino de campaña sigue separando estas capas, todavía no implementadas (no preloadearlas):
+
+- `LevelEventDefinition`: evento local reutilizable (Crescendo, Gauntlet, Scavenge/Search o Climax/Escape) con activador, fases, spawns, objetivo y condición de salida.
+- `CampaignTwistDefinition`: modificador de gameplay de alcance de campaña; no define oleadas, búsqueda, puzles, parkour, climax ni rescates.
+- `GameModeDefinition`: si la partida es `arena` o `versus` y sus reglas de equipo, objetivo y victoria.
 
 Regla práctica: puzzles, parkour, climax, holdout, gauntlet y exploración son segmentos del nivel. Los “descansos” representan el cierre del nivel o la transición entre misiones; no son giros ni mecánicas de juego activas. La primera campaña no tendrá giro (`twist_id = none`). El mismo evento de nivel puede ejecutarse con o sin giro; ambas capas se pueden configurar independientemente.
 
@@ -104,11 +125,12 @@ El sistema de mods previsto mantiene el catálogo/carga en `scripts/Systems/Mods
 
 ## Sistema de armas, mochila y intercambio
 
-El flujo de armas debe seguir una separación clara entre dato, instancia y presentación:
+El flujo de armas sigue una separación clara entre dato, instancia y presentación:
 
-- `ItemDefinition` describe la arma: ID, daño, velocidad, rango, peso, slot compatible, durabilidad máxima y referencia visual.
-- `ItemInstance` guarda la copia real que el personaje tiene: durabilidad actual, daño acumulado, estado de desgaste, si está equipada o rota, y si pertenece al inventario o a un pickup en el mundo.
-- `InventorySystem` valida la capacidad, la compatibilidad de slots y el intercambio.
+- `ItemDefinition` (`.tres` bajo `resources/items/`) describe el objeto: id namespaced, clave de nombre, tipo, slot, daño, velocidad, rango, peso, durabilidad máxima, precio y efecto opcional.
+- `ItemInstance` guarda la copia real que el personaje tiene: referencia a la definición, durabilidad actual, munición, cantidad y estado roto; nunca modifica la definición compartida.
+- `ItemCatalog` resuelve ids (incluidos los alias de guardados antiguos) y crea instancias; `InventorySystem` valida la capacidad, la compatibilidad de slots y el intercambio. El cofre es el único contenedor, con su propio límite de peso, y se guarda por perfil; el antiguo campo `inventory` se migra a `chest`. El cofre se gestiona en el lobby; la superposición de partida (`I`) muestra solo el equipo puesto y no permite abrir el cofre.
+- `ShopStock`, `StartingKit` y `CharacterPreset` eligen qué ids se venden, con qué equipo empieza un perfil y qué loadout lleva; los datos concretos siguen en cada `ItemDefinition`.
 - `GameVisuals.gd` y el socket del personaje manipulan el mesh 3D del arma, sin tocar los stats del objeto.
 
 El flujo de intercambio tiene que seguir la lógica de “apuntar y recoger”:
@@ -144,9 +166,12 @@ Esto permite que la colección de armas sea más parecida a un sistema de “tom
 | Resuelve daño, estados, habilidades y reacciones compartidas entre actores | `scripts/Gameplay/Combat/` | `DamageResolver.gd`, `StatusEffectController.gd`, `ActorReactionController.gd`, `ActorAnimationAdapter.gd`, `AbilityExecutor.gd`, `TalentController.gd` |
 | Es una regla exclusiva de un nivel | Script de ese nivel en `scripts/Gameplay/` | `BastionLevel.gd`, `GharokLevel.gd`, `TempleLevel.gd` |
 | Define campañas, misiones y eventos reutilizables | `scripts/Campaign/Data/` | `CampaignDefinition.gd`, `MissionDefinition.gd`, `LevelEventDefinition.gd`, `CampaignTwistDefinition.gd` |
-| Es lógica compartida del inventario/tienda | `scripts/Systems/` o `scripts/Systems/Inventory/` | `InventorySystem.gd`, `ItemCatalog.gd`, `Shop.gd` |
+| Define datos inmutables, instancias, efectos y catálogo de objetos | `scripts/Systems/Items/` | `ItemDefinition.gd`, `ItemInstance.gd`, `ItemEffect.gd`, `ItemCatalog.gd`, `StartingKit.gd` |
+| Implementa la pantalla y el surtido de la tienda | `scripts/Systems/Shop/` | `Shop.gd`, `ShopStock.gd` |
+| Es lógica compartida del inventario y sus widgets | `scripts/Systems/InventorySystem.gd`, `scripts/Systems/Inventory/` | `InventorySystem.gd`, `InventoryItemIcon.gd`, `InventorySlotControl.gd` |
 | Convierte y presenta monedas | `scripts/Systems/CurrencySystem.gd` | `add_coins()`, `normalize()`, `can_afford()`, `spend()` |
 | Es un control genérico, reutilizable y sin reglas de dominio | `scripts/UI/` | `InventoryDropArea.gd`, `RpgScreenStyle.gd` |
+| Define contenido editable de objetos, kits, presets o surtido | `resources/items/`, `resources/characters/`, `resources/shop/` | `weapon_sword_short.tres`, `default_kit.tres`, `aelrin.tres`, `bastion_stock.tres` |
 | Es el árbol, layout, geometría fija o punto de entrada de una escena | `scenes/<dominio>/` | `PlayerSpawn`, `Floor`, `GharokFinalRoom`, `RitualBase` |
 
 **Reglas prácticas**
@@ -171,6 +196,7 @@ El refactor ya ha dejado implantadas varias extracciones clave:
 - La IA y spawns de enemigos están encapsulados en `GameEnemySystem.gd`.
 - El HUD de partida vive en `GameplayHUD.gd`.
 - El visual de arma/cubo en jugador y enemigos se recrea con `GameVisuals.gd` y el sistema de enemigos, evitando que desaparezca durante la actualización visual.
+- El catálogo de objetos es data-driven: `ItemCatalog.gd` indexa los `ItemDefinition` de `resources/items/`, `InventorySystem`/`Shop`/`Game.gd` consumen `ItemInstance` y los kits, presets y surtido viven en `.tres`.
 
 Todavía no está todo migrado a una arquitectura totalmente limpia: `Game.gd` sigue manejando parte de la geometría y del ciclo de juego, y la geometría fija de algunos niveles puede seguir repartida entre escena y runtime. La intención es mantener la estructura modular ya aplicada y seguir reduciendo la dependencia directa de `Game.gd` sin romper el flujo de prototipo.
 
@@ -180,13 +206,13 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 
 | Funcionalidad | Archivo y funciones principales |
 | --- | --- |
-| Carga y selección de campañas/misiones | [`CampaignCatalog.gd`](../scripts/Campaign/CampaignCatalog.gd), [`CampaignRouter.gd`](../scripts/Campaign/CampaignRouter.gd): `get_campaigns()`, `start_campaign()`, `advance_to_next_mission()` |
+| Carga y selección de campañas/misiones | [`CampaignCatalog.gd`](../scripts/Campaign/CampaignCatalog.gd), [`CampaignRouter.gd`](../scripts/Campaign/CampaignRouter.gd): `get_campaigns()`, `get_mission()`, `start_campaign()`, `advance_to_next_mission()` |
 | Estado y persistencia de campaña | [`GameState.gd`](../scripts/Core/GameState.gd): `save_game_progress()`, `restore_initial_game_data()` |
 | Perfiles persistidos | [`CharacterManager.gd`](../scripts/Core/CharacterManager.gd): `save_now()`, `restore_initial_data()` |
-| Selección y persistencia de dificultad | [`DifficultySelection.gd`](../scripts/Campaign/DifficultySelection.gd): `_select_difficulty()`, `_update_selection_style()` |
+| Selección y persistencia de dificultad | [`DifficultyCatalog.gd`](../scripts/Campaign/DifficultyCatalog.gd), [`MissionsBoard.gd`](../scripts/Campaign/MissionsBoard.gd): `get_difficulties()`, `normalize_id()`, `_select_difficulty()` |
 | Selección, aplicación y persistencia del idioma | `scripts/Core/LocalizationManager.gd`: `set_language_name()`, `set_locale()`, `get_language_names()` |
 | Aplicación de la fuente común a la UI | [`MenuTheme.gd`](../scripts/Menu/MenuTheme.gd): `_on_node_added()`, `_apply_font_to_added_node()`, `_apply_font_to_tree()` |
-| Perfil de dificultad y progresión de tensión | `scripts/Gameplay/Director/DifficultyDefinition.gd`: `enemy_health_multiplier`, `enemy_damage_multiplier`, `special_spawn_chance`, `reward_multiplier` |
+| Perfil de dificultad y progresión de tensión | [`DifficultyDefinition.gd`](../scripts/Campaign/Data/DifficultyDefinition.gd): `seal_count`; el futuro Director añadirá `enemy_health_multiplier`, `enemy_damage_multiplier`, `special_spawn_chance`, `reward_multiplier` |
 | Extras desbloqueables | [`ExtrasCatalog.gd`](../scripts/Systems/Extras/ExtrasCatalog.gd): `load_catalog()`, `get_entries()`, `get_entry_by_source_path()`; [`GameState.gd`](../scripts/Core/GameState.gd): `unlock_extra()`, `is_extra_unlocked()`; [`AudioManager.gd`](../scripts/Core/AudioManager.gd) desbloquea pistas al reproducirlas por primera vez |
 | Inicialización, loop y coordinación general | [`Game.gd`](../scripts/Gameplay/Game.gd): `_ready()`, `_process()`, `_handle_player_input()`, `_check_mission_end()` |
 | IA, spawn y composición de enemigos | [`GameEnemySystem.gd`](../scripts/Gameplay/Enemies/GameEnemySystem.gd): `spawn_enemy()`, `spawn_final_boss()`, `handle_enemy_ai()` |
@@ -195,9 +221,10 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 | Apariencia de actores, barras y color de arma | [`GameVisuals.gd`](../scripts/Gameplay/Systems/GameVisuals.gd): `add_player_visuals()`, `add_enemy_visuals()`, `update_weapon_visual()`, `update_combatant_attack_visual()` |
 | Cámara, orbes y oclusión | [`GameCamera.gd`](../scripts/Gameplay/Systems/GameCamera.gd), [`GameHealthOrbs.gd`](../scripts/Gameplay/Systems/GameHealthOrbs.gd), [`GameWallOcclusion.gd`](../scripts/Gameplay/Systems/GameWallOcclusion.gd) |
 | Caída, rescate y vendas de party (prototipo local) | [`Game.gd`](../scripts/Gameplay/Game.gd): `_apply_party_member_damage()`, `_down_party_member()`, `_revive_party_member()`, `_handle_bandage_input()`; [`GameEnemySystem.gd`](../scripts/Gameplay/Enemies/GameEnemySystem.gd): `handle_allied_ai()`; [`GameHealthOrbs.gd`](../scripts/Gameplay/Systems/GameHealthOrbs.gd): `process_pickups()` |
-| Lobby, selección de equipo y misión | [`Lobby.gd`](../scripts/Campaign/Lobby.gd), [`MissionsBoard.gd`](../scripts/Campaign/MissionsBoard.gd), [`LevelSelection.gd`](../scripts/Campaign/LevelSelection.gd) |
+| Lobby, selección de equipo y campaña | [`Lobby.gd`](../scripts/Campaign/Lobby.gd), [`MissionsBoard.gd`](../scripts/Campaign/MissionsBoard.gd), [`DifficultySeal.gd`](../scripts/UI/DifficultySeal.gd) |
 | Creación/selección/datos de personaje | [`CharacterCreation.gd`](../scripts/Character/CharacterCreation.gd), [`CharacterSelect.gd`](../scripts/Character/CharacterSelect.gd), [`CharacterData.gd`](../scripts/Character/CharacterData.gd) |
-| Inventario, equipo y objetos | [`Inventory.gd`](../scripts/Systems/Inventory.gd), [`InventorySystem.gd`](../scripts/Systems/InventorySystem.gd), [`InventoryController.gd`](../scripts/Systems/InventoryController.gd), [`ItemCatalog.gd`](../scripts/Systems/Inventory/ItemCatalog.gd) |
+| Inventario, equipo y objetos | [`Inventory.gd`](../scripts/Systems/Inventory.gd), [`InventorySystem.gd`](../scripts/Systems/InventorySystem.gd), [`InventoryController.gd`](../scripts/Systems/InventoryController.gd), [`ItemCatalog.gd`](../scripts/Systems/Items/ItemCatalog.gd), [`ItemDefinition.gd`](../scripts/Systems/Items/ItemDefinition.gd), [`ItemInstance.gd`](../scripts/Systems/Items/ItemInstance.gd) |
+| Tienda y surtido | [`Shop.gd`](../scripts/Systems/Shop/Shop.gd), [`ShopStock.gd`](../scripts/Systems/Shop/ShopStock.gd), [`bastion_stock.tres`](../resources/shop/bastion_stock.tres) |
 | Menú y ajustes | [`MainMenu.gd`](../scripts/Menu/MainMenu.gd), [`Settings.gd`](../scripts/Menu/Settings.gd), [`ControlsSettings.gd`](../scripts/Menu/ControlsSettings.gd) |
 | Administración y validación de mods | `scripts/Systems/Mods/`, `scenes/Settings/ModsManager.tscn`: propuesta pendiente para manifiestos, activación/desactivación y compatibilidad online |
 | Salas multijugador LAN/IP (ENet y descubrimiento UDP) | [`RoomManager.gd`](../scripts/Multiplayer/RoomManager.gd): `create_room()`, `discover_lan()`, `join_room()`, `start_mission()`; [`RoomBrowser.gd`](../scripts/Multiplayer/RoomBrowser.gd), [`RoomCreation.gd`](../scripts/Multiplayer/RoomCreation.gd) |

@@ -1,13 +1,15 @@
 extends Control
 
 const CampaignRouterSystem = preload("res://scripts/Campaign/CampaignRouter.gd")
+const CampaignCatalogSystem = preload("res://scripts/Campaign/CampaignCatalog.gd")
+const DifficultyCatalogSystem = preload("res://scripts/Campaign/DifficultyCatalog.gd")
 
 @onready var title_label: Label = $Margin/VBox/Title
 @onready var character_button: Button = %CharacterButton
 @onready var inventory_button: Button = %InventoryButton
 @onready var shop_button: Button = %ShopButton
 @onready var ready_button: Button = %ReadyButton
-@onready var mission_button: Button = %MissionButton
+@onready var campaign_button: Button = %CampaignButton
 @onready var back_button: Button = %BackButton
 @onready var slot_container: HBoxContainer = %SlotContainer
 @onready var mission_text: Label = $Margin/VBox/MissionInfo/MissionText
@@ -39,7 +41,7 @@ func _ready() -> void:
 	inventory_button.pressed.connect(_on_inventory_pressed)
 	shop_button.pressed.connect(_on_shop_pressed)
 	ready_button.pressed.connect(_on_ready_pressed)
-	mission_button.pressed.connect(_on_mission_pressed)
+	campaign_button.pressed.connect(_on_campaign_pressed)
 	back_button.pressed.connect(_on_back_pressed)
 	var room_manager = get_node_or_null("/root/RoomManager")
 	if _is_online_room():
@@ -69,7 +71,7 @@ func _apply_language_labels() -> void:
 	character_button.text = tr("UI_MY_CHARACTER")
 	inventory_button.text = tr("UI_INVENTORY")
 	shop_button.text = tr("UI_SHOP")
-	mission_button.text = tr("UI_MISSION")
+	campaign_button.text = tr("UI_CAMPAIGN")
 	var room_manager = get_node_or_null("/root/RoomManager")
 	if _is_online_room():
 		ready_button.text = tr("UI_START_MISSION") if room_manager.is_host else tr("UI_MARK_READY")
@@ -79,7 +81,7 @@ func _apply_language_labels() -> void:
 	_update_mission_text()
 
 func _setup_action_buttons() -> void:
-	var actions: Array[Button] = [character_button, inventory_button, shop_button, mission_button, ready_button, back_button]
+	var actions: Array[Button] = [character_button, inventory_button, shop_button, campaign_button, ready_button, back_button]
 	for button in actions:
 		button.custom_minimum_size = Vector2(120, 54)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -448,7 +450,7 @@ func _on_ready_pressed() -> void:
 		room_manager.set_local_ready(true)
 	_start_selected_mission()
 
-func _on_mission_pressed() -> void:
+func _on_campaign_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/Campaign/MissionsBoard.tscn")
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -472,12 +474,21 @@ func _update_mission_text() -> void:
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state == null:
 		return
-	var selected_mission_key = _mission_translation_key(game_state.selected_mission_id)
-	var selected_mission_name = tr(selected_mission_key) if not selected_mission_key.is_empty() else game_state.selected_mission_name
+	var campaign := CampaignCatalogSystem.get_campaign(game_state.selected_campaign_id)
+	if campaign == null:
+		campaign = CampaignCatalogSystem.get_default_campaign()
+	var mission_id := StringName(str(game_state.selected_mission_id))
+	if campaign != null and not campaign.missions.is_empty() and not campaign.has_mission(mission_id):
+		mission_id = campaign.missions[0]
+	var mission := CampaignCatalogSystem.get_mission(mission_id)
+	var difficulty := DifficultyCatalogSystem.get_difficulty(
+		StringName(DifficultyCatalogSystem.normalize_id(str(game_state.selected_difficulty_id)))
+	)
 	var lines: Array[String] = [
 		tr("UI_TEAM_SIZE"),
-		tr("UI_MISSION_NAME") % selected_mission_name,
-		tr("UI_DIFFICULTY_SELECTED"),
+		tr("UI_CAMPAIGN_NAME") % CampaignCatalogSystem.campaign_name(campaign),
+		tr("UI_MISSION_NAME") % CampaignCatalogSystem.mission_name(mission),
+		tr("UI_DIFFICULTY_SELECTED") % DifficultyCatalogSystem.difficulty_name(difficulty),
 		tr("UI_PREPARATION_READY"),
 	]
 	var room_manager = get_node_or_null("/root/RoomManager")
@@ -496,16 +507,6 @@ func _is_online_room() -> bool:
 		and room_manager != null
 		and room_manager.is_session_active()
 	)
-
-func _mission_translation_key(mission_id: String) -> String:
-	match mission_id:
-		"bastion":
-			return "UI_MISSION_BASTION"
-		"gharok":
-			return "UI_MISSION_GHAROK"
-		"temple":
-			return "UI_MISSION_TEMPLE"
-	return ""
 
 func _format_bot_stats(stats: Dictionary) -> String:
 	var lines: Array[String] = []
@@ -540,18 +541,25 @@ func _start_selected_mission() -> void:
 	if game_state == null:
 		push_error("Cannot start campaign: GameState autoload is unavailable.")
 		return
-	if not CampaignRouterSystem.start_campaign(
-		game_state,
-		&"last_bastion",
-		StringName(game_state.selected_mission_id)
-	):
-		push_error("Cannot start campaign at mission '%s'." % game_state.selected_mission_id)
+	var campaign := CampaignCatalogSystem.get_campaign(game_state.selected_campaign_id)
+	if campaign == null:
+		campaign = CampaignCatalogSystem.get_default_campaign()
+	if campaign == null:
+		push_error("Cannot start campaign: no campaign resources are available.")
 		return
+	var mission_id := StringName(str(game_state.selected_mission_id))
+	if not campaign.has_mission(mission_id):
+		mission_id = campaign.missions[0]
+	if not CampaignRouterSystem.start_campaign(game_state, campaign.id, mission_id):
+		push_error("Cannot start campaign '%s' at mission '%s'." % [campaign.id, mission_id])
+		return
+	game_state.selected_campaign_id = campaign.id
+	game_state.selected_mission_id = String(mission_id)
 	var mission = CampaignRouterSystem.get_current_mission(game_state)
 	if mission == null or mission.scene == null:
 		push_error("Campaign '%s' has no valid scene for mission '%s'." % [
 			game_state.active_campaign_id,
-			game_state.selected_mission_id,
+			mission_id,
 		])
 		return
 	var room_manager = get_node_or_null("/root/RoomManager")
@@ -564,7 +572,7 @@ func _start_selected_mission() -> void:
 		if not room_manager.start_mission(
 			mission.scene.resource_path,
 			String(mission.id),
-			mission.display_name
+			CampaignCatalogSystem.mission_name(mission)
 		):
 			push_error("Cannot start network mission: RoomManager rejected the host request.")
 		return

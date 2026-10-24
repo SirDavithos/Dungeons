@@ -24,7 +24,7 @@ func activate_character(slot_index: int) -> bool:
 		return true
 	_save_active_inventory()
 
-	var next_inventory_system: InventorySystem = InventorySystem.new()
+	var next_inventory_system := _create_initial_inventory(character)
 	var saved_inventory = character.get("inventory_state", {})
 	if saved_inventory is Dictionary and not saved_inventory.is_empty():
 		if not next_inventory_system.load_save_data(saved_inventory):
@@ -59,6 +59,22 @@ func notify_inventory_changed() -> void:
 func _is_selected_character_active() -> bool:
 	var game_state = get_node_or_null("/root/GameState")
 	return game_state != null and game_state.selected_character_slot == active_character_slot
+
+func _create_initial_inventory(character: Dictionary) -> InventorySystem:
+	var kit_path := str(character.get("starting_kit_path", StartingKit.DEFAULT_PATH))
+	var starting_kit := _load_starting_kit(kit_path)
+	if starting_kit == null and kit_path != StartingKit.DEFAULT_PATH:
+		starting_kit = _load_starting_kit(StartingKit.DEFAULT_PATH)
+	return InventorySystem.new(starting_kit)
+
+func _load_starting_kit(path: String) -> StartingKit:
+	if path.is_empty() or not ResourceLoader.exists(path):
+		push_error("Starting kit not found at '%s'." % path)
+		return null
+	var starting_kit := ResourceLoader.load(path) as StartingKit
+	if starting_kit == null:
+		push_error("Resource at '%s' is not a StartingKit." % path)
+	return starting_kit
 
 func _save_active_inventory() -> void:
 	_store_active_inventory()

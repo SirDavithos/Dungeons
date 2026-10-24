@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="CharacterPreset" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/Character/CharacterPreset.gd" id="1_preset"]
+[ext_resource type="Resource" path="res://resources/characters/kits/default_kit.tres" id="2_kit"]
+
+[resource]
+script = ExtResource("1_preset")
+id = "torgrim"
+display_name = "Torgrim"
+sex = "hombre"
+race = "enano"
+archetype = "físico"
+talent_tree_id = "caballero"
+face = 1
+skin_tone = 3
+hairstyle = 3
+hair_color = 3
+visual_color = Color(0.45, 0.28, 0.14, 1)
+visual_scale = Vector3(0.8, 0.8, 0.8)
+level = 1
+max_health = 110
+max_mana = 0
+max_energy = 80
+health = 110
+mana = 0
+energy = 80
+resistance = 18
+power = 14
+agility = 4
+loadout = {
+"weapon_1_1": "weapon_axe_hand",
+"weapon_1_2": "shield_wooden",
+"weapon_2_1": "weapon_axe_hand"
+}
+starting_kit = ExtResource("2_kit")

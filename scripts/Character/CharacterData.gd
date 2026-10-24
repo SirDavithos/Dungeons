@@ -72,12 +72,6 @@ var agility: int = 10
 var gold: int = 0
 var silver: int = 0
 var copper: int = 0
-var inventory: Array = []
-var equipped: Dictionary = {
-    "weapon": null,
-    "armor": null,
-    "trinket": null,
-}
 
 func _init() -> void:
     recalculate_stats()
@@ -203,6 +197,4 @@ func to_dictionary() -> Dictionary:
         "gold": gold,
         "silver": silver,
         "copper": copper,
-        "inventory": inventory,
-        "equipped": equipped,
     }

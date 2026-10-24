@@ -54,6 +54,10 @@ mods/                               Paquetes instalados por usuario (estructura 
 resources/                         Definiciones Godot (.tres), no modelos fuente
   characters/
     races/{human,elf,dwarf}.tres
+    kits/
+      default_kit.tres
+    presets/
+      {aelrin,darian,torgrim}.tres
     appearance/
       faces/
       hairstyles/
@@ -63,12 +67,14 @@ resources/                         Definiciones Godot (.tres), no modelos fuente
       skin_tones/
     voices/{human,elf,dwarf}/{male,female}/
   items/
-    catalog.tres
-    weapons/
+    weapons/{melee,ranged,focus}/
+    shields/
     armor/{head,torso,arms,legs}/
     accessories/{rings,belts}/
     consumables/
     effects/
+  shop/
+    bastion_stock.tres
   abilities/
     spells/
     combat_techniques/
@@ -85,14 +91,23 @@ scenes/
 scripts/
   Character/
     CharacterData.gd
+    CharacterPreset.gd
     Appearance/CharacterAppearanceBuilder.gd
     Appearance/AppearanceOption.gd
     Appearance/RaceDefinition.gd
-  Systems/Inventory/
+  Systems/Items/
     ItemDefinition.gd
     ItemInstance.gd
+    ItemEffect.gd
     ItemCatalog.gd
-    InventorySystem.gd
+    StartingKit.gd
+  Systems/Inventory/
+    InventoryItemIcon.gd
+    InventorySlotControl.gd
+  Systems/InventorySystem.gd
+  Systems/Shop/
+    Shop.gd
+    ShopStock.gd
   Gameplay/Combat/
     DamageResolver.gd
     StatusEffectController.gd
@@ -104,7 +119,7 @@ scripts/
 
 Los directorios de `assets/models` y `assets/textures` contienen fuentes importables (por ejemplo, `.glb`, `.png`). `resources/` contiene datos `.tres` que referencian esos assets. `scenes/` contiene composición de nodos, colisiones y comportamiento de mundo. `scripts/` contiene reglas y herramientas.
 
-El scaffold de contenido ya está creado en el workspace, pero sus carpetas aún están vacías. Git no versiona directorios vacíos; cada ruta aparecerá en un clon/commit cuando reciba su primer asset o recurso real. No añadir `.gitkeep` masivamente.
+El catálogo de objetos, los efectos de consumible, el kit inicial, el surtido de la tienda y los tres presets de personaje ya existen como recursos en el workspace. Las carpetas de apariencia, razas, voces, habilidades, talentos, combate y pickups de mundo siguen siendo estructura objetivo; Git no versiona directorios vacíos, así que cada ruta aparecerá en un clon/commit cuando reciba su primer asset o recurso real. No añadir `.gitkeep` masivamente.
 
 ### Localización
 
@@ -200,15 +215,15 @@ La dificultad no debe tratarse como un ajuste aislado en cada enemigo ni como va
 
 - `easy`: menor salud, daño, cantidad y frecuencia de amenazas enemigas; concede más margen para explorar y recuperarse.
 - `normal`: referencia del diseño base. Sus factores son neutros y sirven para comparar las demás dificultades.
-- `hard`: aumenta la cantidad y el daño de enemigos y la frecuencia de amenazas especiales, con menos margen de error que `normal`.
-- `expert`: nivel de presión más alto; aumenta salud, daño, cantidad y frecuencia de amenazas respecto a `hard`, y deja el menor margen de error.
+- `advanced`: aumenta la cantidad y el daño de enemigos y la frecuencia de amenazas especiales, con menos margen de error que `normal`.
+- `expert`: nivel de presión más alto; aumenta salud, daño, cantidad y frecuencia de amenazas respecto a `advanced`, y deja el menor margen de error.
 - `lunatic`: nivel de presión al máximo; aumenta daño (como en la vida real, que un buen golpe si no llevas armadura te deja en baja), cantidad y frecuencia de amenazas respecto a `expert`, y no deja margen de error.
 
 Estos criterios definen el orden relativo de los perfiles, no un balance numérico. No se fijan aún multiplicadores, probabilidades, intervalos ni umbrales; deberán medirse y ajustarse con pruebas de juego. Subir la dificultad no cambia el objetivo ni la condición de victoria de una misión.
 
-Cada perfil se representa como un recurso `DifficultyDefinition` con un ID estable (`easy`, `normal`, `hard`, `expert` o `lunatic`), una clave de presentación y los factores necesarios para expresar salud/daño enemigos, cantidad de enemigos, probabilidad de aparición de especiales, intervalo de hordas, daño del jugador y recompensa. Los factores aún no tienen valores acordados. `starting_ammo_bonus` y `allow_retry` no son parte del contrato inicial: requieren decisiones independientes sobre munición inicial y reglas de reintento.
+Cada perfil se representa como un recurso `DifficultyDefinition` en `resources/difficulties/` con un ID estable (`easy`, `normal`, `advanced`, `expert` o `lunatic`), una clave de presentación y los factores necesarios para expresar salud/daño enemigos, cantidad de enemigos, probabilidad de aparición de especiales, intervalo de hordas, daño del jugador y recompensa. Los factores aún no tienen valores acordados. `starting_ammo_bonus` y `allow_retry` no son parte del contrato inicial: requieren decisiones independientes sobre munición inicial y reglas de reintento.
 
-La dificultad se selecciona desde el menú de campaña y se guarda durante la sesión en `GameState.selected_difficulty_id`; la pantalla actual ofrece `easy`, `normal` y `hard`, mientras que las opciónnes `expert` y `lunatic` y la persistencia entre sesiones siguen pendientes. `GameDirector` será el punto central que combine el perfil con el modo y la misión; enemigos, spawns y recompensas recibirán los valores ya resueltos en vez de duplicar condiciones por perfil. Actualmente no hay `GameDirector` ni integración funcional de estos perfiles en el prototipo.
+La dificultad se selecciona en el pergamino de cada campaña y se guarda en `GameState.selected_difficulty_id`; el catálogo `DifficultyCatalog.gd` ofrece los cinco perfiles y cada uno declara cuántos sellos se llenan (`seal_count`, de 1 a 5). La selección ya persiste entre sesiones, pero todavía no altera el gameplay: `GameDirector` será el punto central que combine el perfil con el modo y la misión; enemigos, spawns y recompensas recibirán los valores ya resueltos en vez de duplicar condiciones por perfil. Actualmente no hay `GameDirector` ni integración funcional de estos perfiles en el prototipo.
 
 Los perfiles se pueden ampliar con `survival`, `nightmare`, `iron` o similares sin tocar la estructura central. La dificultad es una capa por encima del modo (`arena`, `versus`, `campaign`) y de la campaña, no una definición de misión ni una regla de campaña.
 ## Modelos de enemigos
@@ -220,6 +235,17 @@ La escena jugable del enemigo va en `scenes/Gameplay/Actors/Enemies/<enemy_id>.t
 ## Campañas, eventos de nivel y giros
 
 Separar tres capas: `CampaignDefinition` ordena misiones y puede aplicar un giro; `MissionDefinition` describe una misión y su secuencia de segmentos/eventos; cada `LevelEventDefinition` describe un encuentro reutilizable. Un evento no es un giro, y un giro no define el tipo ni la condición de fin de un encuentro.
+
+### Añadir una campaña
+
+El tablero de campañas (`scenes/Campaign/MissionsBoard.tscn`) se genera desde `resources/campaigns/*.tres`; no hay una lista de campañas hardcodeada en el código.
+
+1. Crear la campaña en `resources/campaigns/<campaign_id>.tres` con `id`, `name_key`, `description_key` y `missions` (`Array[StringName]` en orden).
+2. Crear cada nivel en `resources/campaigns/missions/<mission_id>.tres` con `id`, `name_key` y `scene` (`PackedScene` del nivel).
+3. Añadir las filas de `name_key`/`description_key` a `translations/ui.csv` (inglés y español) y regenerar con `--import`.
+4. Abrir el tablero: la campaña aparece como un anuncio de pergamino; dentro se eligen el nivel (números romanos según el orden de `missions`) y la dificultad (sellos).
+
+`MissionDefinition.scene` es la única referencia a la escena del nivel; `CampaignRouter` y el lobby no conocen IDs concretos. Las dificultades son globales y viven en `resources/difficulties/`; una campaña no define su propia lista.
 
 ### Eventos reutilizables de nivel
 
@@ -426,7 +452,7 @@ Llegar a cero de salud no mata inmediatamente a ningún miembro de la party. La 
 - La presentación debe comunicar que el jugador está capturado, no solo mostrar una barra vacía: pose/animación de caída o restricción, señal visual legible y estado de rescate visible en el HUD. El jugador no puede desplazarse ni atacar mientras espera.
 - Hechizos y pergaminos pueden levantar a un aliado capturado mediante el mismo contrato de habilidad/efecto, respetando objetivo, alcance, coste y estado del lanzador. Un pergamino consumible es un objeto con un efecto de resurrección, no una segunda implementación de combate.
 - Los puntos de respawn se colocan en el mapa por delante del inicio y se activan al progresar. Si se consume su oportunidad de uso, el jugador reaparece en una ubicación segura de ese punto; no debe aparecer dentro de enemigos, geometría ni fuera de la ruta válida. La cantidad de usos y su interacción con la tercera caída quedan por definir.
-- Al caer, el equipo equipado pierde durabilidad y los consumibles que aún conserve pasan a pickups en el suelo. El jugador o sus aliados pueden recuperarlos mediante interacción, sujeto a capacidad del inventario. Debe evitarse duplicar objetos al soltarlos y recogerlos.
+- Al caer, el equipo equipado pierde durabilidad y los consumibles que aún conserve pasan a pickups en el suelo. El jugador o sus aliados pueden recuperarlos mediante interacción, sujeto a capacidad del cofre. Debe evitarse duplicar objetos al soltarlos y recogerlos.
 - La regla de tres caídas es la condición normal de muerte definitiva; las excepciones de hechizo, pergamino y respawn deben resolverse explícitamente antes del balance, sin permitir rescates ilimitados por defecto.
 
 La implementación inicial conecta daño y estados para el jugador controlado y los bots aliados: el primer cero de salud deja al miembro `downed`, el segundo lo marca además como `critical` y el tercero lo mata. Caer al vacío usa este mismo ciclo: al cruzar el límite inferior, el miembro vuelve a su última posición segura registrada mientras estaba en el suelo y cuenta como una caída, evitando que quede cayendo indefinidamente. Un miembro `downed` no puede moverse, atacar ni recibir más daño; `critical` todavía usa el flujo de levantamiento, pero registra la segunda caída. El jugador puede levantar a un bot y la IA puede intentar levantar al jugador o a otro bot. Si un rescatador recibe daño durante el levantamiento, su progreso se cancela y debe empezar de nuevo. La misión termina únicamente cuando toda la party está incapacitada o muerta, sin importar si el último actor en caer era el jugador o un bot. HUD, IA, curación y movimiento consultan el estado del actor. Un jugador controlado y hasta tres bots comparten estas reglas. En red, el anfitrión es la única autoridad de salud y estados: envía cada 0,1 s la salud, las caídas y los flags `downed`/`critical`/`dead` de toda la party, y los clientes aplican ese estado a su propio jugador y a réplicas de los bots aliados del anfitrión. Un jugador humano que ocupa el slot de un bot hereda su actor de party sin cambiar las reglas de estado; las caídas al vacío, las reanimaciones y las curas pedidas desde un cliente se resuelven en el anfitrión. El HUD de party muestra `[derribado]`, `[crítico]` y `[muerto]` junto al nombre. Falta validar estas reglas en Godot y completar animaciones, durabilidad/pickups, puntos de respawn, inventario y objetos de red.
@@ -435,9 +461,79 @@ El prototipo incluye una barra HUD de progreso para vendas y acciones de interac
 
 ### Flujo único de daño
 
-Todos los ataques y peligros producen un `DamageContext`: fuente, objetivo, daño, tipo, dirección, fuerza de impacto, altura/impulso y efectos solicitados. Un `DamageResolver` aplica en orden la validación de facción/friendly fire, bloqueo/parry, armadura y resistencia; luego emite el daño y la reacción. Los datos de un golpe describen tags y fuerza, mientras el objetivo decide cuánto puede resistir.
+Todos los ataques y peligros producen un `DamageContext`: fuente, objetivo, daño bruto, tipo, subtipo, tags, dirección, fuerza de impacto, altura/impulso, penetración y efectos solicitados. Un `DamageResolver` aplica la validación de facción/friendly fire, la defensa activa (bloqueo/parry), la mitigación por tipo y resistencia, y después emite el daño y la reacción. Los datos de un golpe describen tags y fuerza; el perfil del objetivo decide cuánto puede resistir. `Game.gd` no debe contener fórmulas de daño: solo construye el contexto y aplica el resultado. En el prototipo actual, `Game.gd` todavía aplica una reducción ad hoc por armadura y usa la resistencia para el bloqueo; la migración a este resolver sigue pendiente.
+
+#### Principio de supervivencia
+
+La vida es el margen de error y la resistencia es el eje defensivo principal. La armadura no es una segunda barra de vida: aporta resistencia física. El bloqueo y el parry dependen del escudo, la agilidad y el timing, no de la resistencia, para no reducir el daño dos veces. La mitigación debe tener rendimientos decrecientes: un personaje con poca resistencia recibe casi todo el golpe y uno con mucha aguante varios impactos más, sin volverse invulnerable.
+
+#### Fórmula provisional
+
+```text
+R = clamp(resistencia_base + resistencia_del_tipo + armadura_física - penetración, 0, tope)
+daño_final = max(daño_bruto * K / (K + R), daño_bruto * mínimo, 1)
+```
+
+`K = 50` es el valor provisional acordado para la primera prueba; también deben probarse `K = 75` y `K = 100` antes de fijarlo. El tope y el mínimo también son provisionales: 85% de reducción máxima y 10% de daño mínimo, respectivamente. La vida efectiva resultante es `vida × (1 + R/K)`.
+
+| Resistencia | Daño recibido | Reducción | Vida efectiva |
+| ---: | ---: | ---: | ---: |
+| 10 | 83% | 17% | 1,2× |
+| 30 | 63% | 37% | 1,6× |
+| 50 | 50% | 50% | 2,0× |
+| 80 | 38% | 62% | 2,6× |
+| 120 | 29% | 71% | 3,4× |
+
+La fórmula por sí sola no hace letales las armas: también hay que calibrar la vida base y el daño. La intención es que, sin resistencia, un personaje caiga en pocos impactos, y que la resistencia sea lo que le permita aguantar muchos más. Esa relación queda pendiente de pruebas de combate.
+
+#### Tipos de daño de la primera versión
+
+| Tipo | ¿Aplica armadura? | Resistencia | Notas |
+| --- | --- | --- | --- |
+| `physical` | Sí | física | Armas y golpes; los subtipos cortante, perforante y contundente se guardan como tags |
+| `fire` | No | fuego | Impacto directo y `burning`; la armadura metálica no protege por defecto |
+| `poison` | No | veneno | Daño periódico; ignora armadura y usa resistencia a veneno |
+| `arcane` | No | arcano/general | Daño mágico directo; al inicio puede comportarse casi como normal, pero queda tipado |
+
+Los subtipos físicos (`slashing`, `piercing`, `bludgeoning`) existirán como datos desde el principio, aunque la matriz de protección por material se implemente después. Hielo, rayo, sagrado o sombra no entran en la primera versión; se añadirán como datos cuando haya contenido que los use.
+
+#### Armadura, peso y sigilo
+
+La armadura suma resistencia física y no protege fuego, veneno o arcano por defecto. La matriz de protección por subtipo físico queda pendiente: ropa, textil acolchado, cuero, malla y placas tendrán eficacias distintas contra cortante, perforante y contundente. Los escudos aportan resistencia física pasiva y, aparte, bloqueo activo. Los valores concretos se ajustan con pruebas de combate.
+
+El peso es un eje de balance de armaduras ligeras frente a pesadas, pero **no afecta al movimiento, al salto, a la caída ni a la colisión**. El campo `weight` de `ItemDefinition` ya existe y hoy se usa para la capacidad de la mochila y la tienda; no penaliza la locomoción. Puede afectar a un futuro sistema de sigilo/ruido: una armadura de placas o malla es más ruidosa que tela o cuero. Los valores de peso y ruido quedan pendientes de pruebas y de que exista ese sistema de sigilo.
+
+#### Orden de resolución
+
+1. Validar facción y friendly fire.
+2. Resolver evasión, bloqueo o parry si el ataque lo permite.
+3. Determinar tipo, subtipo, penetración y si la armadura aplica.
+4. Calcular la resistencia total y el daño final.
+5. Aplicar vulnerabilidades o amplificadores.
+6. Aplicar vida, estados y reacciones.
+
+El daño periódico (`burning`, veneno) no se bloquea ni se esquiva: solo lo reducen las resistencias correspondientes. La armadura solo interviene si el tipo de daño la declara aplicable.
 
 Un golpe fuerte puede solicitar `knockback` o `launch`; el controlador aplica velocidad/impulso a `CharacterBody3D` y temporalmente limita input o acciones. El valor de fuerza, masa efectiva, poise/resistencia al stagger, inmunidad y duración vienen de datos del ataque y perfil del actor. Un tank puede recibir el mismo impacto con menor desplazamiento o ser inmune a interrupciones menores, sin necesitar otro sistema de daño.
+
+#### Contratos de datos propuestos
+
+- `DamageTypeDefinition`: `id`, `display_key`, `uses_armor`, `resistance_key` y efecto/estado por defecto.
+- `ActorCombatProfile`: vida, resistencia base, resistencias por tipo, armadura, inmunidades, poise y reglas de equipo.
+- `DamageContext`: fuente, objetivo, daño bruto, tipo, subtipo, tags, penetración, permisos de bloqueo/parry, si es daño periódico y estados solicitados.
+- `DamageResult`: daño final, daño mitigado, bloqueado, parado, inmune, estados aplicados y resultado de derribo/muerte.
+- `ItemDefinition`: `damage_type` y `damage_subtype` para armas; `armor` seguirá siendo la resistencia física genérica hasta que exista `protection` por subtipo.
+- `DamageResolver`: una sola implementación, autoritativa en el host; la UI y la animación solo consumen el resultado.
+
+#### Pendiente de pruebas
+
+- Comparar `K = 50`, `K = 75` y `K = 100`, además del tope y el mínimo de daño.
+- Calibrar vida base y daño de armas para que la resistencia marque una diferencia clara sin volver inútiles los golpes.
+- Definir la matriz de protección por material y subtipo físico.
+- Definir peso, ruido y su efecto futuro en sigilo, sin penalizar movimiento.
+- Confirmar si el arcano ignora armadura, usa resistencia general o recibe un tratamiento especial.
+
+Como **sugerencia de implementación**, no como decisión cerrada: empezar por un `DamageResolver` mínimo y una prueba headless de la fórmula antes de conectar `Game.gd` y los bots. Así se valida la curva y los contratos sin repartir otra fórmula por el código de juego.
 
 ### Efectos como definiciones y aplicaciones
 
@@ -467,22 +563,33 @@ El componente compartido debe emitir señales/eventos de estado para HUD, IA, au
 
 En el prototipo actual, los aliados pueden perseguir al enemigo vivo más cercano solo si está a 7 m o menos del jugador. Si un aliado se separa más de 5,5 m del jugador, vuelve a su posición de seguimiento; para golpear debe llegar a 1,8 m del enemigo. Son límites iniciales de comportamiento, sujetos a pruebas con varios aliados, jefes y geometría de mapa; no representan el diseño final del Director ni de una IA online.
 
-### Ataques a distancia del prototipo
+### Ataques del prototipo
 
-El ataque principal puede usar el alcance y modo declarados por el arma equipada. Los ataques a distancia eligen un objetivo vivo dentro del alcance y alineado con la dirección apuntada, aplican daño al impacto y muestran un proyectil breve. El coste solo se consume cuando existe un objetivo válido; el HUD muestra la munición del arco o el maná disponible del foco.
+El ataque principal usa `attack_range` y `attack_mode` del arma equipada. El alcance melee no es una constante: cada arma lo declara en su `.tres` y `Game._perform_attack()` elige el enemigo vivo más cercano dentro de ese valor (`_nearest_enemy(attack_range)`); si no hay ninguno, pero sí enemigos más lejos, el HUD muestra fuera de alcance. Los ataques a distancia eligen un objetivo vivo dentro del alcance y alineado con la dirección apuntada, aplican daño al impacto y muestran un proyectil breve. El coste solo se consume cuando existe un objetivo válido; el HUD muestra la munición del arco o el maná disponible del foco.
 
-Los personajes de prueba usan estos loadouts iniciales, declarados por slot en `CharacterManager`:
+| Arma | `id` | `attack_range` |
+| --- | --- | --- |
+| Espada corta | `weapon_sword_short` | 2,4 |
+| Hacha de mano | `weapon_axe_hand` | 2,3 |
+| Espada ancha | `weapon_sword_broad` | 2,7 |
+| Espada larga | `weapon_sword_long` | 3,1 |
+| Hacha a dos manos | `weapon_axe_great` | 3,8 |
+| Mandoble | `weapon_sword_great` | 4,3 |
+
+El mandoble alcanza casi el doble que la espada corta; el hacha a dos manos tiene algo menos de alcance que el mandoble, pero más daño. Son valores provisionales de prototipo y se ajustan editando el `.tres`, no una tabla de código.
+
+Los personajes de prueba usan estos loadouts iniciales, declarados en sus recursos `resources/characters/presets/*.tres`:
 
 - Aelrin: bastón arcano en slot 1 y espada corta en slot 2.
 - Darian: arco largo en slot 1 y mandoble en slot 2.
-- Thorgrim: hacha de mano y escudo en slot 1, y una segunda hacha de mano en slot 2.
+- Torgrim: hacha de mano y escudo en slot 1, y una segunda hacha de mano en slot 2.
 
 Las armas con `slot_type = weapon` pueden ocupar cualquiera de los grupos (`weapon_1` o `weapon_2`) respetando la cantidad de slots ocupados. Esto permite equipar la espada corta de Aelrin en el slot 2 sin tratarla como otra clase de arma.
 
 Los bots leen el loadout del perfil que el lobby les asigna. Si disponen de un arco o foco compatible y tienen munición/maná, pueden disparar desde su alcance configurado sin entrar a distancia melee; se reposicionan a unos 5 m del objetivo y respetan el leash de seguimiento del jugador. Al quedarse sin recurso usan el comportamiento melee disponible. Las decisiones de selección de objetivo, dificultad y prioridades de IA siguen pendientes de pruebas más amplias.
 
-- `longbow`: arma para arquetipos físicos, con 15 flechas por instancia y 18 m de alcance. Cada disparo válido consume una flecha; el agotamiento impide disparar. La recarga y las fuentes adicionales de flechas todavía no están definidas.
-- `wand` y `staff`: varita y bastón funcionan como focos de ataque a distancia para el arquetipo mágico, con alcances iniciales de 14 m y 17 m, y costes de 8 y 12 de maná por impacto válido, respectivamente. El maná se lee del personaje y se descuenta durante la misión; la regeneración queda pendiente de balance.
+- `weapon_bow_long`: arma para arquetipos físicos, con 18 flechas por instancia y 15 m de alcance. Cada disparo válido consume una flecha; el agotamiento impide disparar. La recarga y las fuentes adicionales de flechas todavía no están definidas.
+- `weapon_wand_arcane` y `weapon_staff_arcane`: varita y bastón funcionan como focos de ataque a distancia para el arquetipo mágico, con alcances iniciales de 14 m y 17 m, y costes de 8 y 12 de maná por impacto válido, respectivamente. El maná se lee del personaje, se descuenta durante la misión y se regenera tras 3 s sin gastar a 4/s hasta llenar la barra (valores provisionales).
 - Un personaje físico puede usar el bastón como arma cuerpo a cuerpo, pero no como foco mágico. El arco está restringido al arquetipo físico; el equipo no concede habilidades ni cambia el arquetipo.
 - Daño, alcance, velocidad, coste y durabilidad son parámetros provisionales del prototipo, no balance cerrado. Aún falta validar impacto contra obstáculos, animaciones/feedback definitivos, recarga, reposición de munición y persistencia de munición/maná entre misiones.
 
@@ -544,17 +651,83 @@ Los efectos de habilidades y del entorno reutilizan las mismas definiciones (`St
 
 ## Catálogo de objetos
 
+### Estado implementado
+
+El catálogo ya no es un `match` en GDScript. `ItemCatalog.create_instance(id)` escanea `res://resources/items/**/*.tres` la primera vez y registra cada `ItemDefinition` por su `id`; los ids duplicados o los datos inválidos se reportan en consola. El catálogo actual tiene 30 definiciones (27 anteriores + 3 pociones de vida, maná y energía), 7 efectos y 29 ids a la venta en `bastion_stock.tres`. Añadir un objeto consiste en crear su `.tres` y, si debe venderse o aparecer en un kit, añadir su id a `ShopStock`, a `StartingKit` o al loadout de un `CharacterPreset`. Un consumible que reutiliza `heal`, `mana`, `energy`, `power` o `agility` no requiere código; un campo de efecto nuevo sí exige extender el consumidor de `Game.gd`.
+
 ### Definición
 
-Cada objeto tendrá una definición de datos, por ejemplo `resources/items/weapons/melee/weapon_sword_short.tres`, basada en `ItemDefinition`, con ID `weapon_sword_short`. El modelo correspondiente puede ser `assets/models/items/weapons/melee/weapon_sword_short.glb`. Contendrá los datos compartidos e inmutables:
+Cada objeto tiene una definición de datos, por ejemplo `resources/items/weapons/melee/weapon_sword_short.tres`, basada en `ItemDefinition`, con ID `weapon_sword_short`. El modelo correspondiente puede ser `assets/models/items/weapons/melee/weapon_sword_short.glb`. Contiene los datos compartidos e inmutables:
 
-- `id`, nombre, descripción y categoría.
-- tipo de daño, slot, manos y cantidad de slots ocupados.
-- peso, daño, velocidad de ataque, resistencia y durabilidad máxima.
-- modo de ataque y alcance; para armas con recurso, capacidad/munición máxima o coste de recurso por uso.
-- precio, tags, efectos, icono y referencia visual.
+- `id`, `name_key` (clave de `translations/ui.csv`) y `item_type` (`weapon`, `shield`, `armor`, `bandage`, `potion`, `scroll`, `jewelry`).
+- `slot_type`, `occupied_slots`, `weight` e `icon_color`.
+- `damage`, `attack_speed`, `attack_range` (unidades de mundo; cada arma melee declara el suyo), `attack_mode` (`melee`, `bow`, `arcane_focus`), `ammo_capacity`, `mana_cost`, `armor` y `max_durability`.
+- `price_gold` y una referencia opcional a un `ItemEffect`.
+
+No guarda estado de partida: la durabilidad, la munición y la cantidad pertenecen a `ItemInstance`.
+
+### Convención de IDs y alias
+
+Los ids nuevos llevan prefijo de categoría y coinciden con el nombre del archivo:
+
+| Categoría | Prefijo | Ejemplos |
+| --- | --- | --- |
+| Armas | `weapon_` | `weapon_sword_short`, `weapon_sword_broad`, `weapon_sword_long`, `weapon_sword_great`, `weapon_axe_hand`, `weapon_axe_great`, `weapon_bow_long`, `weapon_wand_arcane`, `weapon_staff_arcane` |
+| Escudos | `shield_` | `shield_buckler`, `shield_round`, `shield_wooden`, `shield_heater`, `shield_kite` |
+| Armaduras | `armor_` | `armor_chest_clothing`, `armor_chest_cloth`, `armor_chest_leather`, `armor_chest_plate`, `armor_helmet_cloth`, `armor_helmet_leather`, `armor_helmet_iron`, `armor_helmet_plate` |
+| Consumibles | `consumable_` | `consumable_bandage`, `consumable_potion_health`, `consumable_potion_mana`, `consumable_potion_energy`, `consumable_potion_strength`, `consumable_potion_swiftness`, `consumable_scroll_fire` |
+| Accesorios | `accessory_` | `accessory_ring_ruby` |
+| Efectos | `effect_` | `effect_heal_35`, `effect_heal_40`, `effect_mana_40`, `effect_energy_50`, `effect_power_add_08`, `effect_agility_add_06`, `effect_power_add_12` |
+
+`ItemCatalog.LEGACY_ALIASES` traduce los ids antiguos al cargar partidas o loadouts (`short_sword` → `weapon_sword_short`, `greatsword` → `weapon_sword_great`, `longbow` → `weapon_bow_long`, `wand` → `weapon_wand_arcane`, `staff` → `weapon_staff_arcane`, `hatchet` → `weapon_axe_hand`, `shield_wood` → `shield_wooden`, `helmet_iron` → `armor_helmet_iron`, `armor_leather` → `armor_chest_leather`, `bandage` → `consumable_bandage`, `potion_strength` → `consumable_potion_strength`, `potion_swiftness` → `consumable_potion_swiftness`, `scroll_fire` → `consumable_scroll_fire`, `ring_ruby` → `accessory_ring_ruby`). El contenido nuevo debe usar solo los ids nuevos.
+
+### Familias actuales
+
+| Familia | IDs | Ranura | Huecos | Nota |
+| --- | --- | --- | --- | --- |
+| Espadas | `weapon_sword_short`, `weapon_sword_broad`, `weapon_sword_long`, `weapon_sword_great` | `weapon` / `weapon_2` | 1 / 1 / 2 / 2 | Corta y ancha a una mano; larga y mandoble ocupan dos huecos |
+| Hachas | `weapon_axe_hand`, `weapon_axe_great` | `weapon` / `weapon_2` | 1 / 2 | Hacha de mano y hacha a dos manos |
+| Arcos y focos | `weapon_bow_long`, `weapon_wand_arcane`, `weapon_staff_arcane` | `weapon` | 1 / 1 / 2 | Arco físico; varita y bastón mágicos; el bastón ocupa dos huecos |
+| Escudos | `shield_buckler`, `shield_round`, `shield_wooden`, `shield_heater`, `shield_kite` | `weapon_1` | 1 | Rodela, redondo, madera, heater y cometa; solo cintura |
+| Armadura de cuerpo | `armor_chest_clothing`, `armor_chest_cloth`, `armor_chest_leather`, `armor_chest_plate` | `body` | 1 | Ropa, tela, cuero y placas |
+| Armadura de cabeza | `armor_helmet_cloth`, `armor_helmet_leather`, `armor_helmet_iron`, `armor_helmet_plate` | `head` | 1 | Capucha, casco de cuero, casco de hierro y yelmo de placas |
+
+“Ropa”, “tela”, “cuero” y “placas” no son ramas de código: se distinguen por `armor`, `weight`, `max_durability`, `price_gold` e `icon_color` en cada `.tres`. La misma lógica sirve para añadir brazos (`arms`), botas (`boots`) u otra ranura disponible.
+
+### Cómo añadir un objeto
+
+1. Elegir la carpeta según el tipo: `resources/items/weapons/{melee,ranged,focus}/`, `resources/items/shields/`, `resources/items/armor/{head,torso,arms,legs}/` o `resources/items/consumables/`.
+2. Crear un `.tres` con el script `ItemDefinition.gd`. El nombre del archivo y el `id` deben coincidir y llevar el prefijo de su categoría.
+3. Rellenar los datos inmutables: `name_key`, `item_type`, `slot_type`, `occupied_slots`, peso, combate/armadura (`attack_range` propio si es un arma melee), durabilidad, precio, color y efecto opcional.
+4. Añadir `name_key` a `translations/ui.csv` con columnas `en` y `es`, y ejecutar `--headless --path . --import`.
+5. Si debe venderse, añadir el id a `resources/shop/bastion_stock.tres`. Si debe aparecer en el equipo inicial, añadirlo a `resources/characters/kits/default_kit.tres` o al `loadout` de un preset.
+6. Arrancar en headless: el catálogo valida el recurso al cargarlo y reporta ids duplicados, campos inválidos o referencias inexistentes.
+
+No hace falta crear un `match`, una entrada en `InventorySystem` ni una rama en la tienda o el HUD.
+
+### Instancia y guardado
+
+`ItemInstance` referencia una definición y guarda el estado mutable: `definition_id`, `durability`, `ammo` y `quantity`. Comprar o equipar no modifica la definición común. Una instancia rota conserva su desgaste, pero `get_damage()` y `get_armor()` devuelven 0 hasta repararla.
+
+El guardado por perfil usa `format: 2` y serializa cada instancia como `{definition_id, durability, ammo, quantity}`. `InventorySystem.load_save_data()` acepta también el formato antiguo (diccionario completo con `id`) y lo migra mediante los alias. Un objeto de dos huecos se guarda en sus dos ranuras y, al cargar, ambas comparten la misma instancia para que el desgaste y el desequipado sigan siendo coherentes.
+
+El cofre es el único contenedor de objetos del personaje, con `chest_weight_limit` (80 kg por defecto). No hay un inventario de personaje separado ni `bag_weight_limit`: `InventorySystem` mantiene solo `chest`, `to_save_data()` guarda únicamente esa lista y `load_save_data()` fusiona el antiguo campo `inventory` con `chest` para migrar guardados anteriores. En el lobby, la pantalla de inventario muestra el equipo y la lista del cofre; el doble clic equipa desde el cofre y arrastrar un objeto equipado al área de desequipar lo devuelve al cofre, con comprobación de capacidad. En una misión, `Game` abre la misma pantalla como superposición pausada en lugar de cambiar de escena, pero oculta el cofre y deja solo las ranuras de equipo para reorganizar lo que el personaje lleva puesto; las pociones equipadas se usan desde el inventario rápido del HUD. Los cambios de equipo refrescan el inventario rápido y los visuales mediante `InventoryController.inventory_changed`.
+
+### Contenido derivado
+
+- `StartingKit` (`resources/characters/kits/default_kit.tres`): ids del cofre inicial y equipo por ranura. `InventoryController` lo aplica cuando un perfil todavía no tiene `inventory_state`.
+- `ShopStock` (`resources/shop/bastion_stock.tres`): lista ordenada de los 29 ids que vende la tienda. Los precios y las estadísticas viven en cada `ItemDefinition`; la compra crea una instancia nueva.
+- `CharacterPreset` (`resources/characters/presets/*.tres`): identidad, apariencia, estadísticas, loadout y kit inicial de los tres perfiles de prueba. `CharacterManager` los convierte al diccionario que ya consumen las pantallas y normaliza loadouts antiguos con los alias.
 
 Un catálogo indexa definiciones por ID. La tienda, inventario, HUD y reglas de equipamiento consultan la misma definición; no mantienen copias independientes ni ramas `match` por cada ID.
+
+La pantalla de tienda agrupa el surtido en pestañas derivadas de la definición, no de una lista de ids: `melee` (arma con `attack_mode = melee`), `ranged` (arco o foco), `shield`, `armor`, `consumable`, `accessory` y `other`. Solo aparecen las categorías con stock; añadir un id a `ShopStock` lo coloca en su pestaña sin editar `Shop.gd`. Con el surtido actual se muestran cinco pestañas: cuerpo a cuerpo (6), a distancia (3), escudos (5), armaduras (8) y consumibles (7). Los títulos se localizan con `UI_SHOP_TAB_*` en `translations/ui.csv`.
+
+### Consumibles y recuperación de recursos
+
+Las pociones de vida, maná y energía son consumibles de uso instantáneo (`use_time = 0.0`) que se activan desde el inventario rápido. La poción de vida restaura 35 de salud, la de maná 40 y la de energía 50; son valores provisionales de prototipo. La poción de vida reutiliza la curación autoritativa de la party, de modo que en red la valida el anfitrión. Cada consumible se gasta solo si al menos uno de sus efectos se aplica: usar una poción del recurso equivocado, con la barra llena o estando derribado no consume el objeto y muestra `UI_CONSUMABLE_NO_EFFECT`. Las tres están en el surtido de la tienda y en el kit inicial compartido de prueba.
+
+Además de las pociones, el recurso del arquetipo se recupera de forma acotada: tras gastar maná o energía hay un retardo de 3 s y después se regeneran 4 de maná o 5 de energía por segundo hasta llenar la barra. La regeneración se detiene al alcanzar el máximo y mientras el actor está derribado, crítico o muerto. Jugador y bots usan las mismas constantes `RESOURCE_REGEN_DELAY`, `MANA_REGEN_PER_SECOND` y `ENERGY_REGEN_PER_SECOND` en `Game.gd`; los bots avisan del gasto de maná desde `GameEnemySystem.gd`. Estos valores son provisionales y deben ajustarse con pruebas de combate.
 
 La matriz de protección de armaduras y daño sigue pendiente de diseño y pruebas de balance. Las categorías históricas de armadura y los tipos de daño son ejes de configuración, no valores ni eficacias ya acordados. Definir y validar cobertura, mitigación de salud, impacto/stagger, penetración y desgaste antes de fijar números o afirmar que una categoría es inmune a otra.
 
@@ -572,20 +745,16 @@ La economía debe sentirse medieval y mantener el oro como un recurso escaso y v
 
 #### Estado de implementación
 
-`CurrencySystem.gd` normaliza las carteras y realiza las conversiones; `CharacterData` puede recibir oro, plata o cobre, la tienda descuenta el valor equivalente en cobres y la UI presenta las tres denominaciones. Las carteras antiguas con solo `gold` se interpretan como oro y se normalizan al operar con ellas. Por ahora, el campo `cost` de los objetos de tienda sigue expresado en oro entero; admitir precios definidos directamente en plata o cobre requiere ampliar el formato del catálogo. La persistencia de perfiles, las recompensas de misión y los costes de reparación todavía no están integrados.
+`CurrencySystem.gd` normaliza las carteras y realiza las conversiones; `CharacterData` puede recibir oro, plata o cobre, la tienda descuenta el valor equivalente en cobres y la UI presenta las tres denominaciones. Las carteras antiguas con solo `gold` se interpretan como oro y se normalizan al operar con ellas. Por ahora, el campo `price_gold` de `ItemDefinition` sigue expresado en oro entero; admitir precios definidos directamente en plata o cobre requiere ampliar el formato del catálogo. La persistencia de perfiles, las recompensas de misión y los costes de reparación todavía no están integrados.
 
 Los precios, pagos, costes de reparación, disponibilidad de consumibles y posibles límites de recompensa siguen pendientes de balance. La conversión entre denominaciones sí es fija; no se fija todavía una tabla económica completa ni una regla de bancarrota. El jugador debe sentir que el oro importa y que hay que elegir, sin que el mantenimiento se convierta en un castigo inevitable.
-
-### Instancia
-
-`ItemInstance` referencia una definición y guarda el estado mutable: durabilidad actual, cantidad/cargas y, si se añade, modificadores aleatorios. Comprar/equipar no debe modificar la definición común.
 
 ### Armas, mochila y intercambio por apuntado
 
 Las armas son items de equipamiento, no solo meshes del mundo. Cada arma debe cumplir una separación entre:
 
 - definición común (`ItemDefinition`): daño base, velocidad, alcance, peso, slot compatible, durabilidad máxima y mesh visual.
-- instancia del personaje (`ItemInstance`): durabilidad actual, si está rota, si está equipada, en mochila o en inventario, y si el jugador la ha usado recientemente.
+- instancia del personaje (`ItemInstance`): durabilidad actual, si está rota, si está equipada, en la mochila o en el cofre, y si el jugador la ha usado recientemente.
 
 La lógica de slots debe quedar así:
 
@@ -599,8 +768,8 @@ El intercambio por apuntado funciona como un flujo de pickup/equip directo:
 2. El jugador apunta a la arma y ejecuta la acción de interacción.
 3. Si tiene espacio en mochila/inventario, la arma pasa a ese contenedor.
 4. Si el objetivo es equiparla inmediatamente, el sistema reemplaza la arma activa del slot disponible.
-5. Si la nueva arma no cabe en el slot permitido, se guarda en la mochila o se descarta al inventario por batería.
-6. La arma vieja se deja en la mochila o se devuelve al suelo si el inventario está lleno.
+5. Si la nueva arma no cabe en el slot permitido, se guarda en la mochila o se descarta al cofre por capacidad.
+6. La arma vieja se deja en la mochila o se devuelve al suelo si el cofre está lleno.
 
 La durabilidad sigue viva en la instancia, no en la definición. Si una arma se rompe, queda inutilizable hasta repararla o sustituirla; no se vuelve a crear un arma “nueva” sin conservar su estado de desgaste.
 
@@ -615,7 +784,7 @@ En el prototipo, `GameVisuals.update_player_equipment_visuals()` representa el e
 - vendas: cilindro verde; pociones: esfera roja para vida, azul para maná y amarilla para energía;
 - pergaminos: cilindro de color pergamino.
 
-Los colores de poción se derivan de los efectos (`heal`/`health`, `mana`, `energy`) y el fallback actual es amarillo. La geometría es placeholder de Gameplay, no sustituye modelos importados ni cambia colisiones, estadísticas o alcance. Mantenerla sincronizada al equipar, desequipar y consumir objetos; revisar solapamientos con animaciones y siluetas antes de reemplazarla por assets finales.
+Los colores de poción se derivan del `ItemEffect` tipado (`heal`, `mana`, `energy`; el fallback actual es amarillo). La geometría es placeholder de Gameplay, no sustituye modelos importados ni cambia colisiones, estadísticas o alcance. Mantenerla sincronizada al equipar, desequipar y consumir objetos; revisar solapamientos con animaciones y siluetas antes de reemplazarla por assets finales.
 
 ### Buffs y debuffs
 
@@ -629,7 +798,7 @@ Un `EffectDefinition` reutilizable describe los modificadores, mientras `ItemDef
 
 Ejemplos de IDs: `effect_power_add_08`, `effect_resistance_mul_090`. IDs describen el efecto; etiquetas localizadas describen lo que ve el jugador.
 
-`InventorySystem` valida slots, manos ocupadas, peso y equipamiento. `Shop` gestiona compra/precio. La UI solo presenta datos y envía acciones a esos sistemas.
+`InventorySystem` valida slots, manos ocupadas, peso y equipamiento. `Shop` gestiona compra/precio y `ItemCatalog` resuelve ids a definiciones e instancias. La UI solo presenta datos y envía acciones a esos sistemas.
 
 ### Escenas y modelos
 

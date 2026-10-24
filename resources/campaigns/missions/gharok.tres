@@ -6,5 +6,5 @@
 [resource]
 script = ExtResource("1")
 id = &"gharok"
-display_name = "Minas de Gharok"
+name_key = "UI_MISSION_GHAROK"
 scene = ExtResource("2")

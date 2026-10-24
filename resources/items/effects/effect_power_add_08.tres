@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ItemEffect" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Items/ItemEffect.gd" id="1_effect"]
+
+[resource]
+script = ExtResource("1_effect")
+id = "effect_power_add_08"
+power = 8.0
+duration = 12.0

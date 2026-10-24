@@ -5,10 +5,10 @@ signal item_dropped(slot_name: String, drag_data: Dictionary)
 
 var slot_name: String = ""
 var slot_label: String = ""
-var item: Variant = null
+var item: ItemInstance = null
 var accepts_item: Callable
 
-func setup(new_slot_name: String, new_slot_label: String, current_item: Variant, validator: Callable) -> void:
+func setup(new_slot_name: String, new_slot_label: String, current_item: ItemInstance, validator: Callable) -> void:
 	slot_name = new_slot_name
 	slot_label = new_slot_label
 	item = current_item
@@ -29,10 +29,10 @@ func _draw() -> void:
 	if item == null:
 		draw_string(ThemeDB.fallback_font, Vector2(8.0, 40.0), tr("UI_DRAG_ITEM_HERE"), HORIZONTAL_ALIGNMENT_LEFT, size.x - 16.0, 12, Color(0.45, 0.46, 0.52))
 	else:
-		draw_circle(Vector2(20.0, 40.0), 11.0, item.get("icon_color", Color.WHITE))
-		draw_string(ThemeDB.fallback_font, Vector2(38.0, 44.0), str(item.get("name", "Objeto")), HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 11, Color.WHITE)
-		if int(item.get("max_durability", 0)) > 0:
-			draw_string(ThemeDB.fallback_font, Vector2(38.0, 54.0), tr("UI_ITEM_DURABILITY_SHORT") % [int(item.get("durability", 0)), int(item.get("max_durability", 0))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 9, Color(0.8, 0.75, 0.65))
+		draw_circle(Vector2(20.0, 40.0), 11.0, item.get_icon_color())
+		draw_string(ThemeDB.fallback_font, Vector2(38.0, 44.0), item.get_display_name(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 11, Color.WHITE)
+		if item.get_max_durability() > 0:
+			draw_string(ThemeDB.fallback_font, Vector2(38.0, 54.0), tr("UI_ITEM_DURABILITY_SHORT") % [item.durability, item.get_max_durability()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 9, Color(0.8, 0.75, 0.65))
 
 func _localized_slot_label() -> String:
 	var slot_translation_keys: Dictionary = {
@@ -56,7 +56,7 @@ func _localized_slot_label() -> String:
 	return slot_label
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
-	return data is Dictionary and data.has("item") and accepts_item.is_valid() and accepts_item.call(data["item"], slot_name)
+	return data is Dictionary and data.get("item") is ItemInstance and accepts_item.is_valid() and accepts_item.call(data["item"], slot_name)
 
 func _get_drag_data(_at_position: Vector2) -> Variant:
 	if item == null:

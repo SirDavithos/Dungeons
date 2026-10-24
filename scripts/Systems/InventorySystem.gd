@@ -1,7 +1,11 @@
 class_name InventorySystem
 extends RefCounted
 
-const DEFAULT_BAG_WEIGHT: float = 30.0
+## Cofre y equipo de un personaje. El cofre es el único contenedor de objetos:
+## sustituye al antiguo inventario de personaje y absorbe sus objetos al cargar
+## guardados anteriores. Solo manipula `ItemInstance`; los datos inmutables se
+## consultan en la definición del catálogo.
+
 const DEFAULT_CHEST_WEIGHT: float = 80.0
 const EQUIPMENT_SLOTS: Array = ["head", "body", "arms", "boots", "weapon_1_1", "weapon_1_2", "weapon_2_1", "weapon_2_2", "belt_1", "belt_2", "belt_3", "necklace", "ring_1", "ring_2"]
 const SLOT_LABELS: Dictionary = {
@@ -13,65 +17,50 @@ const SLOT_LABELS: Dictionary = {
 }
 
 var equipped: Dictionary = {}
-
-var inventory: Array = []
-var chest: Array = []
-var bag_weight_limit: float = DEFAULT_BAG_WEIGHT
+var chest: Array[ItemInstance] = []
 var chest_weight_limit: float = DEFAULT_CHEST_WEIGHT
 
-func _init() -> void:
+func _init(starting_kit: StartingKit = null) -> void:
 	for slot_name in EQUIPMENT_SLOTS:
 		equipped[slot_name] = null
-	inventory = [
-		ItemCatalog.create_item("potion_strength"),
-		ItemCatalog.create_item("bandage"),
-		ItemCatalog.create_item("potion_swiftness"),
-		ItemCatalog.create_item("scroll_fire"),
-	]
-	inventory.append_array([
-		ItemCatalog.create_item("helmet_iron"),
-		ItemCatalog.create_item("armor_leather"),
-		ItemCatalog.create_item("ring_ruby"),
-		ItemCatalog.create_item("longbow"),
-		ItemCatalog.create_item("wand"),
-		ItemCatalog.create_item("staff"),
-		ItemCatalog.create_item("hatchet"),
-	])
-	# Legacy alias: chest remains available to old callers, but both are one container.
-	chest = inventory
-	var belt_weapon = ItemCatalog.create_item("short_sword")
-	var back_weapon = ItemCatalog.create_item("greatsword")
-	equip_item(belt_weapon, "weapon_1_1")
-	equip_item(back_weapon, "weapon_2_1")
+	if starting_kit != null:
+		_apply_starting_kit(starting_kit)
+
+func _apply_starting_kit(starting_kit: StartingKit) -> void:
+	for item_id in starting_kit.item_ids:
+		var item := ItemCatalog.create_instance(item_id)
+		if item == null:
+			push_error("InventorySystem: el kit '%s' referencia un objeto desconocido '%s'." % [starting_kit.id, item_id])
+			continue
+		chest.append(item)
+	for slot_name in starting_kit.equipped:
+		var item := ItemCatalog.create_instance(str(starting_kit.equipped[slot_name]))
+		if item == null:
+			push_error("InventorySystem: el kit '%s' equipa un objeto desconocido en '%s'." % [starting_kit.id, str(slot_name)])
+			continue
+		if not equip_item(item, str(slot_name)):
+			push_warning("InventorySystem: no se pudo equipar '%s' en '%s'." % [item.definition_id, str(slot_name)])
 
 func get_total_weight(items: Array) -> float:
 	var total := 0.0
 	for item in items:
-		total += float(item.get("weight", 0.0))
+		if item is ItemInstance:
+			total += (item as ItemInstance).get_weight()
 	return total
 
-func get_inventory_weight() -> float:
-	return get_total_weight(inventory)
-
 func get_chest_weight() -> float:
-	return get_inventory_weight()
+	return get_total_weight(chest)
 
-func can_add_to_inventory(item: Dictionary) -> bool:
-	return item != null and get_inventory_weight() + float(item.get("weight", 0.0)) <= bag_weight_limit
+func can_add_to_chest(item: ItemInstance) -> bool:
+	return item != null and get_chest_weight() + item.get_weight() <= chest_weight_limit
 
-func can_add_to_chest(item: Dictionary) -> bool:
-	return item != null and get_inventory_weight() + float(item.get("weight", 0.0)) <= bag_weight_limit
-
-func add_to_inventory(item: Dictionary) -> bool:
+func add_to_chest(item: ItemInstance) -> bool:
 	if item == null:
 		return false
-	if can_add_to_inventory(item):
-		inventory.append(item)
+	if can_add_to_chest(item):
+		chest.append(item)
 		return true
 	return false
-
-func add_to_chest(item: Dictionary) -> bool:
-	return add_to_inventory(item)
 
 func get_slot_group(slot_name: String) -> String:
 	if slot_name.begins_with("weapon_1"):
@@ -84,15 +73,15 @@ func get_slot_group(slot_name: String) -> String:
 		return "ring"
 	return slot_name
 
-func can_equip(item: Dictionary, slot_name: String) -> bool:
+func can_equip(item: ItemInstance, slot_name: String) -> bool:
 	if item == null or not slot_name in EQUIPMENT_SLOTS:
 		return false
-	var item_group = str(item.get("slot_type", "inventory"))
-	var slot_group = get_slot_group(slot_name)
+	var item_group := item.get_slot_type()
+	var slot_group := get_slot_group(slot_name)
 	var compatible_slot = item_group == slot_group or (item_group == "weapon" and slot_group in ["weapon_1", "weapon_2"])
 	if not compatible_slot:
 		return false
-	var required_slots := int(item.get("occupied_slots", 1))
+	var required_slots := item.get_occupied_slots()
 	var group_slots: Array = []
 	for candidate in EQUIPMENT_SLOTS:
 		if get_slot_group(candidate) == slot_group:
@@ -105,56 +94,111 @@ func can_equip(item: Dictionary, slot_name: String) -> bool:
 			return false
 	return true
 
-func equip_item(item: Dictionary, slot_name: String) -> bool:
+func equip_item(item: ItemInstance, slot_name: String) -> bool:
 	if not can_equip(item, slot_name):
 		return false
 	var group_slots: Array = []
-	var slot_group = get_slot_group(slot_name)
+	var slot_group := get_slot_group(slot_name)
 	for candidate in EQUIPMENT_SLOTS:
 		if get_slot_group(candidate) == slot_group:
 			group_slots.append(candidate)
 	var start_index := group_slots.find(slot_name)
-	for offset in range(int(item.get("occupied_slots", 1))):
+	for offset in range(item.get_occupied_slots()):
 		equipped[group_slots[start_index + offset]] = item
 	return true
 
 func to_save_data() -> Dictionary:
+	var saved_chest: Array = []
+	for item in chest:
+		saved_chest.append(item.to_save_dict())
+	var saved_equipped: Dictionary = {}
+	for slot_name in EQUIPMENT_SLOTS:
+		var item := equipped.get(slot_name) as ItemInstance
+		saved_equipped[slot_name] = item.to_save_dict() if item != null else null
 	return {
-		"inventory": inventory.duplicate(true),
-		"equipped": equipped.duplicate(true),
-		"bag_weight_limit": bag_weight_limit,
+		"format": ItemCatalog.SAVE_FORMAT_VERSION,
+		"chest": saved_chest,
+		"equipped": saved_equipped,
 		"chest_weight_limit": chest_weight_limit,
 	}
 
 func load_save_data(save_data: Dictionary) -> bool:
+	var has_chest := save_data.has("chest")
+	var has_legacy_inventory := save_data.has("inventory")
+	var saved_chest = save_data.get("chest", [])
+	# Migración: los guardados anteriores tenían un inventario de personaje
+	# separado. Sus objetos pasan al cofre, que queda como único contenedor.
 	var saved_inventory = save_data.get("inventory", [])
 	var saved_equipped = save_data.get("equipped", {})
-	if not saved_inventory is Array or not saved_equipped is Dictionary:
-		push_error("Saved inventory must contain inventory and equipped collections.")
+	if not saved_chest is Array or not saved_inventory is Array or not saved_equipped is Dictionary:
+		push_error("Saved character state must contain chest, inventory (legacy) and equipped collections.")
 		return false
-	for item in saved_inventory:
-		if not item is Dictionary:
-			push_error("Saved inventory contains an invalid item.")
-			return false
+
+	var loaded_chest: Array[ItemInstance] = []
+	if not has_chest and not has_legacy_inventory:
+		# Guardado incompleto sin lista de objetos: conserva el cofre actual
+		# (por ejemplo, el kit inicial) en lugar de vaciarlo.
+		loaded_chest = chest.duplicate()
+	else:
+		for saved_item in saved_chest:
+			var instance := _instance_from_save_entry(saved_item)
+			if instance == null:
+				push_error("Saved chest contains an invalid item.")
+				return false
+			loaded_chest.append(instance)
+		for saved_item in saved_inventory:
+			var instance := _instance_from_save_entry(saved_item)
+			if instance == null:
+				push_error("Saved legacy inventory contains an invalid item.")
+				return false
+			loaded_chest.append(instance)
 
 	var loaded_equipment: Dictionary = {}
 	for slot_name in EQUIPMENT_SLOTS:
-		var item = saved_equipped.get(slot_name, null)
-		if item != null and not item is Dictionary:
+		if loaded_equipment.has(slot_name):
+			continue
+		loaded_equipment[slot_name] = null
+		var saved_item = saved_equipped.get(slot_name, null)
+		if saved_item == null:
+			continue
+		var instance := _instance_from_save_entry(saved_item)
+		if instance == null:
 			push_error("Saved equipment slot '%s' contains an invalid item." % slot_name)
 			return false
-		loaded_equipment[slot_name] = item
-	inventory = saved_inventory.duplicate(true)
-	chest = inventory
+		loaded_equipment[slot_name] = instance
+		# Un objeto de dos huecos se guarda en ambos; al cargar comparten instancia
+		# para que desgaste, munición y desequipado sigan siendo coherentes.
+		var group_slots := _get_slot_group_list(slot_name)
+		var start_index := group_slots.find(slot_name)
+		var required_slots := instance.get_occupied_slots()
+		if start_index >= 0 and start_index + required_slots <= group_slots.size():
+			for offset in range(1, required_slots):
+				loaded_equipment[group_slots[start_index + offset]] = instance
+
+	chest = loaded_chest
 	equipped = loaded_equipment
-	bag_weight_limit = maxf(0.0, float(save_data.get("bag_weight_limit", DEFAULT_BAG_WEIGHT)))
 	chest_weight_limit = maxf(0.0, float(save_data.get("chest_weight_limit", DEFAULT_CHEST_WEIGHT)))
 	return true
 
-func unequip_slot(slot_name: String) -> Dictionary:
-	var item = equipped.get(slot_name)
+func _instance_from_save_entry(entry: Variant) -> ItemInstance:
+	if entry is ItemInstance:
+		return entry as ItemInstance
+	if entry is Dictionary:
+		return ItemCatalog.instance_from_save_dict(entry as Dictionary)
+	return null
+
+func _get_slot_group_list(slot_name: String) -> Array:
+	var group := get_slot_group(slot_name)
+	var slots: Array = []
+	for candidate in EQUIPMENT_SLOTS:
+		if get_slot_group(candidate) == group:
+			slots.append(candidate)
+	return slots
+
+func unequip_slot(slot_name: String) -> ItemInstance:
+	var item := equipped.get(slot_name) as ItemInstance
 	if item == null:
-		return {}
+		return null
 	for candidate in EQUIPMENT_SLOTS:
 		if equipped[candidate] == item:
 			equipped[candidate] = null
@@ -163,5 +207,5 @@ func unequip_slot(slot_name: String) -> Dictionary:
 func get_slot_label(slot_name: String) -> String:
 	return SLOT_LABELS.get(slot_name, slot_name)
 
-func unequip(slot_name: String) -> Dictionary:
+func unequip(slot_name: String) -> ItemInstance:
 	return unequip_slot(slot_name)

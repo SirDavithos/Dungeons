@@ -2,6 +2,11 @@
 
 Godot 4.7.2, GDScript-only 3D co-op game. There is no build, test, lint, or CI tooling: the only real verification is loading the project in Godot. The editor binary is recorded in `.vscode/settings.json` as `godotTools.editorPath.godot4`. The `[dotnet]` section in `project.godot` and the Mono editor build are leftovers; there is no C# code.
 
+## Decision making
+
+- If a requirement is ambiguous, conflicts with existing behavior, or has more than one reasonable implementation, ask the user before deciding. Do not infer product decisions from code, previous summaries, or convenience.
+- When asking, present the concrete options and their impact. Do not implement a guess and ask for confirmation afterward.
+
 ## Verifying changes (headless)
 
 Using the editor binary from `.vscode/settings.json`:
@@ -32,7 +37,7 @@ El proyecto usa el fork de Graphify para Godot (parser de GDScript, `.tscn` y `.
 
 - `docs/DEVELOPMENT_ROADMAP.md` tracks implemented vs pending work and the current design direction. `Fundamentos.txt` is historical conversation, not a spec; the roadmap and explicit user decisions win conflicts.
 - `docs/PROJECT_STRUCTURE.md` (ownership table) and `docs/CONTENT_ARCHITECTURE.md` (target content layout) describe some modules that do not exist yet, e.g. `scripts/Gameplay/Director/`, `scripts/Gameplay/Combat/`, `LevelEventDefinition.gd`, `CampaignTwistDefinition.gd`, `scripts/Systems/Mods/`, `scenes/Settings/ModsManager.tscn`. Check the filesystem before preloading or importing anything from them.
-- The content scaffold (`resources/items/`, `resources/characters/`, `scenes/Items/`) exists but is empty. Create folders only with their first real resource; do not add `.gitkeep` files.
+- The item catalog is populated: `resources/items/` holds the item definitions (30 after the weapon/shield/armor and potion expansions), `resources/characters/` the starting kit and the three presets, and `resources/shop/` the shop stock. Other target folders in `docs/CONTENT_ARCHITECTURE.md` (appearance, abilities, talents, `scenes/Items/`) still do not exist; create them only with their first real resource, never with `.gitkeep`.
 
 ## Documentación
 
@@ -49,7 +54,9 @@ Actualizar la documentación es parte de la tarea, no un extra opcional:
 
 - Scenes own nodes, layout, static geometry, and spawn markers (`PlayerSpawn`); the same-named script finds them by name. Never rebuild in GDScript a wall, platform, or spawn point that belongs in the `.tscn`.
 - Global autoloads: `LocalizationManager`, `GameState`, `CharacterManager`, `AudioManager`, `MenuTheme`, `RoomManager`, `InventoryController`. Use them instead of inventing new singletons; adding or removing one requires updating `docs/PROJECT_STRUCTURE.md`.
-- Campaign/mission flow is data-driven: `CampaignCatalog.gd` scans `resources/campaigns/*.tres`, with missions in `resources/campaigns/missions/*.tres`; `CampaignRouter.gd` selects and advances. Add a level as a `MissionDefinition` resource plus its scene, not by branching on level names in `Game.gd`.
+- Campaign/mission flow is data-driven: `CampaignCatalog.gd` scans `resources/campaigns/*.tres`, with missions in `resources/campaigns/missions/*.tres`; `CampaignRouter.gd` selects and advances. Campaigns and missions declare `name_key`/`description_key` translation keys, and difficulties are `resources/difficulties/*.tres` read by `DifficultyCatalog.gd`. `scenes/Campaign/MissionsBoard.tscn` is the single campaign/level/difficulty selection screen (opened from the lobby): campaign notices open a parchment with the level (Roman numerals) and difficulty seals. Add a campaign/level by creating its `.tres` plus its `ui.csv` rows, not by branching on campaign or level names in `Game.gd` or the lobby.
+- Item flow is data-driven: one immutable `ItemDefinition` `.tres` per item under `resources/items/`, mutable per-copy state in `ItemInstance` (durability, ammo, quantity), and `ItemCatalog.gd` registering them by namespaced ID (`weapon_sword_short`, `armor_chest_leather`, ...) with aliases for old saves. Shop stock (`resources/shop/`), starting kit (`resources/characters/kits/`) and character loadouts (`resources/characters/presets/`) are also resources. To add an item, create its `.tres` and add its ID to those tables; never add a `match` by item or a parallel dictionary of stats. Melee reach is the weapon's own `attack_range`; `Game._perform_attack()` reads it for melee and ranged, so a new melee weapon only needs its `.tres` value.
+- The chest is the single item container; the old character inventory was removed and its saved objects are migrated into `chest` on load. The chest is managed in the lobby. The paused in-mission overlay (`I`) shows only equipped slots so the player can reorganize weapons, armor and accessories; it must not open the chest. Equipped potions stay usable through the quick inventory HUD.
 - `scripts/Gameplay/Game.gd` (`class_name Game`) is the level coordinator. `BastionLevel.gd`, `GharokLevel.gd`, and `TempleLevel.gd` extend it via `extends "res://scripts/Gameplay/Game.gd"`, so changes there affect all three test levels. Put new behavior in the `HUD/`, `Enemies/`, `Missions/`, or `Systems/` modules as the structure guide dictates.
 - Multiplayer is host-authoritative ENet: LAN discovery uses UDP `24562`, game traffic uses `24561` by default.
 - UI text uses `tr("UI_KEY")` with `keys,en,es` rows in `translations/ui.csv` (UTF-8). Never branch on language inside screens. The `.translation` binaries are generated from the CSV; run `--import` after editing or the game keeps stale strings.

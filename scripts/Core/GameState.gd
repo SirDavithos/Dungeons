@@ -1,6 +1,7 @@
 extends Node
 
 const ExtrasCatalogScript = preload("res://scripts/Systems/Extras/ExtrasCatalog.gd")
+const DifficultyCatalogSystem = preload("res://scripts/Campaign/DifficultyCatalog.gd")
 
 signal extra_unlocked(category: String, extra_id: String)
 
@@ -37,9 +38,10 @@ var selected_character_slot: int = -1
 var lobby_bot_slots: Array = []
 var active_campaign_id: StringName = &""
 var campaign_mission_index: int = -1
+var selected_campaign_id: StringName = &""
 var selected_difficulty_id: String = "normal"
-var selected_mission_id: String = "bastion"
-var selected_mission_name: String = "La caída del bastión"
+var selected_mission_id: String = ""
+var selected_mission_name: String = ""
 
 var graphics_quality: String = "Media"
 var window_resolution: String = "1280x720"
@@ -200,6 +202,7 @@ func save_game_progress() -> void:
 			return
 	save_data.set_value("campaign", "active_campaign_id", String(active_campaign_id))
 	save_data.set_value("campaign", "mission_index", campaign_mission_index)
+	save_data.set_value("campaign", "selected_campaign_id", String(selected_campaign_id))
 	save_data.set_value("campaign", "selected_mission_id", selected_mission_id)
 	save_data.set_value("campaign", "selected_mission_name", selected_mission_name)
 	save_data.set_value("campaign", "selected_difficulty_id", selected_difficulty_id)
@@ -220,22 +223,24 @@ func _load_game_progress() -> void:
 			error_string(load_error),
 		])
 		return
-	selected_difficulty_id = str(save_data.get_value("campaign", "selected_difficulty_id", "normal"))
-	if selected_difficulty_id not in ["easy", "normal", "hard", "expert"]:
-		selected_difficulty_id = "normal"
+	selected_difficulty_id = DifficultyCatalogSystem.normalize_id(
+		str(save_data.get_value("campaign", "selected_difficulty_id", "normal"))
+	)
 	active_campaign_id = StringName(save_data.get_value("campaign", "active_campaign_id", ""))
 	campaign_mission_index = int(save_data.get_value("campaign", "mission_index", -1))
-	selected_mission_id = str(save_data.get_value("campaign", "selected_mission_id", "bastion"))
-	selected_mission_name = str(save_data.get_value("campaign", "selected_mission_name", "La caída del bastión"))
+	selected_campaign_id = StringName(save_data.get_value("campaign", "selected_campaign_id", ""))
+	selected_mission_id = str(save_data.get_value("campaign", "selected_mission_id", ""))
+	selected_mission_name = str(save_data.get_value("campaign", "selected_mission_name", ""))
 	selected_character_slot = int(save_data.get_value("campaign", "selected_character_slot", -1))
 	selected_character_name = str(save_data.get_value("campaign", "selected_character_name", "Personaje"))
 
 func restore_initial_game_data() -> void:
 	active_campaign_id = &""
 	campaign_mission_index = -1
+	selected_campaign_id = &""
 	selected_difficulty_id = "normal"
-	selected_mission_id = "bastion"
-	selected_mission_name = "La caída del bastión"
+	selected_mission_id = ""
+	selected_mission_name = ""
 	selected_character_slot = 0
 	selected_character_name = "Aelrin"
 	save_game_progress()

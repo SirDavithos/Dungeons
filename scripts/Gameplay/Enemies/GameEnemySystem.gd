@@ -207,16 +207,16 @@ func handle_allied_ai(delta: float) -> void:
 				nearest_dist = dist
 				target_enemy = enemy
 		var ally_to_player = ally.global_position.distance_to(player.global_position)
-		var ranged_weapon: Dictionary = ally.get_meta("ranged_weapon", {})
-		var ranged_mode = str(ranged_weapon.get("attack_mode", ""))
+		var ranged_weapon := ally.get_meta("ranged_weapon", null) as ItemInstance
+		var ranged_mode := ranged_weapon.get_attack_mode() if ranged_weapon != null else ""
 		var archetype = str(ally.get_meta("archetype", "físico"))
 		var is_mage = archetype in ["mágico", "magical"]
 		var can_use_ranged = false
 		if ranged_mode == "bow" and archetype in ["físico", "physical"]:
-			can_use_ranged = int(ranged_weapon.get("ammo", 0)) > 0
+			can_use_ranged = ranged_weapon != null and ranged_weapon.has_ammo()
 		elif ranged_mode == "arcane_focus" and is_mage:
-			can_use_ranged = float(ally.get_meta("mana", 0.0)) >= float(ranged_weapon.get("mana_cost", 0.0))
-		var attack_range = float(ranged_weapon.get("attack_range", ALLY_ATTACK_DISTANCE)) if can_use_ranged else ALLY_ATTACK_DISTANCE
+			can_use_ranged = ranged_weapon != null and float(ally.get_meta("mana", 0.0)) >= ranged_weapon.get_mana_cost()
+		var attack_range = ranged_weapon.get_attack_range() if can_use_ranged else ALLY_ATTACK_DISTANCE
 		var desired_attack_distance = minf(5.0, attack_range * 0.35) if can_use_ranged else ALLY_ATTACK_DISTANCE
 		if target_enemy != null and ally_to_player <= ALLY_FOLLOW_DISTANCE:
 			var to_enemy = target_enemy.global_position - ally.global_position
@@ -247,16 +247,17 @@ func handle_allied_ai(delta: float) -> void:
 			if float(ally.get_meta("attack_cooldown", 0.0)) <= 0.0:
 				var incoming = float(ally.get_meta("damage", 8.0))
 				if can_use_ranged:
-					incoming += float(ranged_weapon.get("damage", 0.0))
+					incoming += ranged_weapon.get_damage()
 					if ranged_mode == "bow":
-						ranged_weapon["ammo"] = int(ranged_weapon.get("ammo", 0)) - 1
+						ranged_weapon.consume_ammo()
 					else:
-						ally.set_meta("mana", float(ally.get_meta("mana", 0.0)) - float(ranged_weapon.get("mana_cost", 0.0)))
+						ally.set_meta("mana", maxf(0.0, float(ally.get_meta("mana", 0.0)) - ranged_weapon.get_mana_cost()))
+						game.call("_notify_actor_resource_spent", ally, "mana")
 					ally.set_meta("ranged_weapon", ranged_weapon)
-					game.call("_show_ranged_projectile", target_enemy, ranged_weapon.get("icon_color", Color.WHITE), ally)
+					game.call("_show_ranged_projectile", target_enemy, ranged_weapon.get_icon_color(), ally)
 				var target_health = float(target_enemy.get_meta("health", 12.0)) - incoming
 				target_enemy.set_meta("health", target_health)
-				var cooldown = 0.85 / maxf(0.25, float(ranged_weapon.get("attack_speed", 1.0))) if can_use_ranged else 0.85
+				var cooldown = 0.85 / maxf(0.25, ranged_weapon.get_attack_speed()) if can_use_ranged else 0.85
 				ally.set_meta("attack_cooldown", cooldown)
 				if target_health <= 0.0:
 					target_enemy.set_meta("alive", false)

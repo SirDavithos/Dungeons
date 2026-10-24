@@ -80,7 +80,7 @@ func add_boss_model(boss: CharacterBody3D, color: Color, radius: float, height: 
 	if add_facing:
 		_add_facing_indicator(boss, color)
 
-func update_player_equipment_visuals(character: CharacterBody3D, equipped: Dictionary, inventory: Array) -> void:
+func update_player_equipment_visuals(character: CharacterBody3D, equipped: Dictionary, chest_items: Array) -> void:
 	var root = character.get_node_or_null("EquipmentVisuals") as Node3D
 	if root == null:
 		root = Node3D.new()
@@ -92,47 +92,53 @@ func update_player_equipment_visuals(character: CharacterBody3D, equipped: Dicti
 	var body_mesh = character.get_node_or_null("BodyMesh") as MeshInstance3D
 	root.scale = body_mesh.scale if body_mesh != null else Vector3.ONE
 
-	if equipped.get("head") != null:
+	var head_item := equipped.get("head") as ItemInstance
+	if head_item != null:
 		var helmet_mesh = CylinderMesh.new()
 		helmet_mesh.top_radius = 0.0
 		helmet_mesh.bottom_radius = 0.5
 		helmet_mesh.height = 1.0
-		_add_equipment_mesh(root, "HelmetVisual", helmet_mesh, Color(0.52, 0.56, 0.62), Vector3(0.0, 0.82, 0.0), Vector3(0.62, 0.48, 0.62))
-	if equipped.get("body") != null:
-		_add_equipment_mesh(root, "ChestArmorVisual", BoxMesh.new(), Color(0.42, 0.34, 0.25), Vector3(0.0, 0.05, 0.0), Vector3(0.78, 0.62, 0.5))
-	if equipped.get("arms") != null:
+		_add_equipment_mesh(root, "HelmetVisual", helmet_mesh, head_item.get_icon_color(), Vector3(0.0, 0.82, 0.0), Vector3(0.62, 0.48, 0.62))
+	var body_item := equipped.get("body") as ItemInstance
+	if body_item != null:
+		_add_equipment_mesh(root, "ChestArmorVisual", BoxMesh.new(), body_item.get_icon_color(), Vector3(0.0, 0.05, 0.0), Vector3(0.78, 0.62, 0.5))
+	var arms_item := equipped.get("arms") as ItemInstance
+	if arms_item != null:
 		for side in [-1.0, 1.0]:
-			_add_equipment_mesh(root, "ArmArmorVisual", CylinderMesh.new(), Color(0.46, 0.4, 0.32), Vector3(side * 0.48, 0.0, 0.0), Vector3(0.32, 0.82, 0.32))
-	if equipped.get("boots") != null or equipped.get("legs") != null:
+			_add_equipment_mesh(root, "ArmArmorVisual", CylinderMesh.new(), arms_item.get_icon_color(), Vector3(side * 0.48, 0.0, 0.0), Vector3(0.32, 0.82, 0.32))
+	var legs_item := equipped.get("boots") as ItemInstance
+	if legs_item == null:
+		legs_item = equipped.get("legs") as ItemInstance
+	if legs_item != null:
 		for side in [-1.0, 1.0]:
-			_add_equipment_mesh(root, "LegArmorVisual", CylinderMesh.new(), Color(0.38, 0.35, 0.3), Vector3(side * 0.22, -0.62, 0.0), Vector3(0.4, 0.78, 0.4))
-	var necklace = equipped.get("necklace")
+			_add_equipment_mesh(root, "LegArmorVisual", CylinderMesh.new(), legs_item.get_icon_color(), Vector3(side * 0.22, -0.62, 0.0), Vector3(0.4, 0.78, 0.4))
+	var necklace := equipped.get("necklace") as ItemInstance
 	if necklace != null:
 		var necklace_mesh = TorusMesh.new()
 		necklace_mesh.inner_radius = 0.78
 		necklace_mesh.outer_radius = 1.0
-		_add_equipment_mesh(root, "NecklaceVisual", necklace_mesh, necklace.get("icon_color", Color(0.8, 0.7, 0.35)), Vector3(0.0, 0.43, 0.0), Vector3(0.34, 0.34, 0.2))
+		_add_equipment_mesh(root, "NecklaceVisual", necklace_mesh, necklace.get_icon_color(), Vector3(0.0, 0.43, 0.0), Vector3(0.34, 0.34, 0.2))
 	for ring_slot in ["ring_1", "ring_2"]:
-		var ring = equipped.get(ring_slot)
+		var ring := equipped.get(ring_slot) as ItemInstance
 		if ring != null:
 			var side = -1.0 if ring_slot == "ring_1" else 1.0
-			_add_equipment_mesh(root, "RingVisual", SphereMesh.new(), ring.get("icon_color", Color(0.8, 0.2, 0.2)), Vector3(side * 0.48, -0.4, -0.08), Vector3(0.12, 0.12, 0.12))
+			_add_equipment_mesh(root, "RingVisual", SphereMesh.new(), ring.get_icon_color(), Vector3(side * 0.48, -0.4, -0.08), Vector3(0.12, 0.12, 0.12))
 
 	var weapon_index := 0
 	var drawn_items: Array = []
 	for slot_name in equipped:
-		var item = equipped[slot_name]
-		if item == null or str(item.get("type", "")) not in ["weapon", "shield"] or drawn_items.has(item):
+		var item := equipped[slot_name] as ItemInstance
+		if item == null or item.get_item_type() not in ["weapon", "shield"] or drawn_items.has(item):
 			continue
 		drawn_items.append(item)
 		var side = -1.0 if str(slot_name).begins_with("weapon_1") else 1.0
 		_add_weapon_visual(root, item, side, weapon_index)
 		weapon_index += 1
 
-	var consumables: Array = []
-	for item in inventory:
-		var item_type = str(item.get("type", ""))
-		if item_type not in ["bandage", "potion", "scroll"]:
+	var consumables: Array[ItemInstance] = []
+	for entry in chest_items:
+		var item := entry as ItemInstance
+		if item == null or item.get_item_type() not in ["bandage", "potion", "scroll"]:
 			continue
 		consumables.append(item)
 	for index in range(consumables.size()):
@@ -140,36 +146,38 @@ func update_player_equipment_visuals(character: CharacterBody3D, equipped: Dicti
 		var position = Vector3(sin(angle) * 0.42, -0.34, cos(angle) * 0.34)
 		_add_consumable_visual(root, consumables[index], position)
 
-func _add_weapon_visual(root: Node3D, item: Dictionary, side: float, visual_index: int) -> void:
-	var color: Color = item.get("icon_color", Color(0.65, 0.65, 0.65))
+func _add_weapon_visual(root: Node3D, item: ItemInstance, side: float, visual_index: int) -> void:
+	var color := item.get_icon_color()
 	var anchor = Node3D.new()
 	anchor.name = "EquippedWeapon_%d" % visual_index
 	anchor.position = Vector3(side * 0.52, -0.02, -0.08)
 	root.add_child(anchor)
-	if str(item.get("type", "")) == "shield":
+	if item.get_item_type() == "shield":
 		_add_equipment_mesh(anchor, "ShieldVisual", BoxMesh.new(), color, Vector3.ZERO, Vector3(0.42, 0.58, 0.12))
-	elif str(item.get("attack_mode", "")) == "bow":
+	elif item.get_attack_mode() == "bow":
 		_add_equipment_mesh(anchor, "BowGripVisual", CylinderMesh.new(), color, Vector3(0.0, 0.0, 0.0), Vector3(0.12, 1.0, 0.12))
 		_add_equipment_mesh(anchor, "BowTopLimbVisual", BoxMesh.new(), color, Vector3(0.1, 0.38, 0.0), Vector3(0.2, 0.12, 0.06))
 		_add_equipment_mesh(anchor, "BowBottomLimbVisual", BoxMesh.new(), color, Vector3(0.1, -0.38, 0.0), Vector3(0.2, 0.12, 0.06))
-	elif str(item.get("attack_mode", "")) == "arcane_focus":
+	elif item.get_attack_mode() == "arcane_focus":
 		_add_equipment_mesh(anchor, "FocusStaffVisual", CylinderMesh.new(), color, Vector3.ZERO, Vector3(0.16, 1.3, 0.16))
 	else:
-		var blade_height = 1.1 if int(item.get("occupied_slots", 1)) > 1 else 0.72
+		var blade_height = 1.1 if item.get_occupied_slots() > 1 else 0.72
 		_add_equipment_mesh(anchor, "WeaponHandleVisual", CylinderMesh.new(), Color(0.28, 0.2, 0.14), Vector3(0.0, -0.27, 0.0), Vector3(0.14, 0.42, 0.14))
 		_add_equipment_mesh(anchor, "WeaponHeadVisual", BoxMesh.new(), color, Vector3(0.0, 0.24, 0.0), Vector3(0.22, blade_height, 0.08))
 
-func _add_consumable_visual(root: Node3D, item: Dictionary, position: Vector3) -> void:
-	var item_type = str(item.get("type", ""))
+func _add_consumable_visual(root: Node3D, item: ItemInstance, position: Vector3) -> void:
+	var item_type := item.get_item_type()
 	if item_type == "bandage":
 		_add_equipment_mesh(root, "BandageVisual", CylinderMesh.new(), Color(0.2, 0.82, 0.32), position, Vector3(0.22, 0.3, 0.22))
 	elif item_type == "potion":
-		var effects: Dictionary = item.get("effects", {})
+		var effect := item.get_effect()
 		var color := Color(0.95, 0.76, 0.12)
-		if effects.has("heal") or effects.has("health"):
+		if effect != null and effect.heal > 0.0:
 			color = Color(0.9, 0.16, 0.12)
-		elif effects.has("mana"):
+		elif effect != null and effect.mana > 0.0:
 			color = Color(0.16, 0.42, 0.95)
+		elif effect != null and effect.energy > 0.0:
+			color = Color(0.95, 0.72, 0.16)
 		_add_equipment_mesh(root, "PotionVisual", SphereMesh.new(), color, position, Vector3(0.24, 0.24, 0.24))
 	else:
 		_add_equipment_mesh(root, "ScrollVisual", CylinderMesh.new(), Color(0.8, 0.68, 0.43), position, Vector3(0.15, 0.34, 0.15))
@@ -192,13 +200,13 @@ func set_body_color(character: CharacterBody3D, color: Color) -> void:
 	material.emission_enabled = true
 	material.emission = color
 
-func update_weapon_visual(weapon_cube: MeshInstance3D, weapon: Dictionary, cooldown: float) -> void:
+func update_weapon_visual(weapon_cube: MeshInstance3D, weapon: ItemInstance, cooldown: float) -> void:
 	if weapon_cube == null:
 		return
-	weapon_cube.visible = not weapon.is_empty()
-	if weapon.is_empty():
+	weapon_cube.visible = weapon != null
+	if weapon == null:
 		return
-	var color: Color = weapon.get("icon_color", Color(0.2, 0.7, 1.0))
+	var color := weapon.get_icon_color()
 	if cooldown > 0.0:
 		color = ATTACK_COLOR
 	_set_mesh_color(weapon_cube, color)

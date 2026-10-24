@@ -1,0 +1,94 @@
+class_name ItemDefinition
+extends Resource
+
+## Datos compartidos e inmutables de un objeto. Nunca guarda estado de partida:
+## la durabilidad, la munición y la cantidad viven en `ItemInstance`.
+##
+## Un archivo `.tres` por objeto, bajo `res://resources/items/`. El `id` debe
+## coincidir con la ruta lógica del catálogo (`weapon_sword_short`, ...).
+
+const TYPE_WEAPON := "weapon"
+const TYPE_SHIELD := "shield"
+const TYPE_ARMOR := "armor"
+const TYPE_BANDAGE := "bandage"
+const TYPE_POTION := "potion"
+const TYPE_SCROLL := "scroll"
+const TYPE_JEWELRY := "jewelry"
+
+const SLOT_INVENTORY := "inventory"
+
+@export_group("Identidad")
+@export var id: String = ""
+## Clave de `translations/ui.csv`; nunca el nombre visible directamente.
+@export var name_key: String = ""
+@export_enum("weapon", "shield", "armor", "bandage", "potion", "scroll", "jewelry") var item_type: String = TYPE_WEAPON
+@export_enum("weapon", "weapon_1", "weapon_2", "head", "body", "arms", "boots", "belt", "necklace", "ring", "inventory") var slot_type: String = SLOT_INVENTORY
+
+@export_group("Físico")
+@export var weight: float = 0.0
+@export var occupied_slots: int = 1
+@export var icon_color: Color = Color(0.5, 0.5, 0.5, 1.0)
+
+@export_group("Combate")
+@export var damage: float = 0.0
+@export var attack_speed: float = 1.0
+## Alcance en unidades de mundo. Cada arma melee declara el suyo en su `.tres`;
+## `Game._perform_attack()` lo usa también para seleccionar objetivos.
+@export var attack_range: float = 2.8
+@export_enum("melee", "bow", "arcane_focus") var attack_mode: String = "melee"
+@export var ammo_capacity: int = 0
+@export var mana_cost: float = 0.0
+@export var armor: float = 0.0
+@export var max_durability: int = 0
+
+@export_group("Economía y efecto")
+@export var price_gold: int = 0
+@export var effect: ItemEffect = null
+
+func get_display_name() -> String:
+	if name_key.is_empty():
+		return id
+	return tr(name_key)
+
+func is_equippable() -> bool:
+	return slot_type != SLOT_INVENTORY
+
+func is_weapon() -> bool:
+	return item_type == TYPE_WEAPON or item_type == TYPE_SHIELD
+
+func is_consumable() -> bool:
+	return item_type in [TYPE_BANDAGE, TYPE_POTION, TYPE_SCROLL]
+
+func is_ranged() -> bool:
+	return attack_mode in ["bow", "arcane_focus"]
+
+func get_damage_type() -> String:
+	if item_type == TYPE_SHIELD:
+		return TYPE_SHIELD
+	return item_type
+
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if id.strip_edges().is_empty():
+		errors.append("el id está vacío")
+	if name_key.strip_edges().is_empty():
+		errors.append("name_key está vacío (no habrá nombre localizado)")
+	if occupied_slots < 1:
+		errors.append("occupied_slots debe ser al menos 1")
+	if weight < 0.0:
+		errors.append("weight no puede ser negativo")
+	if price_gold < 0:
+		errors.append("price_gold no puede ser negativo")
+	if max_durability < 0:
+		errors.append("max_durability no puede ser negativa")
+	if ammo_capacity < 0:
+		errors.append("ammo_capacity no puede ser negativa")
+	if attack_speed <= 0.0:
+		errors.append("attack_speed debe ser mayor que 0")
+	if attack_range < 0.0:
+		errors.append("attack_range no puede ser negativo")
+	if mana_cost < 0.0:
+		errors.append("mana_cost no puede ser negativo")
+	if armor < 0.0:
+		errors.append("armor no puede ser negativa")
+	return errors

@@ -31,11 +31,20 @@ func register_walls() -> void:
 				wall_base_alpha[child] = 0.95
 
 func update_occlusion() -> void:
-	if player == null or camera == null:
+	if host == null or not is_instance_valid(host) or not host.is_inside_tree():
+		return
+	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
+		return
+	if camera == null or not is_instance_valid(camera) or not camera.is_inside_tree():
+		return
+	var world := host.get_world_3d()
+	if world == null:
+		return
+	var space_state := world.direct_space_state
+	if space_state == null:
 		return
 	var camera_position = camera.global_position
 	var player_position = player.global_position
-	var space_state = host.get_world_3d().direct_space_state
 	for wall in wall_targets:
 		if wall == null or not is_instance_valid(wall):
 			continue

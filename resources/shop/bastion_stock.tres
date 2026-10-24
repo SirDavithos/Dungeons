@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="ShopStock" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Shop/ShopStock.gd" id="1_stock"]
+
+[resource]
+script = ExtResource("1_stock")
+id = "bastion_stock"
+item_ids = Array[String](["consumable_potion_health", "consumable_potion_mana", "consumable_potion_energy", "consumable_potion_strength", "consumable_potion_swiftness", "consumable_bandage", "consumable_scroll_fire", "weapon_sword_short", "weapon_sword_broad", "weapon_sword_long", "weapon_sword_great", "weapon_axe_hand", "weapon_axe_great", "weapon_bow_long", "weapon_wand_arcane", "weapon_staff_arcane", "shield_buckler", "shield_round", "shield_wooden", "shield_heater", "shield_kite", "armor_chest_clothing", "armor_chest_cloth", "armor_chest_leather", "armor_chest_plate", "armor_helmet_cloth", "armor_helmet_leather", "armor_helmet_iron", "armor_helmet_plate"])

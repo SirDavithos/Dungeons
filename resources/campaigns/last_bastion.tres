@@ -5,5 +5,6 @@
 [resource]
 script = ExtResource("1")
 id = &"last_bastion"
-display_name = "La última defensa"
+name_key = "UI_CAMPAIGN_LAST_BASTION"
+description_key = "UI_CAMPAIGN_LAST_BASTION_DESCRIPTION"
 missions = Array[StringName]([&"bastion", &"gharok", &"temple"])

@@ -57,6 +57,8 @@ func _on_language_changed(_locale_code: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel"):
 		return
+	if game != null and bool(game.get("inventory_open")):
+		return
 	if result_panel != null and result_panel.visible:
 		return
 	_set_paused(not get_tree().paused)
@@ -379,13 +381,14 @@ func _add_party_member_hud(parent: VBoxContainer, is_player: bool, display_name:
 	character.set_meta("party_resource_bar", resource_bar)
 	character.set_meta("party_name_label", name_label)
 	character.set_meta("party_item_label", item_label)
-	character.set_meta("party_resource_kind", "mana" if is_player else "energy")
+	var resource_kind := str(game.get("player_resource_kind")) if is_player else str(character.get_meta("resource_kind", "energy"))
+	character.set_meta("party_resource_kind", "mana" if resource_kind == "mana" else "energy")
 	_update_party_member_hud(character)
 
 func _get_party_item_summary(character: CharacterBody3D, is_player: bool) -> String:
 	if is_player:
-		var active_weapon = game.call("_get_active_weapon")
-		var weapon_name = _localized_item_name(active_weapon) if not active_weapon.is_empty() else tr("UI_NO_WEAPON")
+		var active_weapon := game.call("_get_active_weapon") as ItemInstance
+		var weapon_name := _localized_item_name(active_weapon) if active_weapon != null else tr("UI_NO_WEAPON")
 		return tr("UI_PARTY_PLAYER_ITEM_SUMMARY") % weapon_name
 	var bot_slot = int(character.get_meta("bot_slot", -1))
 	return tr("UI_PARTY_ALLY_EQUIPMENT_SUMMARY") if bot_slot >= 0 else tr("UI_PARTY_ALLY_WEAPON_SUMMARY")
@@ -439,7 +442,7 @@ func _create_quick_inventory_hud() -> void:
 	game.set("quick_inventory_message", quick_inventory_message)
 	var controller = game.get_node_or_null("/root/InventoryController")
 	if controller != null:
-		game.set("quick_inventory_items", controller.get_inventory_system().inventory.duplicate())
+		game.set("quick_inventory_items", controller.get_inventory_system().chest.duplicate())
 	for index in range(4):
 		var slot = Button.new()
 		slot.custom_minimum_size = Vector2(0.0, 62.0)
@@ -533,12 +536,12 @@ func _update_quick_inventory_hud() -> void:
 		var selected_item_index = 0
 		if index == 3:
 			selected_item_index = mini(quick_consumable_index, category_items.size() - 1)
-		var item = category_items[selected_item_index]
+		var item: ItemInstance = category_items[selected_item_index]
 		var selection_text = "%d/%d" % [selected_item_index + 1, category_items.size()] if index == 3 else ""
 		var resource_text = ""
-		if str(item.get("attack_mode", "")) == "bow":
-			resource_text = tr("UI_QUICK_AMMO") % [int(item.get("ammo", 0)), int(item.get("max_ammo", 15))]
-		elif str(item.get("attack_mode", "")) == "arcane_focus":
+		if item.get_attack_mode() == "bow":
+			resource_text = tr("UI_QUICK_AMMO") % [item.ammo, item.get_max_ammo()]
+		elif item.get_attack_mode() == "arcane_focus":
 			resource_text = tr("UI_QUICK_MANA") % float(game.get("player_mana"))
 		slot.text = "%d\n%s\n%s %s\n%s" % [
 			index + 1,
@@ -548,12 +551,8 @@ func _update_quick_inventory_hud() -> void:
 			resource_text,
 		]
 
-func _localized_item_name(item: Dictionary) -> String:
-	var item_id = str(item.get("id", ""))
-	var translation_key = ItemCatalog.get_item_name_translation_key(item_id)
-	if translation_key.is_empty():
-		return str(item.get("name", tr("UI_ITEM_UNKNOWN")))
-	return tr(translation_key)
+func _localized_item_name(item: ItemInstance) -> String:
+	return item.get_display_name()
 
 func show_result(result: String) -> void:
 	clear_action_progress()
@@ -603,20 +602,20 @@ func _update_party_member_hud(character: CharacterBody3D) -> void:
 	health_bar.max_value = maximum_health
 	health_bar.value = clamp(current_health, 0.0, maximum_health)
 	_style_party_bar(health_bar, _health_bar_color(current_health / max(1.0, maximum_health)))
-	var resource_maximum = 100.0
-	var resource_current = 100.0
+	var resource_kind := "mana" if is_player and str(game.get("player_resource_kind")) == "mana" else "energy"
+	if not is_player:
+		resource_kind = "mana" if str(character.get_meta("resource_kind", "energy")) == "mana" else "energy"
+	var resource_maximum := 100.0
+	var resource_current := 100.0
 	if is_player:
-		var selected_data = game.call("_get_selected_character_data")
-		var resource_kind = "mana" if str(selected_data.get("archetype", "físico")) == "mágico" else "energy"
-		resource_maximum = float(selected_data.get("max_mana" if resource_kind == "mana" else "max_energy", 80.0 if resource_kind == "mana" else 100.0))
-		resource_current = float(selected_data.get("mana" if resource_kind == "mana" else "energy", resource_maximum))
-		if resource_kind == "mana":
-			resource_current = float(game.get("player_mana"))
-		_style_party_bar(resource_bar, Color(0.2, 0.48, 0.95) if resource_kind == "mana" else Color(0.95, 0.72, 0.16))
+		resource_maximum = float(game.get("player_max_mana" if resource_kind == "mana" else "player_max_energy"))
+		resource_current = float(game.get("player_mana" if resource_kind == "mana" else "player_energy"))
 	else:
-		_style_party_bar(resource_bar, Color(0.95, 0.72, 0.16))
-	resource_bar.max_value = resource_maximum
-	resource_bar.value = resource_current
+		resource_maximum = float(character.get_meta("max_mana" if resource_kind == "mana" else "max_energy", 100.0))
+		resource_current = float(character.get_meta("mana" if resource_kind == "mana" else "energy", resource_maximum))
+	_style_party_bar(resource_bar, Color(0.2, 0.48, 0.95) if resource_kind == "mana" else Color(0.95, 0.72, 0.16))
+	resource_bar.max_value = maxf(1.0, resource_maximum)
+	resource_bar.value = clampf(resource_current, 0.0, resource_maximum)
 
 func _health_bar_color(ratio: float) -> Color:
 	if ratio <= 0.25:

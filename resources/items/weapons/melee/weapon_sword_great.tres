@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Items/ItemDefinition.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = "weapon_sword_great"
+name_key = "UI_ITEM_GREATSWORD"
+item_type = "weapon"
+slot_type = "weapon_2"
+weight = 7.5
+occupied_slots = 2
+icon_color = Color(0.95, 0.45, 0.12, 1)
+damage = 10.0
+attack_speed = 0.8
+attack_range = 4.3
+attack_mode = "melee"
+ammo_capacity = 0
+mana_cost = 0.0
+armor = 0.0
+max_durability = 120
+price_gold = 90

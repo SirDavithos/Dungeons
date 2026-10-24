@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Items/ItemDefinition.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = "weapon_axe_hand"
+name_key = "UI_ITEM_HATCHET"
+item_type = "weapon"
+slot_type = "weapon"
+weight = 1.8
+occupied_slots = 1
+icon_color = Color(0.58, 0.38, 0.2, 1)
+damage = 6.0
+attack_speed = 1.1
+attack_range = 2.3
+attack_mode = "melee"
+ammo_capacity = 0
+mana_cost = 0.0
+armor = 0.0
+max_durability = 65
+price_gold = 35

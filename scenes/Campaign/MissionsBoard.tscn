@@ -1,6 +1,24 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/Campaign/MissionsBoard.gd" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_parchment"]
+content_margin_left = 4.0
+content_margin_top = 4.0
+content_margin_right = 4.0
+content_margin_bottom = 4.0
+bg_color = Color(0.85, 0.76, 0.58, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.4, 0.28, 0.15, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 18
 
 [node name="MissionsBoard" type="Control"]
 layout_mode = 3
@@ -18,9 +36,18 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.08, 0.06, 0.05, 1)
+color = Color(0.07, 0.055, 0.045, 1)
 
-[node name="Margin" type="MarginContainer" parent="."]
+[node name="BoardLayer" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="BoardLayer"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -28,46 +55,165 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/margin_left = 48
-theme_override_constants/margin_top = 48
+theme_override_constants/margin_top = 40
 theme_override_constants/margin_right = 48
-theme_override_constants/margin_bottom = 48
+theme_override_constants/margin_bottom = 40
 
-[node name="VBox" type="VBoxContainer" parent="Margin"]
+[node name="VBox" type="VBoxContainer" parent="BoardLayer/Margin"]
 layout_mode = 2
+theme_override_constants/separation = 12
 
-[node name="Title" type="Label" parent="Margin/VBox"]
+[node name="TitleLabel" type="Label" parent="BoardLayer/Margin/VBox"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 40
-text = "Tablero de misiones"
+text = "Tablero de campañas"
 
-[node name="Buttons" type="GridContainer" parent="Margin/VBox"]
+[node name="HintLabel" type="Label" parent="BoardLayer/Margin/VBox"]
+unique_name_in_owner = true
 layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.65, 0.53, 1)
+text = "Elige una campaña para desplegar su pergamino."
+
+[node name="Scroll" type="ScrollContainer" parent="BoardLayer/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Center" type="CenterContainer" parent="BoardLayer/Margin/VBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CampaignGrid" type="GridContainer" parent="BoardLayer/Margin/VBox/Scroll/Center"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 24
 columns = 3
 
-[node name="MissionOneButton" type="Button" parent="Margin/VBox/Buttons"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 120)
-layout_mode = 2
-text = "La caída del bastión\nDificultad: Normal\nRecompensa: 200 oro"
-
-[node name="MissionTwoButton" type="Button" parent="Margin/VBox/Buttons"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 120)
-layout_mode = 2
-text = "Minas de Gharok\nDificultad: Alta\nRecompensa: 350 oro"
-
-[node name="MissionThreeButton" type="Button" parent="Margin/VBox/Buttons"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 120)
-layout_mode = 2
-text = "El templo olvidado\nDificultad: Épica\nRecompensa: 600 oro"
-
-[node name="BottomButtons" type="HBoxContainer" parent="Margin/VBox"]
+[node name="Bottom" type="HBoxContainer" parent="BoardLayer/Margin/VBox"]
 layout_mode = 2
 alignment = 1
 
-[node name="BackButton" type="Button" parent="Margin/VBox/BottomButtons"]
+[node name="BackButton" type="Button" parent="BoardLayer/Margin/VBox/Bottom"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 44)
 layout_mode = 2
 text = "Atrás"
 
+[node name="Dimmer" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 0.55)
+
+[node name="DetailLayer" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Center" type="CenterContainer" parent="DetailLayer"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Parchment" type="PanelContainer" parent="DetailLayer/Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(760, 560)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_parchment")
+
+[node name="Margin" type="MarginContainer" parent="DetailLayer/Center/Parchment"]
+layout_mode = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 26
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 26
+
+[node name="VBox" type="VBoxContainer" parent="DetailLayer/Center/Parchment/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CampaignTitle" type="Label" parent="DetailLayer/Center/Parchment/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.2, 0.12, 0.06, 1)
+theme_override_font_sizes/font_size = 34
+text = "Campaña"
+
+[node name="Separator" type="HSeparator" parent="DetailLayer/Center/Parchment/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CampaignDescription" type="Label" parent="DetailLayer/Center/Parchment/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.27, 0.18, 0.1, 1)
+theme_override_font_sizes/font_size = 17
+text = "Descripción de la campaña."
+autowrap_mode = 3
+
+[node name="LevelsTitle" type="Label" parent="DetailLayer/Center/Parchment/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.35, 0.25, 0.14, 1)
+theme_override_font_sizes/font_size = 15
+text = "Niveles"
+
+[node name="LevelsRow" type="HBoxContainer" parent="DetailLayer/Center/Parchment/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LevelName" type="Label" parent="DetailLayer/Center/Parchment/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.2, 0.12, 0.06, 1)
+theme_override_font_sizes/font_size = 24
+text = "Nivel seleccionado"
+
+[node name="DifficultyTitle" type="Label" parent="DetailLayer/Center/Parchment/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.35, 0.25, 0.14, 1)
+theme_override_font_sizes/font_size = 15
+text = "Dificultad"
+
+[node name="DifficultyRow" type="HBoxContainer" parent="DetailLayer/Center/Parchment/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 18
+
+[node name="Actions" type="HBoxContainer" parent="DetailLayer/Center/Parchment/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="DetailBackButton" type="Button" parent="DetailLayer/Center/Parchment/Margin/VBox/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 46)
+layout_mode = 2
+text = "Atrás"
+
+[node name="ConfirmButton" type="Button" parent="DetailLayer/Center/Parchment/Margin/VBox/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Continuar al lobby"

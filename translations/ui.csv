@@ -131,26 +131,27 @@ UI_MISSION,Mission,Misión
 UI_READY,Ready,Listo
 UI_TEAM_SIZE,Team: 4 players,Equipo: 4 jugadores
 UI_MISSION_NAME,Mission: %s,Misión: %s
-UI_DIFFICULTY_SELECTED,Difficulty: selected on mission board,Dificultad: seleccionada en el tablero
+UI_CAMPAIGN_NAME,Campaign: %s,Campaña: %s
+UI_DIFFICULTY_SELECTED,Difficulty: %s,Dificultad: %s
 UI_PREPARATION_READY,Preparation: armor and potions ready,Preparación: armadura y pociones listas
-UI_MISSION_BOARD,Mission board,Tablero de misiones
-UI_CAMPAIGN_MODE_TITLE,Game mode,Modo de juego
 UI_CAMPAIGN,Campaign,Campaña
-UI_SURVIVAL,Survival,Supervivencia
-UI_LEVEL_SELECTION_TITLE,Level / episode / chapter,Nivel / episodio / capítulo
-UI_CHAPTER_MISSION,Chapter %d: %s,Capítulo %d: %s
-UI_PLAY,Play,Jugar
+UI_CAMPAIGN_BOARD,Campaign board,Tablero de campañas
+UI_CAMPAIGN_BOARD_HINT,Choose a campaign to unfold its parchment.,Elige una campaña para desplegar su pergamino.
+UI_CAMPAIGN_LEVELS,Levels,Niveles
+UI_CAMPAIGN_LEVEL_COUNT,%d levels,%d niveles
+UI_CAMPAIGN_CONFIRM,Continue to lobby,Continuar al lobby
+UI_NO_CAMPAIGNS,No campaigns are available.,No hay campañas disponibles.
+UI_CAMPAIGN_LAST_BASTION,The Last Stand,La última defensa
+UI_CAMPAIGN_LAST_BASTION_DESCRIPTION,"The bastion has fallen and the guard retreats through the ruins. Gather the survivors, cross the Gharok mines, and stop the ritual rising in the forgotten temple before the last refuge is lost.","El bastión ha caído y la guardia retrocede entre las ruinas. Reúne a los supervivientes, atraviesa las minas de Gharok y detén el ritual que se alza en el templo olvidado antes de que se pierda el último refugio."
 UI_MISSION_BASTION,The Fall of the Bastion,La caída del bastión
 UI_MISSION_GHAROK,Gharok Mines,Minas de Gharok
 UI_MISSION_TEMPLE,The Forgotten Temple,El templo olvidado
-UI_MISSION_DIFFICULTY,Difficulty: %s,Dificultad: %s
-UI_MISSION_REWARD,Reward: %d gold,Recompensa: %d oro
 UI_DIFFICULTY_TITLE,Difficulty,Dificultad
 UI_DIFFICULTY_EASY,Easy,Fácil
 UI_DIFFICULTY_NORMAL,Normal,Normal
-UI_DIFFICULTY_HIGH,High,Alta
-UI_DIFFICULTY_EPIC,Epic,Épica
-UI_DIFFICULTY_HARD,Hard,Difícil
+UI_DIFFICULTY_ADVANCED,Advanced,Avanzado
+UI_DIFFICULTY_EXPERT,Expert,Experto
+UI_DIFFICULTY_LUNATIC,Lunatic,Lunático
 UI_CONTINUE,Continue,Continuar
 UI_GAME_PAUSED,Game paused,Partida en pausa
 UI_RETRY_MISSION,Retry mission,Reintentar misión
@@ -201,6 +202,7 @@ UI_ALLY_DOWNED_HOLD_INTERACT,%s is down; hold E to revive,%s ha caído; mantén 
 UI_QUICK_SLOT_EMPTY_MESSAGE,That slot is empty,Ese espacio está vacío
 UI_QUICK_SLOT_SELECTED,Selected slot: %s,Espacio seleccionado: %s
 UI_QUICK_ITEM_USED,Used %s,Usaste %s
+UI_CONSUMABLE_NO_EFFECT,No effect right now,No tiene efecto ahora
 UI_TEMPORARY_EFFECT_ACTIVE,Active effect: %s (%.0f s),Efecto activo: %s (%.0f s)
 UI_MISSION_WAVE_PROGRESS,Mission: %s | Wave %d/%d,Misión: %s | Oleada %d/%d
 UI_WAVE_NUMBER,Wave %d,Oleada %d
@@ -286,11 +288,17 @@ UI_CHARACTER_TALENTS_PLACEHOLDER,This talent tree is a placeholder. Talents and 
 UI_CURRENCY_BALANCE,Gold: %d | Silver: %d | Copper: %d,Oro: %d | Plata: %d | Cobre: %d
 UI_NO_TALENT_TREE,Not selected,Sin seleccionar
 UI_TALENTS,Talents,Talentos
-UI_EQUIPMENT_INVENTORY_TITLE,Equipment and inventory,Equipo e inventario
+UI_EQUIPMENT_CHEST_TITLE,Equipment and chest,Equipo y cofre
 UI_EQUIPMENT,Equipment,Equipo
-UI_INVENTORY_CAPACITY,Inventory: %.1f / %.1f kg,Inventario: %.1f / %.1f kg
 UI_DROP_TO_UNEQUIP,Drag here to unequip,Arrastra aquí para desequipar
-UI_CHARACTER_ITEMS,Character items,Objetos del personaje
+UI_CHEST_TITLE,Chest,Cofre
+UI_CHEST_CAPACITY,Chest: %.1f / %.1f kg,Cofre: %.1f / %.1f kg
+UI_CHEST_EMPTY,The chest is empty,El cofre está vacío
+UI_CHEST_FULL,The chest is full,El cofre está lleno
+UI_CHEST_LOBBY_ONLY,The chest is only available in the lobby,El cofre solo está disponible en el lobby
+UI_DOUBLE_CLICK_TO_EQUIP,Double-click to equip,Doble clic para equipar
+UI_ITEM_NOT_EQUIPPABLE,This item cannot be equipped,Este objeto no se puede equipar
+UI_RETURN_TO_GAME,Return to game,Volver a la partida
 UI_SLOT_REJECTS_ITEM,This slot cannot equip that item,Esa ranura no acepta este objeto
 UI_DRAG_ITEM_HERE,Drag item here,Arrastra aquí
 UI_ITEM_DURABILITY_SHORT,%d/%d durability,%d/%d durabilidad
@@ -307,18 +315,28 @@ UI_EQUIPMENT_SLOT_NECK,Neck,Cuello
 UI_EQUIPMENT_SLOT_FINGER,Finger,Dedo
 UI_CAMPAIGN_SHOP,Campaign shop,Tienda de campaña
 UI_AVAILABLE_ITEMS,Available items,Objetos disponibles
-UI_YOUR_INVENTORY,Your inventory,Tu inventario
+UI_YOUR_CHEST,Your chest,Tu cofre
+UI_SHOP_TAB_MELEE,Melee,Cuerpo a cuerpo
+UI_SHOP_TAB_RANGED,Ranged,A distancia
+UI_SHOP_TAB_SHIELDS,Shields,Escudos
+UI_SHOP_TAB_ARMOR,Armor,Armaduras
+UI_SHOP_TAB_CONSUMABLES,Consumables,Consumibles
+UI_SHOP_TAB_ACCESSORIES,Accessories,Accesorios
+UI_SHOP_TAB_OTHER,Other,Otros
+UI_SHOP_EMPTY_CATEGORY,No items in this category.,No hay objetos en esta categoría.
 UI_SHOP_ITEM_LINE,"%s (%d gold, %.1f kg)","%s (%d oro, %.1f kg)"
 UI_BUY,Buy,Comprar
 UI_SELECT_CHARACTER_BEFORE_BUYING,Select a character before buying,Selecciona un personaje antes de comprar
 UI_NOT_ENOUGH_GOLD,Not enough gold,No tienes suficiente oro
-UI_NOT_ENOUGH_INVENTORY_CAPACITY,Not enough inventory capacity,No tienes suficiente capacidad
+UI_NOT_ENOUGH_CHEST_CAPACITY,Not enough chest capacity,No hay suficiente espacio en el cofre
 UI_PURCHASED_ITEM,Purchased %s,Compraste %s
 UI_SHOP_WEAPON_DESCRIPTION,Damage: %.0f | Speed: %.2f | Durability: %d/%d,Daño: %.0f | Velocidad: %.2f | Durabilidad: %d/%d
 UI_SHOP_ARMOR_DESCRIPTION,Resistance: %.0f | Durability: %d/%d,Resistencia: %.0f | Durabilidad: %d/%d
 UI_SHOP_ITEM_WEIGHT,Weight: %.1f kg,Peso: %.1f kg
 UI_SHOP_EFFECTS,Effects: %s,Efectos: %s
 UI_EFFECT_HEAL,Healing: %s,Curación: %s
+UI_EFFECT_MANA,Mana: %s,Maná: %s
+UI_EFFECT_ENERGY,Energy: %s,Energía: %s
 UI_EFFECT_POWER,Power: %s,Poder: %s
 UI_EFFECT_AGILITY,Agility: %s,Agilidad: %s
 UI_EFFECT_DURATION,Duration: %s,Duración: %s
@@ -334,10 +352,26 @@ UI_ITEM_WOODEN_SHIELD,Wooden shield,Escudo de madera
 UI_ITEM_IRON_HELMET,Iron helmet,Casco de hierro
 UI_ITEM_LEATHER_ARMOR,Leather armor,Armadura de cuero
 UI_ITEM_BANDAGE,Bandage,Venda
+UI_ITEM_HEALTH_POTION,Health potion,Poción de vida
+UI_ITEM_MANA_POTION,Mana potion,Poción de maná
+UI_ITEM_ENERGY_POTION,Energy potion,Poción de energía
 UI_ITEM_STRENGTH_POTION,Strength potion,Poción de fuerza
 UI_ITEM_SWIFTNESS_POTION,Swiftness potion,Poción de agilidad
 UI_ITEM_FIRE_SCROLL,Fire scroll,Pergamino de fuego
 UI_ITEM_RUBY_RING,Ruby ring,Anillo rubí
+UI_ITEM_BROADSWORD,Broadsword,Espada ancha
+UI_ITEM_LONGSWORD,Longsword,Espada larga
+UI_ITEM_GREAT_AXE,Great axe,Hacha a dos manos
+UI_ITEM_BUCKLER,Buckler,Rodela
+UI_ITEM_ROUND_SHIELD,Round shield,Escudo redondo
+UI_ITEM_HEATER_SHIELD,Heater shield,Escudo heater
+UI_ITEM_KITE_SHIELD,Kite shield,Escudo cometa
+UI_ITEM_COMMON_CLOTHING,Common clothing,Ropa común
+UI_ITEM_PADDED_GAMBESON,Padded gambeson,Jubón acolchado
+UI_ITEM_PLATE_CUIRASS,Plate cuirass,Coraza de placas
+UI_ITEM_PADDED_HOOD,Padded hood,Capucha acolchada
+UI_ITEM_LEATHER_CAP,Leather cap,Casco de cuero
+UI_ITEM_PLATE_HELM,Plate helm,Yelmo de placas
 UI_PREVIOUS,Previous,Anterior
 UI_NEXT,Next,Siguiente
 UI_SAVE_CHARACTER,Save character,Guardar personaje

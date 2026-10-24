@@ -93,10 +93,10 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Tienda"
 
-[node name="MissionButton" type="Button" parent="Margin/VBox/Buttons"]
+[node name="CampaignButton" type="Button" parent="Margin/VBox/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Misión"
+text = "Campaña"
 
 [node name="ReadyButton" type="Button" parent="Margin/VBox/Buttons"]
 unique_name_in_owner = true
