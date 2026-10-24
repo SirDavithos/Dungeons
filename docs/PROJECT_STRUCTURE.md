@@ -19,7 +19,7 @@ resources/                      Definiciones y recursos de contenido por dominio
 translations/                    Catálogos CSV de traducción; claves estables por idioma
 scenes/                         Escenas Godot organizadas por flujo o dominio
   Campaign/                     Flujo de campaña, lobby, misiones y equipo
-  Character/                    Creación, selección y ficha de personaje
+  Character/                    Creación, selección, ficha y árbol de talentos
   Gameplay/                     Escenas de niveles y juego
   Menu/                         Menú principal y extras
   Multiplayer/                  Salas y selección multijugador
@@ -63,6 +63,10 @@ scripts/                        Código GDScript organizado por responsabilidad
     Shop/                       Pantalla de tienda y surtido por recursos
       Shop.gd
       ShopStock.gd
+    Talents/                    Talentos, ramas y catálogo (contenido en resources/talents/)
+      TalentDefinition.gd
+      TalentTreeDefinition.gd
+      TalentCatalog.gd
     CurrencySystem.gd           Conversión y normalización de oro, plata y cobre
     Mods/                       Descubrimiento, manifiestos, carga y compatibilidad de mods
     Extras/                     Lectura y validación del catálogo de extras
@@ -77,7 +81,7 @@ scripts/                        Código GDScript organizado por responsabilidad
 
 El idioma se selecciona en Ajustes y lo administra `LocalizationManager.gd`, que configura `TranslationServer` y persiste el locale en `user://settings.cfg`. Los locales iniciales son `es` (Español) y `en` (English). `GameState.language` conserva una propiedad compatible para los scripts existentes; los textos nuevos deben usar claves estables con `tr("UI_KEY")` y sus traducciones deben agregarse a `translations/ui.csv`, no mediante condicionales por idioma en cada pantalla. Migrar los textos existentes por módulos, sin mezclar claves de traducción con IDs de contenido o de guardado.
 
-Para la estructura propuesta de objetos, recursos `.tres` y personalización, consultar [docs/CONTENT_ARCHITECTURE.md](CONTENT_ARCHITECTURE.md). El catálogo de objetos, los kits, los presets y el surtido de tienda ya están implementados como recursos; esa guía sigue separando lo existente del destino de apariencia, habilidades y talentos.
+Para la estructura propuesta de objetos, recursos `.tres` y personalización, consultar [docs/CONTENT_ARCHITECTURE.md](CONTENT_ARCHITECTURE.md). El catálogo de objetos, los kits, los presets, el surtido de tienda y los talentos ya están implementados como recursos; esa guía sigue separando lo existente del destino de apariencia, habilidades activas y combate.
 
 Dentro de `assets/models/`, mantener las piezas cosméticas de personajes separadas de los modelos de enemigos. Los actores enemigos compuestos pertenecen a `scenes/Gameplay/Actors/Enemies/`.
 
@@ -92,6 +96,7 @@ La estructura ya no está centrada en un único `Game.gd` con toda la lógica. E
 - `GameState.gd` conserva `active_campaign_id`, `campaign_mission_index`, `selected_campaign_id`, `selected_mission_id`, `current_mode`, `selected_difficulty_id` y el personaje seleccionado en `user://game_progress.cfg`. La campaña actual se persiste, pero todavía no hay historial de misiones completadas ni reglas completas de reanudación.
 - `CharacterManager.gd` carga y guarda los perfiles en `user://characters.cfg`; `InventoryController.gd` mantiene el cofre y el equipo activos por perfil. La tienda notifica los cambios para persistir las compras junto con el oro.
 - El contenido de objetos es data-driven: `ItemCatalog.gd` escanea `resources/items/**/*.tres` y registra cada `ItemDefinition` por id; `resources/characters/kits/default_kit.tres` define el cofre/equipo inicial, `resources/shop/bastion_stock.tres` el surtido de la tienda y `resources/characters/presets/*.tres` los tres perfiles de prueba. Añadir un objeto no requiere editar un `match` ni los consumidores.
+- El contenido de talentos también es data-driven: `TalentCatalog.gd` escanea `resources/talents/**/*.tres` para los talentos y `resources/talents/trees/*.tres` para las seis ramas; cada `TalentDefinition` declara rama, nivel mínimo, requisitos, kit inicial (solo la raíz) y bonus pasivos, y cada `TalentTreeDefinition` declara arquetipo, `name_key` y `description_key`. `CharacterData` deriva los puntos de `nivel - talentos`, `TalentCatalog` valida los desbloqueos y `TalentTree.tscn` los gasta; añadir una rama o un talento es crear sus `.tres` y sus filas en `translations/ui.csv`, sin `match` por id. Los personajes nuevos no tienen kit hasta que aprenden la raíz, y Lobby/Campaña exigen esa raíz.
 - La pantalla de selección ofrece restaurar los perfiles, cofres, progreso y desbloqueos iniciales del prototipo con confirmación; el guardado de idioma y ajustes es independiente y no se borra.
 - El bucle cooperativo local trata al jugador controlado y a los bots como miembros de una misma party: `Game.gd` aplica `downed`/`critical`/`dead`, levantamiento, curación con vendas y derrota por caída; `GameEnemySystem.gd` ejecuta la IA y el rescate de bots. `RoomManager.gd` ofrece sesiones ENet sobre LAN/IP, anuncio/descubrimiento UDP, roster/readiness del lobby y transición compartida a misión. En el lobby online los bots del anfitrión ocupan slots de party y un peer entrante reemplaza primero un bot; Gameplay recibe perfiles de bots y réplicas visuales de peers. La partida online es autoritativa del anfitrión: enemigos, oleadas, estado de misión, salud/estados de la party y bots aliados se simulan allí y se replican a los clientes; los clientes envían al anfitrión daño de ataques, curas, reanimaciones y caídas. Inventario, objetos/recogidas y orbes de salud aún no tienen autoridad de red; tampoco hay voz ni Steamworks. Ver «Sincronización de red» más abajo.
 - `RoomManager.gd` recibe anuncios LAN por UDP en el puerto `24562` y aloja/acepta conexiones ENet en el puerto configurable (por defecto `24561`). La consulta de descubrimiento se envía al broadcast global y a un broadcast dirigido por cada subred privada local (`x.y.z.255`), para no depender solo de `255.255.255.255`. El descubrimiento depende de que el cortafuegos permita UDP en la LAN; conexiones fuera de la red local requieren compartir la IP pública y configurar la redirección del puerto ENet. El descubrimiento LAN no sustituye un directorio público ni el transporte P2P de Steam.
@@ -196,11 +201,13 @@ Esto permite que la colección de armas sea más parecida a un sistema de “tom
 | Es una regla exclusiva de un nivel | Script de ese nivel en `scripts/Gameplay/` | `BastionLevel.gd`, `GharokLevel.gd`, `TempleLevel.gd` |
 | Define campañas, misiones y eventos reutilizables | `scripts/Campaign/Data/` | `CampaignDefinition.gd`, `MissionDefinition.gd`, `LevelEventDefinition.gd`, `CampaignTwistDefinition.gd` |
 | Define datos inmutables, instancias, efectos y catálogo de objetos | `scripts/Systems/Items/` | `ItemDefinition.gd`, `ItemInstance.gd`, `ItemEffect.gd`, `ItemCatalog.gd`, `StartingKit.gd` |
+| Define talentos, ramas y reglas de desbloqueo | `scripts/Systems/Talents/` | `TalentDefinition.gd`, `TalentTreeDefinition.gd`, `TalentCatalog.gd` |
+| Implementa la pantalla del árbol de talentos | `scripts/Character/TalentTree.gd` | `_on_unlock_pressed()`, `_on_respec_pressed()`, `_grant_starting_kit()` |
 | Implementa la pantalla y el surtido de la tienda | `scripts/Systems/Shop/` | `Shop.gd`, `ShopStock.gd` |
 | Es lógica compartida del inventario y sus widgets | `scripts/Systems/InventorySystem.gd`, `scripts/Systems/Inventory/` | `InventorySystem.gd`, `InventoryItemIcon.gd`, `InventorySlotControl.gd` |
 | Convierte y presenta monedas | `scripts/Systems/CurrencySystem.gd` | `add_coins()`, `normalize()`, `can_afford()`, `spend()` |
 | Es un control genérico, reutilizable y sin reglas de dominio | `scripts/UI/` | `InventoryDropArea.gd`, `RpgScreenStyle.gd` |
-| Define contenido editable de objetos, kits, presets o surtido | `resources/items/`, `resources/characters/`, `resources/shop/` | `weapon_sword_short.tres`, `default_kit.tres`, `aelrin.tres`, `bastion_stock.tres` |
+| Define contenido editable de objetos, kits, presets, talentos o surtido | `resources/items/`, `resources/characters/`, `resources/talents/`, `resources/shop/` | `weapon_sword_short.tres`, `default_kit.tres`, `aelrin.tres`, `arcano_raiz.tres`, `bastion_stock.tres` |
 | Es el árbol, layout, geometría fija o punto de entrada de una escena | `scenes/<dominio>/` | `PlayerSpawn`, `Floor`, `GharokFinalRoom`, `RitualBase` |
 
 **Reglas prácticas**
@@ -226,6 +233,7 @@ El refactor ya ha dejado implantadas varias extracciones clave:
 - El HUD de partida vive en `GameplayHUD.gd`.
 - El visual de arma/cubo en jugador y enemigos se recrea con `GameVisuals.gd` y el sistema de enemigos, evitando que desaparezca durante la actualización visual.
 - El catálogo de objetos es data-driven: `ItemCatalog.gd` indexa los `ItemDefinition` de `resources/items/`, `InventorySystem`/`Shop`/`Game.gd` consumen `ItemInstance` y los kits, presets y surtido viven en `.tres`.
+- El catálogo de talentos sigue el mismo patrón: `TalentCatalog.gd` indexa `TalentDefinition` y `TalentTreeDefinition` de `resources/talents/`, y `CharacterData`/`TalentTree.gd`/`Game.gd` consumen sus bonus; añadir contenido no requiere un `match` por id.
 - El protocolo de red (transform de jugadores, instantáneas de enemigos y party, estado de sesión, peticiones de cliente y cambio de escena) sigue dentro de `Game.gd`. Es la principal deuda de extracción del coordinador: si crece, mover esos RPC a un módulo de red manteniendo los mismos canales y lotes.
 
 Todavía no está todo migrado a una arquitectura totalmente limpia: `Game.gd` sigue manejando parte de la geometría y del ciclo de juego, y la geometría fija de algunos niveles puede seguir repartida entre escena y runtime. La intención es mantener la estructura modular ya aplicada y seguir reduciendo la dependencia directa de `Game.gd` sin romper el flujo de prototipo.
@@ -254,6 +262,7 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 | Sincronización de red (autoridad del anfitrión) | [`Game.gd`](../scripts/Gameplay/Game.gd): `_update_network_player_sync()`, `_send_enemy_snapshot()`, `_sync_enemy_snapshot()`, `_send_party_state()`, `_sync_party_state()`, `_send_session_state()`, `_sync_session_state()`, `_request_enemy_damage()`, `_sync_attack_visual()`, `_sync_session_scene()`; [`RoomManager.gd`](../scripts/Multiplayer/RoomManager.gd): `create_room()`, `discover_lan()`, `join_room()`, `start_mission()`, `_start_mission_on_peers()` |
 | Lobby, selección de equipo, campaña y misión | [`Lobby.gd`](../scripts/Campaign/Lobby.gd), [`MissionsBoard.gd`](../scripts/Campaign/MissionsBoard.gd), [`DifficultySeal.gd`](../scripts/UI/DifficultySeal.gd) |
 | Creación/selección/datos de personaje | [`CharacterCreation.gd`](../scripts/Character/CharacterCreation.gd), [`CharacterSelect.gd`](../scripts/Character/CharacterSelect.gd), [`CharacterData.gd`](../scripts/Character/CharacterData.gd) |
+| Árbol de talentos, desbloqueo y respec | [`TalentTree.gd`](../scripts/Character/TalentTree.gd), [`TalentCatalog.gd`](../scripts/Systems/Talents/TalentCatalog.gd), [`TalentTree.tscn`](../scenes/Character/TalentTree.tscn), [`CharacterData.gd`](../scripts/Character/CharacterData.gd): `_on_unlock_pressed()`, `_on_respec_pressed()`, `can_unlock()`, `effective_stats()`, `get_bonuses()` |
 | Inventario, equipo y objetos | [`Inventory.gd`](../scripts/Systems/Inventory.gd), [`InventorySystem.gd`](../scripts/Systems/InventorySystem.gd), [`InventoryController.gd`](../scripts/Systems/InventoryController.gd), [`ItemCatalog.gd`](../scripts/Systems/Items/ItemCatalog.gd), [`ItemDefinition.gd`](../scripts/Systems/Items/ItemDefinition.gd), [`ItemInstance.gd`](../scripts/Systems/Items/ItemInstance.gd) |
 | Tienda y surtido | [`Shop.gd`](../scripts/Systems/Shop/Shop.gd), [`ShopStock.gd`](../scripts/Systems/Shop/ShopStock.gd), [`bastion_stock.tres`](../resources/shop/bastion_stock.tres) |
 | Consola de desarrollo | [`DevConsole.gd`](../scripts/Systems/DevConsole.gd): `_on_command_submitted()`, `_command_map()`, `_command_give()`, `_command_spawn()`; [`Game.gd`](../scripts/Gameplay/Game.gd): `debug_spawn_enemy()`, `debug_kill_all_enemies()`, `debug_heal_party()` |
@@ -265,7 +274,7 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 
 Las escenas se agrupan por el flujo que presentan y suelen compartir nombre con su script controlador. La escena define nodos, layout, geometría fija y marcadores; el script conecta esos elementos y ejecuta sus reglas.
 
-Para Gameplay, consultar `scenes/Gameplay/Game.tscn`, `BastionLevel.tscn`, `GharokLevel.tscn` y `TempleLevel.tscn`. Los puntos de aparición se llaman `PlayerSpawn`; objetivos de nivel como `GharokFinalRoom` y `RitualBase` se consultan desde los scripts de misión. `scenes/Systems/DevConsole.tscn` es el overlay de la consola de desarrollo que se instancia como autoload.
+Para Gameplay, consultar `scenes/Gameplay/Game.tscn`, `BastionLevel.tscn`, `GharokLevel.tscn` y `TempleLevel.tscn`. Los puntos de aparición se llaman `PlayerSpawn`; objetivos de nivel como `GharokFinalRoom` y `RitualBase` se consultan desde los scripts de misión. `scenes/Systems/DevConsole.tscn` es el overlay de la consola de desarrollo que se instancia como autoload. `scenes/Character/TalentTree.tscn` es la pantalla del árbol; el personaje seleccionado se lee de `GameState`, no se pasa por la escena.
 
 ## Cambios a esta guía
 

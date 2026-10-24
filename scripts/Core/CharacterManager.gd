@@ -118,10 +118,30 @@ func _load_presets() -> Array[Dictionary]:
 		presets.append(preset.to_character_dict())
 	return presets
 
-## Normaliza datos antiguos: ids del catálogo anterior y perfiles sin kit.
+## Normaliza datos antiguos: ids del catálogo anterior, puntos de talento y
+## perfiles sin kit. Un personaje nuevo guarda `starting_kit_path` vacío hasta
+## que elige su talento raíz, que es el que entrega el equipo inicial.
 func _normalize_character_data(character: Dictionary) -> void:
 	if not character.has("starting_kit_path"):
 		character["starting_kit_path"] = StartingKit.DEFAULT_PATH
+		character["starting_kit_applied"] = true
+	elif not character.has("starting_kit_applied"):
+		character["starting_kit_applied"] = not str(character["starting_kit_path"]).is_empty()
+	var talents = character.get("unlocked_talents", [])
+	if not talents is Array:
+		talents = []
+	character["unlocked_talents"] = talents
+	var skills = character.get("unlocked_skills", [])
+	if not skills is Array:
+		skills = []
+	character["unlocked_skills"] = skills
+	character["talent_points"] = maxi(0, int(character.get("level", 1)) - talents.size())
+	# Guardados anteriores al árbol no traen rama: asignar una válida del
+	# arquetipo para que puedan elegir su raíz en vez de quedarse bloqueados.
+	var tree_id := str(character.get("talent_tree_id", ""))
+	if tree_id.is_empty() or TalentCatalog.get_tree(tree_id) == null:
+		var available := TalentCatalog.get_tree_ids_for_archetype(str(character.get("archetype", "físico")))
+		character["talent_tree_id"] = available[0] if not available.is_empty() else ""
 	var loadout = character.get("loadout", {})
 	if loadout is Dictionary:
 		var normalized_loadout: Dictionary = {}

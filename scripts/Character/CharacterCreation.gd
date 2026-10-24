@@ -31,15 +31,6 @@ const ARCHETYPE_INFO = {
 	}
 }
 
-const TALENT_TREE_TRANSLATION_KEYS = {
-	"elemental": ["UI_TALENT_TREE_ELEMENTAL", "UI_TALENT_TREE_DESCRIPTION_ELEMENTAL"],
-	"arcano": ["UI_TALENT_TREE_ARCANO", "UI_TALENT_TREE_DESCRIPTION_ARCANO"],
-	"sacerdote": ["UI_TALENT_TREE_SACERDOTE", "UI_TALENT_TREE_DESCRIPTION_SACERDOTE"],
-	"arquero_cazador": ["UI_TALENT_TREE_ARQUERO_CAZADOR", "UI_TALENT_TREE_DESCRIPTION_ARQUERO_CAZADOR"],
-	"caballero": ["UI_TALENT_TREE_CABALLERO", "UI_TALENT_TREE_DESCRIPTION_CABALLERO"],
-	"picaro": ["UI_TALENT_TREE_PICARO", "UI_TALENT_TREE_DESCRIPTION_PICARO"],
-}
-
 var appearance_index: Dictionary = {
 	"rostro": 0,
 	"piel": 0,
@@ -223,7 +214,7 @@ func build_talent_step() -> void:
 	description_label.text = "%s\n\n%s\n\n%s" % [
 		tree_name,
 		_talent_tree_description(current_character.talent_tree_id),
-		tr("UI_TALENTS_PLACEHOLDER"),
+		tr("UI_TALENT_STEP_HINT"),
 	]
 	set_preview(tr("UI_TALENT_TREE_PREVIEW") % tree_name)
 
@@ -320,12 +311,10 @@ func _select_talent_tree(tree_id: String) -> void:
 	build_talent_step()
 
 func _talent_tree_name(tree_id: String) -> String:
-	var translation_keys: Array = TALENT_TREE_TRANSLATION_KEYS.get(tree_id, [])
-	return tr(translation_keys[0]) if not translation_keys.is_empty() else tree_id
+	return TalentCatalog.get_tree_name(tree_id)
 
 func _talent_tree_description(tree_id: String) -> String:
-	var translation_keys: Array = TALENT_TREE_TRANSLATION_KEYS.get(tree_id, [])
-	return tr(translation_keys[1]) if translation_keys.size() > 1 else ""
+	return TalentCatalog.get_tree_description(tree_id)
 
 func _on_save_pressed() -> void:
 	current_character.face = appearance_index["rostro"] + 1

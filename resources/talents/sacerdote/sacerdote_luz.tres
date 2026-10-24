@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/TalentDefinition.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+id = "sacerdote_luz"
+name_key = "UI_TALENT_SACERDOTE_LUZ"
+description_key = "UI_TALENT_SACERDOTE_LUZ_DESC"
+tree_id = "sacerdote"
+tier = 2
+min_level = 4
+requires = Array[String](["sacerdote_fe"])
+bonuses = {
+"magic_damage_pct": 5.0
+}

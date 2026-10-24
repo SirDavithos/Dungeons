@@ -406,7 +406,7 @@ UI_TALENT_TREE_DESCRIPTION_ARQUERO_CAZADOR,Archery techniques and experience wit
 UI_TALENT_TREE_DESCRIPTION_CABALLERO,Versatile weapons and refined techniques.,Armas variadas y técnicas refinadas.
 UI_TALENT_TREE_DESCRIPTION_PICARO,"Tricks, street smarts, and underhanded techniques.","Mañas, experiencia callejera y técnicas poco honorables."
 UI_TALENTS_PLACEHOLDER,Expandable placeholder: talents will be added here.,Espacio ampliable: aquí se añadirán los talentos.
-UI_TALENT_TREE_PREVIEW,Talent tree: %s\nMaximum level: 10\nPoints per level,Árbol: %s\nNivel máximo: 10\nPuntos por nivel
+UI_TALENT_TREE_PREVIEW,"Talent tree: %s\nMaximum level: 10\nPoints per level",Árbol: %s\nNivel máximo: 10\nPuntos por nivel
 UI_APPEARANCE_DESCRIPTION,"Define the character's identity: name, sex, and appearance. Everything is saved in the same profile.","Define la identidad del personaje: nombre, sexo y apariencia. Todo se guarda en el mismo perfil."
 UI_APPEARANCE_FACE_TITLE,Face,Rostro
 UI_APPEARANCE_SKIN_TITLE,Skin,Piel
@@ -473,3 +473,118 @@ UI_DEV_CONSOLE_HEALED,Healed %d party members.,Curados %d miembros del equipo.
 UI_DEV_CONSOLE_LIST_UNKNOWN,Unknown list: %s,Lista desconocida: %s
 UI_DEV_CONSOLE_STATUS,Mission: %s | Wave: %d/%d | Enemies: %d | Role: %s | Players: %d,Misión: %s | Oleada: %d/%d | Enemigos: %d | Rol: %s | Jugadores: %d
 UI_DEV_CONSOLE_STATUS_NO_GAME,No active game | Role: %s | Players: %d,No hay una partida activa | Rol: %s | Jugadores: %d
+UI_ITEM_DAGGER,Dagger,Daga
+UI_ITEM_MORNINGSTAR,Morningstar,Maza estrellada
+UI_ITEM_HOLY_BOOK,Holy book,Libro sagrado
+UI_ITEM_ROBE,Robe,Túnica
+UI_TALENT_COMUN_VIGOR,Vigor,Vigor
+UI_TALENT_COMUN_VIGOR_DESC,Increases maximum health by 10.,Aumenta la vida máxima en 10.
+UI_TALENT_COMUN_ENERGIA,Endurance,Aliento
+UI_TALENT_COMUN_ENERGIA_DESC,Increases maximum energy by 10.,Aumenta la energía máxima en 10.
+UI_TALENT_COMUN_FUERZA,Brute strength,Fuerza bruta
+UI_TALENT_COMUN_FUERZA_DESC,Increases power by 2.,Aumenta el poder en 2.
+UI_TALENT_COMUN_DESTREZA,Dexterity,Destreza
+UI_TALENT_COMUN_DESTREZA_DESC,Increases agility by 2.,Aumenta la agilidad en 2.
+UI_TALENT_COMUN_AGUANTE,Hardiness,Aguante
+UI_TALENT_COMUN_AGUANTE_DESC,Increases maximum health by 15.,Aumenta la vida máxima en 15.
+UI_TALENT_COMUN_RESISTENCIA,Tough skin,Piel dura
+UI_TALENT_COMUN_RESISTENCIA_DESC,Increases resistance by 3.,Aumenta la resistencia en 3.
+UI_TALENT_ARCANO_RAIZ,Arcane path,Sendero arcano
+UI_TALENT_ARCANO_RAIZ_DESC,"You receive a robe, a wand, a dagger, two scrolls and a mana potion.","Recibes túnica, varita, daga, dos pergaminos y una poción de maná."
+UI_TALENT_ARCANO_MENTE,Awakened mind,Mente despierta
+UI_TALENT_ARCANO_MENTE_DESC,Increases maximum mana by 20.,Aumenta el maná máximo en 20.
+UI_TALENT_ARCANO_PODER,Arcane power,Poder arcano
+UI_TALENT_ARCANO_PODER_DESC,Increases magic damage by 8%.,Aumenta el daño mágico un 8%.
+UI_TALENT_ARCANO_VELO,Protective veil,Velo protector
+UI_TALENT_ARCANO_VELO_DESC,Increases resistance by 3.,Aumenta la resistencia en 3.
+UI_TALENT_ARCANO_FLUJO,Mana flow,Flujo de maná
+UI_TALENT_ARCANO_FLUJO_DESC,Increases maximum mana by 15 and magic damage by 4%.,Aumenta el maná máximo en 15 y el daño mágico un 4%.
+UI_TALENT_ELEMENTAL_RAIZ,Elemental path,Sendero elemental
+UI_TALENT_ELEMENTAL_RAIZ_DESC,"You receive a robe, a staff, a short sword, two scrolls and a mana potion.","Recibes túnica, bastón, espada corta, dos pergaminos y una poción de maná."
+UI_TALENT_ELEMENTAL_PODER,Elemental fury,Furia elemental
+UI_TALENT_ELEMENTAL_PODER_DESC,Increases magic damage by 8%.,Aumenta el daño mágico un 8%.
+UI_TALENT_ELEMENTAL_PIEL,Stone skin,Piel de piedra
+UI_TALENT_ELEMENTAL_PIEL_DESC,Increases resistance by 3.,Aumenta la resistencia en 3.
+UI_TALENT_ELEMENTAL_LLAMA,Inner flame,Llama interior
+UI_TALENT_ELEMENTAL_LLAMA_DESC,Increases magic damage by 7%.,Aumenta el daño mágico un 7%.
+UI_TALENT_ELEMENTAL_MANA,Mana well,Pozo de maná
+UI_TALENT_ELEMENTAL_MANA_DESC,Increases maximum mana by 20.,Aumenta el maná máximo en 20.
+UI_TALENT_SACERDOTE_RAIZ,Priest's path,Sendero del sacerdote
+UI_TALENT_SACERDOTE_RAIZ_DESC,"You receive a robe, a morningstar and a holy book. The book replaces bandages.","Recibes túnica, maza estrellada y libro sagrado. El libro sustituye a las vendas."
+UI_TALENT_SACERDOTE_FE,Unshakable faith,Fe inquebrantable
+UI_TALENT_SACERDOTE_FE_DESC,Increases maximum mana by 20.,Aumenta el maná máximo en 20.
+UI_TALENT_SACERDOTE_AMPARO,Divine shelter,Amparo divino
+UI_TALENT_SACERDOTE_AMPARO_DESC,Increases resistance by 4.,Aumenta la resistencia en 4.
+UI_TALENT_SACERDOTE_LUZ,Sacred light,Luz sagrada
+UI_TALENT_SACERDOTE_LUZ_DESC,Increases magic damage by 5%.,Aumenta el daño mágico un 5%.
+UI_TALENT_SACERDOTE_SERENIDAD,Serenity,Serenidad
+UI_TALENT_SACERDOTE_SERENIDAD_DESC,Increases maximum health by 10.,Aumenta la vida máxima en 10.
+UI_TALENT_ARQUERO_RAIZ,Hunter's path,Sendero del cazador
+UI_TALENT_ARQUERO_RAIZ_DESC,"You receive a longbow, a short sword, leather armor and a bandage.","Recibes arco largo, espada corta, armadura de cuero y una venda."
+UI_TALENT_ARQUERO_PUNTERIA,Aim,Puntería
+UI_TALENT_ARQUERO_PUNTERIA_DESC,Increases ranged damage by 8%.,Aumenta el daño a distancia un 8%.
+UI_TALENT_ARQUERO_AGILIDAD,Light feet,Pies ligeros
+UI_TALENT_ARQUERO_AGILIDAD_DESC,Increases agility by 3.,Aumenta la agilidad en 3.
+UI_TALENT_ARQUERO_PASO,Forest stride,Paso del bosque
+UI_TALENT_ARQUERO_PASO_DESC,Increases movement speed by 8%.,Aumenta la velocidad de movimiento un 8%.
+UI_TALENT_ARQUERO_OJO,Hawk eye,Ojo de halcón
+UI_TALENT_ARQUERO_OJO_DESC,Increases ranged damage by 5%.,Aumenta el daño a distancia un 5%.
+UI_TALENT_CABALLERO_RAIZ,Knight's path,Sendero del caballero
+UI_TALENT_CABALLERO_RAIZ_DESC,"You receive a broadsword and shield, a longsword, a plate cuirass, a bandage and energy and health potions.","Recibes espada ancha y escudo, espada larga, coraza de placas, una venda y pociones de energía y vida."
+UI_TALENT_CABALLERO_ENTRENAMIENTO,Combat training,Entrenamiento de combate
+UI_TALENT_CABALLERO_ENTRENAMIENTO_DESC,Increases melee damage by 8%.,Aumenta el daño cuerpo a cuerpo un 8%.
+UI_TALENT_CABALLERO_AGUANTE,Steel endurance,Aguante de acero
+UI_TALENT_CABALLERO_AGUANTE_DESC,Increases maximum health by 12.,Aumenta la vida máxima en 12.
+UI_TALENT_CABALLERO_GUARDIA,Steady guard,Guardia firme
+UI_TALENT_CABALLERO_GUARDIA_DESC,Increases resistance by 4.,Aumenta la resistencia en 4.
+UI_TALENT_CABALLERO_ACERO,Tempered steel,Acero templado
+UI_TALENT_CABALLERO_ACERO_DESC,Increases melee damage by 5%.,Aumenta el daño cuerpo a cuerpo un 5%.
+UI_TALENT_PICARO_RAIZ,Rogue's path,Sendero del pícaro
+UI_TALENT_PICARO_RAIZ_DESC,"You receive two short swords, a dagger, common clothing and an energy potion.","Recibes dos espadas cortas, una daga, ropa de tela y una poción de energía."
+UI_TALENT_PICARO_CRUELDAD,Cruelty,Crueldad
+UI_TALENT_PICARO_CRUELDAD_DESC,Increases damage dealt from behind by 25%.,Aumenta un 25% el daño al atacar por la espalda.
+UI_TALENT_PICARO_REFLEJOS,Feline reflexes,Reflejos felinos
+UI_TALENT_PICARO_REFLEJOS_DESC,Increases agility by 3.,Aumenta la agilidad en 3.
+UI_TALENT_PICARO_SIGILO,Stealth,Sigilo
+UI_TALENT_PICARO_SIGILO_DESC,Increases movement speed by 8%.,Aumenta la velocidad de movimiento un 8%.
+UI_TALENT_PICARO_OPORTUNISTA,Opportunist,Oportunista
+UI_TALENT_PICARO_OPORTUNISTA_DESC,Increases damage dealt from behind by 15%.,Aumenta un 15% el daño al atacar por la espalda.
+UI_TALENT_TREE_TITLE,Talent tree,Árbol de talentos
+UI_TALENT_LEVEL,Level %d,Nivel %d
+UI_TALENT_POINTS,Talent points: %d,Puntos de talento: %d
+UI_TALENT_UNLOCK,Learn talent,Aprender talento
+UI_TALENT_SELECT_HINT,Select a talent to see its details.,Selecciona un talento para ver sus detalles.
+UI_TALENT_SHARED_TITLE,Common talents,Talentos comunes
+UI_TALENT_TREE_HEADER,Tree: %s,Rama: %s
+UI_TALENT_ROOT_KIT,Starting equipment:,Equipo inicial:
+UI_TALENT_ROOT_HINT,Choose your root talent to receive your starting equipment.,Elige tu talento raíz para recibir tu equipo inicial.
+UI_TALENT_UNKNOWN,Unknown talent.,Talento desconocido.
+UI_TALENT_ALREADY_OWNED,Already learned.,Ya aprendido.
+UI_TALENT_WRONG_TREE,Belongs to another tree.,Pertenece a otra rama.
+UI_TALENT_LEVEL_REQUIRED,Requires level %d.,Requiere nivel %d.
+UI_TALENT_REQUIRES,Requires %s.,Requiere %s.
+UI_NO_TALENT_POINTS,No talent points available.,No hay puntos de talento disponibles.
+UI_TALENT_ROOT_REQUIRED,Learn a root talent first.,Primero aprende un talento raíz.
+UI_TALENT_BONUS_FLAT,+%d %s,+%d %s
+UI_TALENT_BONUS_PERCENT,+%d%% %s,+%d%% %s
+UI_STAT_HEALTH_NAME,health,vida
+UI_STAT_MANA_NAME,mana,maná
+UI_STAT_ENERGY_NAME,energy,energía
+UI_STAT_RESISTANCE_NAME,resistance,resistencia
+UI_STAT_POWER_NAME,power,poder
+UI_STAT_AGILITY_NAME,agility,agilidad
+UI_TALENT_LABEL_MELEE,melee damage,daño cuerpo a cuerpo
+UI_TALENT_LABEL_RANGED,ranged damage,daño a distancia
+UI_TALENT_LABEL_MAGIC,magic damage,daño mágico
+UI_TALENT_LABEL_BACKSTAB,backstab damage,daño por la espalda
+UI_TALENT_LABEL_SPEED,movement speed,velocidad de movimiento
+UI_TALENT_OWNED,Learned,Aprendido
+UI_TALENT_COST,Cost: 1 point,Coste: 1 punto
+UI_TALENT_RESPEC,Reset talents (%d gold),Reiniciar talentos (%d oro)
+UI_TALENT_RESPEC_CONFIRM,Refund every talent except the root for %d gold? The root and its equipment stay.,¿Devolver todos los talentos excepto la raíz por %d oro? La raíz y su equipo se conservan.
+UI_TALENT_RESPEC_NONE,There is nothing to reset.,No hay nada que reiniciar.
+UI_TALENT_RESPEC_GOLD,Not enough gold (needs %d).,No hay oro suficiente (faltan %d).
+UI_TALENT_BACK,Continue,Continuar
+UI_TALENTS_OPEN,Talents,Talentos
+UI_TALENT_STEP_HINT,Your branch defines your talent tree. At level 1 you choose its root talent and receive your starting equipment.,Tu rama define el árbol de talentos. En el nivel 1 eliges su talento raíz y recibes tu equipo inicial.
+UI_NO_TALENTS,No talents learned.,Sin talentos aprendidos.

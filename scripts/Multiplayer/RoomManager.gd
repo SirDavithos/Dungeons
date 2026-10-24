@@ -288,7 +288,9 @@ func _get_local_character_data() -> Dictionary:
 		return {}
 	var character_data: Variant = manager.get_character(game_state.selected_character_slot)
 	if character_data is Dictionary:
-		return character_data.duplicate(true)
+		# Se comparten los stats efectivos (con talentos) para que el HUD de
+		# grupo y los actores remotos coincidan; el guardado sigue en valores base.
+		return TalentCatalog.effective_stats(character_data)
 	return {}
 
 func _set_multiplayer_mode() -> void:

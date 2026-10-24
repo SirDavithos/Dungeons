@@ -14,6 +14,7 @@ var talents_panel_title: Label
 var portrait_panel_title: Label
 var inventory_button: Button
 var shop_button: Button
+var talents_button: Button
 var lobby_button: Button
 
 func _ready() -> void:
@@ -37,21 +38,25 @@ func _apply_language_labels() -> void:
 	portrait_panel_title.text = tr("UI_PORTRAIT")
 	talents_panel_title.text = tr("UI_TALENTS")
 	portrait_label.text = "◆\n\n" + character_name.text
+	var stats := TalentCatalog.effective_stats(character_data)
 	stats_label.text = "%s\n%s\n%s\n%s\n%s\n%s\n%s" % [
-		tr("UI_STAT_HEALTH") % character_data.get("max_health", 100),
-		tr("UI_STAT_MANA") % character_data.get("max_mana", 80),
-		tr("UI_STAT_ENERGY") % character_data.get("max_energy", 100),
-		tr("UI_STAT_RESISTANCE") % character_data.get("resistance", 10),
-		tr("UI_STAT_POWER") % character_data.get("power", 10),
-		tr("UI_STAT_AGILITY") % character_data.get("agility", 10),
+		tr("UI_STAT_HEALTH") % stats.get("max_health", 100),
+		tr("UI_STAT_MANA") % stats.get("max_mana", 80),
+		tr("UI_STAT_ENERGY") % stats.get("max_energy", 100),
+		tr("UI_STAT_RESISTANCE") % stats.get("resistance", 10),
+		tr("UI_STAT_POWER") % stats.get("power", 10),
+		tr("UI_STAT_AGILITY") % stats.get("agility", 10),
 		tr("UI_CHARACTER_ARCHETYPE") % _localized_archetype(str(character_data.get("archetype", "físico"))),
 	]
 	var tree_id = str(character_data.get("talent_tree_id", ""))
-	var tree_name = _localized_tree_name(tree_id)
+	var tree_name = TalentCatalog.get_tree_name(tree_id) if not tree_id.is_empty() else tr("UI_NO_TALENT_TREE")
+	var talent_text := _talent_names()
+	if not TalentCatalog.has_root(character_data):
+		talent_text = tr("UI_TALENT_ROOT_HINT")
 	talents_label.text = "%s\n\n%s\n\n%s" % [
 		tr("UI_CHARACTER_TALENT_TREE") % tree_name,
 		tr("UI_AVAILABLE_TALENT_POINTS") % int(character_data.get("talent_points", 0)),
-		tr("UI_CHARACTER_TALENTS_PLACEHOLDER"),
+		talent_text,
 	]
 	gold_label.text = tr("UI_CURRENCY_BALANCE") % [
 		int(character_data.get("gold", 0)),
@@ -60,8 +65,16 @@ func _apply_language_labels() -> void:
 	]
 	inventory_button.text = tr("UI_INVENTORY")
 	shop_button.text = tr("UI_SHOP")
+	talents_button.text = tr("UI_TALENTS_OPEN")
 	lobby_button.text = tr("UI_TEAM_LOBBY")
 	back_button.text = tr("UI_BACK")
+
+func _talent_names() -> String:
+	var names: PackedStringArray = []
+	for talent_id in character_data.get("unlocked_talents", []):
+		var definition := TalentCatalog.get_definition(str(talent_id))
+		names.append(tr(definition.name_key) if definition != null else str(talent_id))
+	return ", ".join(names) if not names.is_empty() else tr("UI_NO_TALENTS")
 
 func _localized_archetype(archetype: String) -> String:
 	match archetype.to_lower():
@@ -70,19 +83,6 @@ func _localized_archetype(archetype: String) -> String:
 		"mágico", "magico", "magical":
 			return tr("UI_ARCHETYPE_MAGICAL")
 	return archetype.capitalize()
-
-func _localized_tree_name(tree_id: String) -> String:
-	var translation_keys: Dictionary = {
-		"elemental": "UI_TALENT_TREE_ELEMENTAL",
-		"arcano": "UI_TALENT_TREE_ARCANO",
-		"sacerdote": "UI_TALENT_TREE_SACERDOTE",
-		"arquero_cazador": "UI_TALENT_TREE_ARQUERO_CAZADOR",
-		"caballero": "UI_TALENT_TREE_CABALLERO",
-		"picaro": "UI_TALENT_TREE_PICARO",
-	}
-	if translation_keys.has(tree_id):
-		return tr(translation_keys[tree_id])
-	return tr("UI_NO_TALENT_TREE")
 
 func _build_rpg_layout() -> void:
 	var vbox = $Margin/VBox
@@ -124,12 +124,15 @@ func _build_rpg_layout() -> void:
 	nav.add_theme_constant_override("separation", 8)
 	inventory_button = RpgScreenStyle.make_nav_button("")
 	shop_button = RpgScreenStyle.make_nav_button("")
+	talents_button = RpgScreenStyle.make_nav_button("")
 	lobby_button = RpgScreenStyle.make_nav_button("")
 	inventory_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Gameplay/Inventory.tscn"))
 	shop_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Gameplay/Shop.tscn"))
+	talents_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Character/TalentTree.tscn"))
 	lobby_button.pressed.connect(_on_back_pressed)
 	nav.add_child(inventory_button)
 	nav.add_child(shop_button)
+	nav.add_child(talents_button)
 	nav.add_child(lobby_button)
 	vbox.add_child(nav)
 	inventory_button.grab_focus()

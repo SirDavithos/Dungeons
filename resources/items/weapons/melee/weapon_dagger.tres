@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Items/ItemDefinition.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = "weapon_dagger"
+name_key = "UI_ITEM_DAGGER"
+item_type = "weapon"
+slot_type = "weapon"
+weight = 1.0
+occupied_slots = 1
+icon_color = Color(0.72, 0.74, 0.78, 1)
+damage = 3.0
+attack_speed = 1.5
+attack_range = 2.2
+attack_mode = "melee"
+ammo_capacity = 0
+mana_cost = 0.0
+armor = 0.0
+max_durability = 60
+price_gold = 25

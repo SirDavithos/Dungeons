@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/TalentDefinition.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+id = "arcano_velo"
+name_key = "UI_TALENT_ARCANO_VELO"
+description_key = "UI_TALENT_ARCANO_VELO_DESC"
+tree_id = "arcano"
+tier = 2
+min_level = 4
+requires = Array[String](["arcano_mente"])
+bonuses = {
+"resistance": 3
+}

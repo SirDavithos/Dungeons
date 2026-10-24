@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TalentDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/TalentDefinition.gd" id="1_talent"]
+[ext_resource type="Resource" path="res://resources/characters/kits/sacerdote_kit.tres" id="2_kit"]
+
+[resource]
+script = ExtResource("1_talent")
+id = "sacerdote_raiz"
+name_key = "UI_TALENT_SACERDOTE_RAIZ"
+description_key = "UI_TALENT_SACERDOTE_RAIZ_DESC"
+tree_id = "sacerdote"
+tier = 0
+min_level = 1
+requires = Array[String]([])
+starting_kit = ExtResource("2_kit")
+bonuses = {
+"max_mana": 15
+}

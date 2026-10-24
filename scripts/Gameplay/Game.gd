@@ -79,6 +79,7 @@ var player_mana_regen_delay: float = 0.0
 var player_energy_regen_delay: float = 0.0
 var player_attack_power: float = 8.0
 var player_move_speed: float = 5.5
+var player_talent_bonuses: Dictionary = {}
 var player_block_multiplier: float = 0.2
 var player_attack_cooldown: float = 0.0
 var enemy_attack_timer: float = 0.0
@@ -366,24 +367,26 @@ func _apply_selected_character_stats() -> void:
 	var data = _get_selected_character_data()
 	if data.is_empty():
 		return
-	var max_health_value = float(data.get("max_health", 100))
-	var max_mana_value = float(data.get("max_mana", 80))
-	var max_energy_value = float(data.get("max_energy", 100))
-	var power_value = float(data.get("power", 10))
-	var resistance_value = float(data.get("resistance", 10))
+	var stats := TalentCatalog.effective_stats(data)
+	var max_health_value = float(stats.get("max_health", 100))
+	var max_mana_value = float(stats.get("max_mana", 80))
+	var max_energy_value = float(stats.get("max_energy", 100))
+	var power_value = float(stats.get("power", 10))
+	var resistance_value = float(stats.get("resistance", 10))
 	var archetype = str(data.get("archetype", "físico")).to_lower()
+	player_talent_bonuses = TalentCatalog.get_bonuses(data.get("unlocked_talents", []))
 
 	player_resource_kind = "mana" if archetype in ["mágico", "magical"] else "energy"
 	player_max_health = max_health_value
-	player_health = clamp(float(data.get("health", max_health_value)), 0.0, player_max_health)
+	player_health = clamp(float(stats.get("health", max_health_value)), 0.0, player_max_health)
 	player_max_mana = max_mana_value
-	player_mana = clamp(float(data.get("mana", max_mana_value)), 0.0, player_max_mana)
+	player_mana = clamp(float(stats.get("mana", max_mana_value)), 0.0, player_max_mana)
 	player_max_energy = max_energy_value
-	player_energy = clamp(float(data.get("energy", max_energy_value)), 0.0, player_max_energy)
+	player_energy = clamp(float(stats.get("energy", max_energy_value)), 0.0, player_max_energy)
 	player_mana_regen_delay = 0.0
 	player_energy_regen_delay = 0.0
 	player_attack_power = 6.0 + (power_value * 0.8)
-	player_move_speed = CHARACTER_MOVE_SPEED
+	player_move_speed = CHARACTER_MOVE_SPEED * (1.0 + float(player_talent_bonuses.get("move_speed_pct", 0.0)) / 100.0)
 	player_block_multiplier = max(0.15, 0.45 - (resistance_value * 0.02))
 
 func _apply_selected_character_loadout() -> void:
@@ -985,6 +988,14 @@ func _perform_attack() -> void:
 		hit_direction = "Lateral"
 	var weapon_damage := active_weapon.get_damage()
 	var damage = (player_attack_power + temporary_power_bonus + weapon_damage) * _damage_multiplier_for_direction(hit_direction)
+	var damage_pct := 0.0
+	if is_ranged:
+		damage_pct = float(player_talent_bonuses.get("ranged_damage_pct" if is_bow else "magic_damage_pct", 0.0))
+	else:
+		damage_pct = float(player_talent_bonuses.get("melee_damage_pct", 0.0))
+	damage *= 1.0 + damage_pct / 100.0
+	if hit_direction == "Trasero":
+		damage *= 1.0 + float(player_talent_bonuses.get("backstab_damage_pct", 0.0)) / 100.0
 	var attack_speed := active_weapon.get_attack_speed()
 	if is_bow:
 		active_weapon.consume_ammo()

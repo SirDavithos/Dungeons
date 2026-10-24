@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="TalentDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/TalentDefinition.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+id = "arcano_flujo"
+name_key = "UI_TALENT_ARCANO_FLUJO"
+description_key = "UI_TALENT_ARCANO_FLUJO_DESC"
+tree_id = "arcano"
+tier = 2
+min_level = 4
+requires = Array[String](["arcano_poder"])
+bonuses = {
+"max_mana": 15,
+"magic_damage_pct": 4.0
+}

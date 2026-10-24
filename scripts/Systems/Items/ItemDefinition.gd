@@ -14,6 +14,9 @@ const TYPE_BANDAGE := "bandage"
 const TYPE_POTION := "potion"
 const TYPE_SCROLL := "scroll"
 const TYPE_JEWELRY := "jewelry"
+## Foco de conjuros (libro sagrado, etc.): se equipa como arma pero no golpea.
+## La habilidad que lo use se añadirá con el sistema de talentos activos.
+const TYPE_FOCUS := "focus"
 
 const SLOT_INVENTORY := "inventory"
 
@@ -21,7 +24,7 @@ const SLOT_INVENTORY := "inventory"
 @export var id: String = ""
 ## Clave de `translations/ui.csv`; nunca el nombre visible directamente.
 @export var name_key: String = ""
-@export_enum("weapon", "shield", "armor", "bandage", "potion", "scroll", "jewelry") var item_type: String = TYPE_WEAPON
+@export_enum("weapon", "shield", "armor", "bandage", "potion", "scroll", "jewelry", "focus") var item_type: String = TYPE_WEAPON
 @export_enum("weapon", "weapon_1", "weapon_2", "head", "body", "arms", "boots", "belt", "necklace", "ring", "inventory") var slot_type: String = SLOT_INVENTORY
 
 @export_group("Físico")

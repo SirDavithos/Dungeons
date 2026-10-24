@@ -24,9 +24,9 @@ func _init(starting_kit: StartingKit = null) -> void:
 	for slot_name in EQUIPMENT_SLOTS:
 		equipped[slot_name] = null
 	if starting_kit != null:
-		_apply_starting_kit(starting_kit)
+		apply_starting_kit(starting_kit)
 
-func _apply_starting_kit(starting_kit: StartingKit) -> void:
+func apply_starting_kit(starting_kit: StartingKit) -> void:
 	for item_id in starting_kit.item_ids:
 		var item := ItemCatalog.create_instance(item_id)
 		if item == null:

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StartingKit" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Items/StartingKit.gd" id="1_kit"]
+
+[resource]
+script = ExtResource("1_kit")
+id = "picaro_kit"
+item_ids = Array[String](["consumable_potion_energy"])
+equipped = {
+"body": "armor_chest_clothing",
+"weapon_1_1": "weapon_sword_short",
+"weapon_1_2": "weapon_sword_short",
+"weapon_2_1": "weapon_dagger"
+}

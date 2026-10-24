@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/TalentDefinition.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+id = "caballero_entrenamiento"
+name_key = "UI_TALENT_CABALLERO_ENTRENAMIENTO"
+description_key = "UI_TALENT_CABALLERO_ENTRENAMIENTO_DESC"
+tree_id = "caballero"
+tier = 1
+min_level = 2
+requires = Array[String](["caballero_raiz"])
+bonuses = {
+"melee_damage_pct": 8.0
+}

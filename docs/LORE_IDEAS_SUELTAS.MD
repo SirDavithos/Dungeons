@@ -108,7 +108,6 @@ brujo o chanmán = spitter
 ### las ruinas de los enanos de la primera era
 - unas ruinas de los enanos de antaño fueron descubieras y un explorador pagará a aquel dispuesto a ayudar.
 - se explorarán unas ruinas repletas de criaturas sin nombre y sin forma.
-
 ### el viaje al infierno.
 - un explorador ha descubierto una entrada a los anillos internos de la tierra
 

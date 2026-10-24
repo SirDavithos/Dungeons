@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="TalentTreeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/TalentTreeDefinition.gd" id="1_tree"]
+
+[resource]
+script = ExtResource("1_tree")
+archetype = "físico"
+id = "caballero"
+name_key = "UI_TALENT_TREE_CABALLERO"
+description_key = "UI_TALENT_TREE_DESCRIPTION_CABALLERO"

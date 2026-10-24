@@ -61,7 +61,10 @@ func _is_selected_character_active() -> bool:
 	return game_state != null and game_state.selected_character_slot == active_character_slot
 
 func _create_initial_inventory(character: Dictionary) -> InventorySystem:
-	var kit_path := str(character.get("starting_kit_path", StartingKit.DEFAULT_PATH))
+	var kit_path := str(character.get("starting_kit_path", ""))
+	# Un personaje nuevo no tiene kit hasta que elige su talento raíz.
+	if kit_path.is_empty():
+		return InventorySystem.new()
 	var starting_kit := _load_starting_kit(kit_path)
 	if starting_kit == null and kit_path != StartingKit.DEFAULT_PATH:
 		starting_kit = _load_starting_kit(StartingKit.DEFAULT_PATH)

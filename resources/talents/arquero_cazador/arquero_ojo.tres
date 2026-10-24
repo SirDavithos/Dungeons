@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/TalentDefinition.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+id = "arquero_ojo"
+name_key = "UI_TALENT_ARQUERO_OJO"
+description_key = "UI_TALENT_ARQUERO_OJO_DESC"
+tree_id = "arquero_cazador"
+tier = 2
+min_level = 4
+requires = Array[String](["arquero_punteria"])
+bonuses = {
+"ranged_damage_pct": 5.0
+}

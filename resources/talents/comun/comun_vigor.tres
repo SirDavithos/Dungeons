@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/TalentDefinition.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+id = "comun_vigor"
+name_key = "UI_TALENT_COMUN_VIGOR"
+description_key = "UI_TALENT_COMUN_VIGOR_DESC"
+tree_id = ""
+tier = 1
+min_level = 2
+requires = Array[String]([])
+bonuses = {
+"max_health": 10
+}

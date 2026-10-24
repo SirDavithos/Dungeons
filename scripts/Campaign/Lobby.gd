@@ -344,13 +344,14 @@ func _add_bot(slot_index: int, source_slot: int = -1) -> void:
 	if source_slot >= 0 and manager != null:
 		var data = manager.get_character(source_slot)
 		if data != null:
+			var effective := TalentCatalog.effective_stats(data)
 			slot["bot_name"] = data.get("name", tr("UI_CHARACTER"))
 			slot.erase("bot_name_key")
 			slot["bot_role_key"] = _archetype_translation_key(str(data.get("archetype", "")))
 			slot["bot_stats"] = {
-				"health": data.get("max_health", 100),
-				"resistance": data.get("resistance", 10),
-				"power": data.get("power", 10),
+				"health": effective.get("max_health", 100),
+				"resistance": effective.get("resistance", 10),
+				"power": effective.get("power", 10),
 			}
 			slot["bot_source_slot"] = source_slot
 			slot["bot_custom"] = true
@@ -393,7 +394,7 @@ func _sync_online_bot_slots() -> void:
 		bot_profiles.append({
 			"party_slot": party_slot_index,
 			"source_slot": source_slot,
-			"character_data": character_data.duplicate(true),
+			"character_data": TalentCatalog.effective_stats(character_data),
 		})
 	room_manager.set_lobby_bots(bot_profiles)
 
@@ -440,6 +441,8 @@ func _on_shop_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/Gameplay/Shop.tscn")
 
 func _on_ready_pressed() -> void:
+	if _require_root_talent():
+		return
 	var room_manager = get_node_or_null("/root/RoomManager")
 	if _is_online_room():
 		if not multiplayer.is_server():
@@ -451,7 +454,16 @@ func _on_ready_pressed() -> void:
 	_start_selected_mission()
 
 func _on_campaign_pressed() -> void:
+	if _require_root_talent():
+		return
 	get_tree().change_scene_to_file("res://scenes/Campaign/MissionsBoard.tscn")
+
+## El primer punto de talento es obligatorio: entrega el equipo inicial.
+func _require_root_talent() -> bool:
+	if TalentCatalog.has_root(RpgScreenStyle.get_selected_character()):
+		return false
+	get_tree().change_scene_to_file("res://scenes/Character/TalentTree.tscn")
+	return true
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):

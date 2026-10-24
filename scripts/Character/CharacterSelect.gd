@@ -114,10 +114,11 @@ func build_slots() -> void:
 			vbox.add_child(archetype_label)
 
 			var stat_label = Label.new()
+			var stats := TalentCatalog.effective_stats(data)
 			stat_label.text = tr("UI_CHARACTER_STATS") % [
-				str(data.get("resistance", 10)),
-				str(data.get("power", 10)),
-				str(data.get("agility", 10)),
+				str(stats.get("resistance", 10)),
+				str(stats.get("power", 10)),
+				str(stats.get("agility", 10)),
 			]
 			stat_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			vbox.add_child(stat_label)
@@ -178,6 +179,9 @@ func _on_slot_selected(slot_index: int) -> void:
 		var room_manager = get_node_or_null("/root/RoomManager")
 		if game_state.current_mode == "multiplayer" and room_manager != null:
 			room_manager.update_local_player(slot_index, game_state.selected_character_name, data)
+		if not TalentCatalog.has_root(data):
+			get_tree().change_scene_to_file("res://scenes/Character/TalentTree.tscn")
+			return
 	else:
 		print("Seleccionado el personaje del slot %d" % (slot_index + 1))
 	get_tree().change_scene_to_file("res://scenes/Campaign/Lobby.tscn")

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/TalentDefinition.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+id = "comun_resistencia"
+name_key = "UI_TALENT_COMUN_RESISTENCIA"
+description_key = "UI_TALENT_COMUN_RESISTENCIA_DESC"
+tree_id = ""
+tier = 2
+min_level = 5
+requires = Array[String]([])
+bonuses = {
+"resistance": 3
+}

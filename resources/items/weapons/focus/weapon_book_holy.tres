@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Items/ItemDefinition.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = "weapon_book_holy"
+name_key = "UI_ITEM_HOLY_BOOK"
+item_type = "focus"
+slot_type = "weapon"
+weight = 1.5
+occupied_slots = 1
+icon_color = Color(0.92, 0.86, 0.62, 1)
+damage = 0.0
+attack_speed = 1.0
+attack_range = 12.0
+attack_mode = "arcane_focus"
+ammo_capacity = 0
+mana_cost = 0.0
+armor = 0.0
+max_durability = 0
+price_gold = 60

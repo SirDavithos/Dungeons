@@ -30,24 +30,11 @@ const RACE_DATA = {
     },
 }
 
-const TALENT_TREES: Dictionary = {
-    "mágico": {
-        "elemental": {"name": "Elemental", "description": "Hechizos y buffs elementales.", "talents": []},
-        "arcano": {"name": "Arcano", "description": "Misiles arcanos y hechizos de control.", "talents": []},
-        "sacerdote": {"name": "Sacerdote", "description": "Mejoras de equipo y curación.", "talents": []},
-    },
-    "físico": {
-        "arquero_cazador": {"name": "Arquero / Cazador", "description": "Técnicas de disparo y experiencia con el arco.", "talents": []},
-        "caballero": {"name": "Caballero", "description": "Armas variadas y técnicas refinadas.", "talents": []},
-        "picaro": {"name": "Pícaro", "description": "Mañas, experiencia callejera y técnicas de bajo honor.", "talents": []},
-    },
-}
-
 var name: String = "Nuevo aventurero"
 var sex: String = "hombre"
 var race: String = "humano"
 var archetype: String = "físico"
-var talent_tree_id: String = "arquero_cazador"
+var talent_tree_id: String = ""
 var face: int = 1
 var skin_tone: int = 1
 var hairstyle: int = 1
@@ -74,6 +61,8 @@ var silver: int = 0
 var copper: int = 0
 
 func _init() -> void:
+    _set_default_talent_tree()
+    sync_talent_points()
     recalculate_stats()
 
 func set_race(value: String) -> void:
@@ -88,7 +77,7 @@ func set_archetype(value: String) -> void:
     if requested_archetype == "mágico" and race == "enano":
         archetype = "físico"
     else:
-        archetype = requested_archetype if requested_archetype in TALENT_TREES else "físico"
+        archetype = requested_archetype if requested_archetype in ["físico", "mágico"] else "físico"
     _set_default_talent_tree()
     recalculate_stats()
 
@@ -98,7 +87,7 @@ func _set_default_talent_tree() -> void:
         talent_tree_id = trees[0] if not trees.is_empty() else ""
 
 func get_available_talent_trees() -> Array:
-    return TALENT_TREES.get(archetype, {}).keys()
+    return TalentCatalog.get_tree_ids_for_archetype(archetype)
 
 func set_talent_tree(tree_id: String) -> bool:
     if not tree_id in get_available_talent_trees():
@@ -106,8 +95,16 @@ func set_talent_tree(tree_id: String) -> bool:
     talent_tree_id = tree_id
     return true
 
-func get_talent_tree_data() -> Dictionary:
-    return TALENT_TREES.get(archetype, {}).get(talent_tree_id, {})
+## Un punto por nivel, empezando en el nivel 1. Se deriva del nivel y de los
+## talentos ya gastados, así que el respec y las partidas antiguas cuadran solos.
+func sync_talent_points() -> void:
+    talent_points = maxi(0, level - unlocked_talents.size())
+
+func can_unlock_talent(talent_id: String) -> bool:
+    return get_talent_block_reason(talent_id).is_empty()
+
+func get_talent_block_reason(talent_id: String) -> String:
+    return TalentCatalog.get_unlock_block_reason(to_dictionary(), talent_id)
 
 func recalculate_stats() -> void:
     var race_mod = RACE_DATA.get(race, RACE_DATA["humano"])
@@ -120,6 +117,9 @@ func recalculate_stats() -> void:
     power = 10 + int(race_mod["power"])
     agility = 10 + int(race_mod["agility"])
 
+    # Los bonus de talentos no se hornean aquí: el guardado conserva los valores
+    # base y TalentCatalog.effective_stats() los aplica al leer. Así un cambio
+    # de talentos o un respec no acumula bonificaciones.
     max_health = maxi(30, max_health)
     max_mana = maxi(0, max_mana)
     max_energy = maxi(20, max_energy)
@@ -132,7 +132,7 @@ func gain_level() -> void:
     if level >= 10:
         return
     level += 1
-    talent_points += 1
+    sync_talent_points()
 
 func gain_gold(amount: int) -> void:
     _add_currency("gold", amount)
@@ -150,25 +150,21 @@ func _add_currency(denomination: String, amount: int) -> void:
     silver = int(balance["silver"])
     copper = int(balance["copper"])
 
-func add_talent(talent_id: String) -> void:
-    if talent_id in unlocked_talents:
-        return
-    if talent_points <= 0:
-        return
+func add_talent(talent_id: String) -> bool:
+    if not can_unlock_talent(talent_id):
+        return false
     unlocked_talents.append(talent_id)
-    talent_points -= 1
+    sync_talent_points()
+    return true
 
 func get_talent_summary() -> String:
     if unlocked_talents.is_empty():
-        return "Sin talentos desbloqueados"
-    var summary: Array = []
-    var tree_data = get_talent_tree_data()
+        return TranslationServer.translate("UI_NO_TALENTS")
+    var names: Array = []
     for talent_id in unlocked_talents:
-        for talent in tree_data.get("talents", []):
-            if talent.get("id") == talent_id:
-                summary.append(talent.get("name", talent_id))
-                break
-    return ", ".join(summary)
+        var talent = TalentCatalog.get_definition(talent_id)
+        names.append(TranslationServer.translate(talent.name_key) if talent != null else talent_id)
+    return ", ".join(names)
 
 func to_dictionary() -> Dictionary:
     return {
@@ -197,4 +193,6 @@ func to_dictionary() -> Dictionary:
         "gold": gold,
         "silver": silver,
         "copper": copper,
+        "starting_kit_path": "",
+        "starting_kit_applied": false,
     }

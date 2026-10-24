@@ -208,7 +208,10 @@ func handle_allied_ai(delta: float) -> void:
 				nearest_dist = dist
 				target_enemy = enemy
 		var ally_to_player = ally.global_position.distance_to(player.global_position)
-		var ranged_weapon = ally.get_meta("ranged_weapon", false) as ItemInstance
+		var ranged_weapon_val = ally.get_meta("ranged_weapon", null)
+		var ranged_weapon: ItemInstance = null
+		if typeof(ranged_weapon_val) == TYPE_OBJECT and ranged_weapon_val is ItemInstance:
+			ranged_weapon = ranged_weapon_val
 		var ranged_mode := ranged_weapon.get_attack_mode() if ranged_weapon != null else ""
 		var archetype = str(ally.get_meta("archetype", "físico"))
 		var is_mage = archetype in ["mágico", "magical"]

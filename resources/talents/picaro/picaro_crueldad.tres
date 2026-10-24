@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TalentDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/TalentDefinition.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+id = "picaro_crueldad"
+name_key = "UI_TALENT_PICARO_CRUELDAD"
+description_key = "UI_TALENT_PICARO_CRUELDAD_DESC"
+tree_id = "picaro"
+tier = 1
+min_level = 2
+requires = Array[String](["picaro_raiz"])
+bonuses = {
+"backstab_damage_pct": 25.0
+}
