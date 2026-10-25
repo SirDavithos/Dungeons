@@ -63,6 +63,21 @@ func get_weight() -> float:
 func get_occupied_slots() -> int:
 	return definition.occupied_slots if definition != null else 1
 
+func get_damage_type_id() -> String:
+	if definition == null or is_broken():
+		return ""
+	return definition.damage_type_id
+
+func get_protection() -> Dictionary:
+	if definition == null or is_broken():
+		return {}
+	return definition.protection
+
+func get_block_cost_factor() -> float:
+	if definition == null or is_broken():
+		return 1.0
+	return definition.block_cost_factor
+
 func get_attack_mode() -> String:
 	return definition.attack_mode if definition != null else "melee"
 

@@ -51,6 +51,15 @@ const POUCH_CATEGORIES: Array[String] = [POUCH_CATEGORY_BANDAGE, POUCH_CATEGORY_
 @export var ammo_capacity: int = 0
 @export var mana_cost: float = 0.0
 @export var armor: float = 0.0
+## Tipo de daño del arma. Debe existir en `resources/combat/damage_types/`.
+@export var damage_type_id: String = ""
+## Segunda capa de la matriz defensiva: modificador por tipo sobre la armadura
+## genérica. Puede ser negativo para representar una debilidad (por ejemplo,
+## placas frente a contundente). Solo las piezas de armadura y escudos lo usan.
+@export var protection: Dictionary = {}
+## Coste de energía de un golpe bloqueado con este escudo, como fracción del
+## daño bruto. Sin escudo, `Game` usa un valor base más alto.
+@export_range(0.05, 1.0, 0.05) var block_cost_factor: float = 0.8
 @export var max_durability: int = 0
 
 @export_group("Economía y efecto")
@@ -91,9 +100,13 @@ func is_ranged() -> bool:
 	return attack_mode in ["bow", "arcane_focus"]
 
 func get_damage_type() -> String:
-	if item_type == TYPE_SHIELD:
-		return TYPE_SHIELD
-	return item_type
+	return damage_type_id
+
+func get_protection() -> Dictionary:
+	return protection
+
+func get_block_cost_factor() -> float:
+	return block_cost_factor
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -119,6 +132,15 @@ func validate() -> PackedStringArray:
 		errors.append("mana_cost no puede ser negativo")
 	if armor < 0.0:
 		errors.append("armor no puede ser negativa")
+	if block_cost_factor < 0.05 or block_cost_factor > 1.0:
+		errors.append("block_cost_factor debe estar entre 0.05 y 1.0")
+	if damage > 0.0 and item_type in [TYPE_WEAPON, TYPE_SHIELD] and damage_type_id.strip_edges().is_empty():
+		errors.append("un arma con daño debe declarar damage_type_id")
+	for key in protection:
+		if str(key).strip_edges().is_empty():
+			errors.append("protection no puede contener tipos vacíos")
+		if typeof(protection[key]) not in [TYPE_INT, TYPE_FLOAT]:
+			errors.append("protection['%s'] debe ser numérico" % str(key))
 	if is_pouch():
 		if slot_type != "belt":
 			errors.append("una faltiquera debe usar slot_type 'belt'")

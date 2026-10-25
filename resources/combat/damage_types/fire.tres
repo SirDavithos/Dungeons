@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="DamageTypeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/Combat/DamageTypeDefinition.gd" id="1_type"]
+
+[resource]
+script = ExtResource("1_type")
+id = "fire"
+name_key = "UI_DAMAGE_TYPE_FIRE"
+category = "elemental"
+uses_armor = false
+resistance_keys = PackedStringArray("elemental")
+tags = PackedStringArray("fire", "elemental", "periodic")

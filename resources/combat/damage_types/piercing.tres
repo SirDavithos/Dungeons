@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="DamageTypeDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/Combat/DamageTypeDefinition.gd" id="1_type"]
+
+[resource]
+script = ExtResource("1_type")
+id = "piercing"
+name_key = "UI_DAMAGE_TYPE_PIERCING"
+category = "physical"
+uses_armor = true
+resistance_keys = PackedStringArray()
+tags = PackedStringArray("physical", "piercing")
