@@ -80,7 +80,7 @@ func add_boss_model(boss: CharacterBody3D, color: Color, radius: float, height: 
 	if add_facing:
 		_add_facing_indicator(boss, color)
 
-func update_player_equipment_visuals(character: CharacterBody3D, equipped: Dictionary, chest_items: Array) -> void:
+func update_player_equipment_visuals(character: CharacterBody3D, equipped: Dictionary) -> void:
 	var root = character.get_node_or_null("EquipmentVisuals") as Node3D
 	if root == null:
 		root = Node3D.new()
@@ -136,11 +136,12 @@ func update_player_equipment_visuals(character: CharacterBody3D, equipped: Dicti
 		weapon_index += 1
 
 	var consumables: Array[ItemInstance] = []
-	for entry in chest_items:
-		var item := entry as ItemInstance
-		if item == null or item.get_item_type() not in ["bandage", "potion", "scroll"]:
+	for slot_name in equipped:
+		var pouch := equipped[slot_name] as ItemInstance
+		if pouch == null or not pouch.is_pouch() or pouch.contained_item == null:
 			continue
-		consumables.append(item)
+		if not consumables.has(pouch.contained_item):
+			consumables.append(pouch.contained_item)
 	for index in range(consumables.size()):
 		var angle = TAU * float(index) / float(maxi(1, consumables.size()))
 		var position = Vector3(sin(angle) * 0.42, -0.34, cos(angle) * 0.34)

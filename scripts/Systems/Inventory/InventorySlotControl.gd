@@ -31,7 +31,10 @@ func _draw() -> void:
 	else:
 		draw_circle(Vector2(20.0, 40.0), 11.0, item.get_icon_color())
 		draw_string(ThemeDB.fallback_font, Vector2(38.0, 44.0), item.get_display_name(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 11, Color.WHITE)
-		if item.get_max_durability() > 0:
+		if item.is_pouch():
+			var content_name := tr("UI_POUCH_EMPTY") if item.contained_item == null else item.contained_item.get_display_name()
+			draw_string(ThemeDB.fallback_font, Vector2(38.0, 54.0), content_name, HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 9, Color(0.8, 0.75, 0.65))
+		elif item.get_max_durability() > 0:
 			draw_string(ThemeDB.fallback_font, Vector2(38.0, 54.0), tr("UI_ITEM_DURABILITY_SHORT") % [item.durability, item.get_max_durability()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 9, Color(0.8, 0.75, 0.65))
 
 func _localized_slot_label() -> String:

@@ -342,12 +342,12 @@ func _hide_detail() -> void:
 
 
 func _set_board_focus_enabled(enabled: bool) -> void:
-	var focus_mode := Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
-	back_button.focus_mode = focus_mode
+	var target_focus_mode := Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+	back_button.focus_mode = target_focus_mode
 	for child in campaign_grid.get_children():
 		var card := child as Button
 		if card != null:
-			card.focus_mode = focus_mode
+			card.focus_mode = target_focus_mode
 
 
 func _focus_first_card() -> void:

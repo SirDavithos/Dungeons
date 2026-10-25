@@ -442,7 +442,7 @@ func _create_quick_inventory_hud() -> void:
 	game.set("quick_inventory_message", quick_inventory_message)
 	var controller = game.get_node_or_null("/root/InventoryController")
 	if controller != null:
-		game.set("quick_inventory_items", controller.get_inventory_system().chest.duplicate())
+		game.set("quick_inventory_items", controller.get_inventory_system().get_quick_consumables())
 	for index in range(4):
 		var slot = Button.new()
 		slot.custom_minimum_size = Vector2(0.0, 62.0)
@@ -537,7 +537,11 @@ func _update_quick_inventory_hud() -> void:
 		if index == 3:
 			selected_item_index = mini(quick_consumable_index, category_items.size() - 1)
 		var item: ItemInstance = category_items[selected_item_index]
-		var selection_text = "%d/%d" % [selected_item_index + 1, category_items.size()] if index == 3 else ""
+		var selection_text = ""
+		if index == 3:
+			selection_text = "%d/%d" % [selected_item_index + 1, category_items.size()]
+		elif index == 2 and category_items.size() > 1:
+			selection_text = "x%d" % category_items.size()
 		var resource_text = ""
 		if item.get_attack_mode() == "bow":
 			resource_text = tr("UI_QUICK_AMMO") % [item.ammo, item.get_max_ammo()]

@@ -23,7 +23,9 @@ func _draw() -> void:
 	draw_circle(Vector2(size.x * 0.5, 27.0), 18.0, item.get_icon_color())
 	draw_string(ThemeDB.fallback_font, Vector2(6.0, 56.0), item.get_display_name(), HORIZONTAL_ALIGNMENT_CENTER, size.x - 12.0, 11, Color.WHITE)
 	var detail = tr("UI_ITEM_WEIGHT_SHORT") % item.get_weight()
-	if item.get_max_durability() > 0:
+	if item.is_pouch():
+		detail = tr("UI_POUCH_EMPTY") if item.contained_item == null else item.contained_item.get_display_name()
+	elif item.get_max_durability() > 0:
 		detail = tr("UI_ITEM_DURABILITY_SHORT") % [item.durability, item.get_max_durability()]
 	elif item.get_effect() != null and not item.get_effect().is_empty():
 		detail = tr("UI_CONSUMABLE")

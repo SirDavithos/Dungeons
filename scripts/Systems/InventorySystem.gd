@@ -4,7 +4,9 @@ extends RefCounted
 ## Cofre y equipo de un personaje. El cofre es el único contenedor de objetos:
 ## sustituye al antiguo inventario de personaje y absorbe sus objetos al cargar
 ## guardados anteriores. Solo manipula `ItemInstance`; los datos inmutables se
-## consultan en la definición del catálogo.
+## consultan en la definición del catálogo. Las faltiqueras equipadas en
+## `belt_*` guardan un consumible en `contained_item`; `get_quick_consumables()`
+## es la única fuente del inventario rápido y nunca lee el cofre.
 
 const DEFAULT_CHEST_WEIGHT: float = 80.0
 const EQUIPMENT_SLOTS: Array = ["head", "body", "arms", "boots", "weapon_1_1", "weapon_1_2", "weapon_2_1", "weapon_2_2", "belt_1", "belt_2", "belt_3", "necklace", "ring_1", "ring_2"]
@@ -40,6 +42,69 @@ func apply_starting_kit(starting_kit: StartingKit) -> void:
 			continue
 		if not equip_item(item, str(slot_name)):
 			push_warning("InventorySystem: no se pudo equipar '%s' en '%s'." % [item.definition_id, str(slot_name)])
+
+## Aplica el loadout de un perfil nuevo reutilizando las instancias que ya
+## existan en el cofre o en el equipo. El equipo reemplazado vuelve al cofre.
+## Debe llamarse solo al crear el inventario inicial, nunca al entrar en misión.
+func apply_initial_loadout(loadout: Dictionary) -> void:
+	if loadout.is_empty():
+		return
+	var cleared_groups: Dictionary = {}
+	for raw_slot in loadout:
+		var slot_name := str(raw_slot)
+		if not slot_name in EQUIPMENT_SLOTS:
+			push_warning("InventorySystem: el loadout usa una ranura desconocida '%s'." % slot_name)
+			continue
+		var group := get_slot_group(slot_name)
+		if not cleared_groups.has(group):
+			cleared_groups[group] = _clear_group_to_chest(group)
+	for raw_slot in loadout:
+		var slot_name := str(raw_slot)
+		if not slot_name in EQUIPMENT_SLOTS:
+			continue
+		var group := get_slot_group(slot_name)
+		if not bool(cleared_groups.get(group, false)):
+			push_warning("InventorySystem: no hay espacio en el cofre para liberar el grupo '%s'; se omite esa parte del loadout." % group)
+			continue
+		var item_id := ItemCatalog.resolve_id(str(loadout[raw_slot]))
+		var item := _take_from_chest_by_definition(item_id)
+		var created := false
+		if item == null:
+			item = ItemCatalog.create_instance(item_id)
+			created = true
+		if item == null:
+			continue
+		if not can_equip(item, slot_name):
+			if not created and not add_to_chest(item):
+				push_error("InventorySystem: no se pudo devolver '%s' al cofre tras rechazar el loadout." % item_id)
+			push_warning("InventorySystem: no se pudo equipar '%s' en '%s'." % [item_id, slot_name])
+			continue
+		equip_item(item, slot_name)
+
+func _clear_group_to_chest(group: String) -> bool:
+	var group_items: Array[ItemInstance] = []
+	for slot_name in _get_slot_group_list(group):
+		var item := equipped.get(slot_name) as ItemInstance
+		if item != null and not group_items.has(item):
+			group_items.append(item)
+	if group_items.is_empty():
+		return true
+	if get_chest_weight() + get_total_weight(group_items) > chest_weight_limit:
+		return false
+	for slot_name in _get_slot_group_list(group):
+		equipped[slot_name] = null
+	for item in group_items:
+		chest.append(item)
+	return true
+
+func _take_from_chest_by_definition(item_id: String) -> ItemInstance:
+	var normalized_id := ItemCatalog.resolve_id(item_id)
+	for index in range(chest.size()):
+		var item := chest[index]
+		if item != null and item.definition_id == normalized_id:
+			chest.remove_at(index)
+			return item
+	return null
 
 func get_total_weight(items: Array) -> float:
 	var total := 0.0
@@ -107,6 +172,77 @@ func equip_item(item: ItemInstance, slot_name: String) -> bool:
 		equipped[group_slots[start_index + offset]] = item
 	return true
 
+## Faltiqueras equipadas en las tres ranuras de cinturón, en orden.
+func get_equipped_pouches() -> Array[ItemInstance]:
+	var pouches: Array[ItemInstance] = []
+	for slot_name in EQUIPMENT_SLOTS:
+		if get_slot_group(str(slot_name)) != "belt":
+			continue
+		var pouch := equipped.get(slot_name) as ItemInstance
+		if pouch != null and pouch.is_pouch() and not pouches.has(pouch):
+			pouches.append(pouch)
+	return pouches
+
+func get_pouch_in_slot(slot_name: String) -> ItemInstance:
+	if get_slot_group(slot_name) != "belt":
+		return null
+	var pouch := equipped.get(slot_name) as ItemInstance
+	return pouch if pouch != null and pouch.is_pouch() else null
+
+## Consumibles que el inventario rápido puede usar. Nunca lee el cofre.
+func get_quick_consumables() -> Array[ItemInstance]:
+	var consumables: Array[ItemInstance] = []
+	for pouch in get_equipped_pouches():
+		if pouch.contained_item != null:
+			consumables.append(pouch.contained_item)
+	return consumables
+
+## Primera faltiquera equipada y vacía que acepta este consumible.
+func get_first_pouch_slot_for(consumable: ItemInstance) -> String:
+	for slot_name in EQUIPMENT_SLOTS:
+		if get_slot_group(str(slot_name)) != "belt":
+			continue
+		var pouch := get_pouch_in_slot(str(slot_name))
+		if pouch != null and pouch.can_store_consumable(consumable):
+			return str(slot_name)
+	return ""
+
+## Carga un consumible del cofre en la faltiquera indicada. La operación es
+## atómica: si la faltiquera no lo acepta o ya está llena, el cofre no cambia.
+func load_pouch(slot_name: String, consumable: ItemInstance) -> bool:
+	var pouch := get_pouch_in_slot(slot_name)
+	if pouch == null or not pouch.can_store_consumable(consumable):
+		return false
+	var chest_index := chest.find(consumable)
+	if chest_index < 0:
+		return false
+	if not pouch.store_consumable(consumable):
+		return false
+	chest.remove_at(chest_index)
+	return true
+
+## Devuelve el contenido de una faltiquera al cofre. La faltiquera sigue
+## equipada y vacía; si el cofre no tiene capacidad, no se modifica nada.
+func unload_pouch(slot_name: String) -> bool:
+	var pouch := get_pouch_in_slot(slot_name)
+	if pouch == null or pouch.contained_item == null:
+		return false
+	var consumable := pouch.contained_item
+	if not can_add_to_chest(consumable):
+		return false
+	pouch.take_consumable()
+	chest.append(consumable)
+	return true
+
+## Gasta el consumible contenido en la faltiquera que lo lleva. No toca el
+## cofre: el objeto equipado se consume y desaparece.
+func consume_pouch_item(item: ItemInstance) -> bool:
+	for pouch in get_equipped_pouches():
+		if pouch.contained_item == item:
+			pouch.take_consumable()
+			return true
+	return false
+
 func to_save_data() -> Dictionary:
 	var saved_chest: Array = []
 	for item in chest:
@@ -114,7 +250,10 @@ func to_save_data() -> Dictionary:
 	var saved_equipped: Dictionary = {}
 	for slot_name in EQUIPMENT_SLOTS:
 		var item := equipped.get(slot_name) as ItemInstance
-		saved_equipped[slot_name] = item.to_save_dict() if item != null else null
+		if item != null:
+			saved_equipped[slot_name] = item.to_save_dict()
+		else:
+			saved_equipped[slot_name] = null
 	return {
 		"format": ItemCatalog.SAVE_FORMAT_VERSION,
 		"chest": saved_chest,

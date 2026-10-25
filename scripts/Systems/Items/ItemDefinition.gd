@@ -17,15 +17,24 @@ const TYPE_JEWELRY := "jewelry"
 ## Foco de conjuros (libro sagrado, etc.): se equipa como arma pero no golpea.
 ## La habilidad que lo use se añadirá con el sistema de talentos activos.
 const TYPE_FOCUS := "focus"
+## Faltiquera de cinturón: no es consumible, contiene un consumible usable.
+const TYPE_POUCH := "pouch"
 
 const SLOT_INVENTORY := "inventory"
+
+const POUCH_CATEGORY_NONE := "none"
+const POUCH_CATEGORY_BANDAGE := "bandage"
+const POUCH_CATEGORY_POTION_SCROLL := "potion_scroll"
+const POUCH_CATEGORIES: Array[String] = [POUCH_CATEGORY_BANDAGE, POUCH_CATEGORY_POTION_SCROLL]
 
 @export_group("Identidad")
 @export var id: String = ""
 ## Clave de `translations/ui.csv`; nunca el nombre visible directamente.
 @export var name_key: String = ""
-@export_enum("weapon", "shield", "armor", "bandage", "potion", "scroll", "jewelry", "focus") var item_type: String = TYPE_WEAPON
+@export_enum("weapon", "shield", "armor", "bandage", "potion", "scroll", "jewelry", "focus", "pouch") var item_type: String = TYPE_WEAPON
 @export_enum("weapon", "weapon_1", "weapon_2", "head", "body", "arms", "boots", "belt", "necklace", "ring", "inventory") var slot_type: String = SLOT_INVENTORY
+## Solo para faltiqueras: categoría de consumible que puede guardar.
+@export_enum("none", "bandage", "potion_scroll") var pouch_category: String = POUCH_CATEGORY_NONE
 
 @export_group("Físico")
 @export var weight: float = 0.0
@@ -62,6 +71,22 @@ func is_weapon() -> bool:
 func is_consumable() -> bool:
 	return item_type in [TYPE_BANDAGE, TYPE_POTION, TYPE_SCROLL]
 
+func is_pouch() -> bool:
+	return item_type == TYPE_POUCH
+
+## Comprueba la categoría declarada por la faltiquera. El contenido se valida
+## al cargarlo; una faltiquera solo puede llevar un consumible a la vez.
+func accepts_consumable(item: ItemInstance) -> bool:
+	if not is_pouch() or item == null:
+		return false
+	var consumable_type := item.get_item_type()
+	match pouch_category:
+		POUCH_CATEGORY_BANDAGE:
+			return consumable_type == TYPE_BANDAGE
+		POUCH_CATEGORY_POTION_SCROLL:
+			return consumable_type == TYPE_POTION or consumable_type == TYPE_SCROLL
+	return false
+
 func is_ranged() -> bool:
 	return attack_mode in ["bow", "arcane_focus"]
 
@@ -94,4 +119,13 @@ func validate() -> PackedStringArray:
 		errors.append("mana_cost no puede ser negativo")
 	if armor < 0.0:
 		errors.append("armor no puede ser negativa")
+	if is_pouch():
+		if slot_type != "belt":
+			errors.append("una faltiquera debe usar slot_type 'belt'")
+		if occupied_slots != 1:
+			errors.append("una faltiquera debe ocupar exactamente un hueco")
+		if not pouch_category in POUCH_CATEGORIES:
+			errors.append("pouch_category debe ser 'bandage' o 'potion_scroll'")
+	elif pouch_category != POUCH_CATEGORY_NONE:
+		errors.append("solo las faltiqueras pueden declarar pouch_category")
 	return errors

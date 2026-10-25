@@ -190,6 +190,7 @@ func render_items() -> void:
 	drop_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	unequip_drop.add_child(drop_label)
 	right_items.add_child(unequip_drop)
+	_add_pouch_section()
 	_add_section_label(tr("UI_CHEST_TITLE"), right_items)
 	if inventory_system.chest.is_empty():
 		var empty_label = Label.new()
@@ -206,12 +207,75 @@ func _add_section_label(text: String, parent: Control) -> void:
 	label.add_theme_font_size_override("font_size", 20)
 	parent.add_child(label)
 
+## Las faltiqueras equipadas se muestran aparte del cofre para que se vea qué
+## consumible lleva cada ranura de cinturón y se pueda cargar o vaciar.
+func _add_pouch_section() -> void:
+	_add_section_label(tr("UI_BELT_POUCHES"), right_items)
+	for slot_name in ["belt_1", "belt_2", "belt_3"]:
+		_add_pouch_row(slot_name)
+
+func _add_pouch_row(slot_name: String) -> void:
+	var pouch := inventory_system.get_pouch_in_slot(slot_name)
+	var row_area = InventoryDropArea.new()
+	row_area.setup(["chest"])
+	row_area.custom_minimum_size = Vector2(0.0, 52.0)
+	row_area.tooltip_text = tr("UI_POUCH_LOAD_HINT")
+	row_area.add_theme_stylebox_override("panel", RpgScreenStyle.panel_style())
+	var row = HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 8)
+	var label = Label.new()
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if pouch == null:
+		label.text = tr("UI_POUCH_NO_POUCH")
+		label.modulate = Color(0.62, 0.6, 0.56)
+	else:
+		var content := pouch.contained_item
+		var content_name := tr("UI_POUCH_EMPTY") if content == null else content.get_display_name()
+		label.text = tr("UI_POUCH_CONTENT_LINE") % [pouch.get_display_name(), content_name]
+	row.add_child(label)
+	if pouch != null and pouch.contained_item != null:
+		var clear_button = Button.new()
+		clear_button.text = tr("UI_POUCH_CLEAR")
+		RpgScreenStyle.style_button(clear_button)
+		clear_button.custom_minimum_size = Vector2(88.0, 34.0)
+		clear_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+		clear_button.pressed.connect(func(): _on_pouch_clear(slot_name))
+		row.add_child(clear_button)
+	row_area.add_child(row)
+	row_area.item_dropped.connect(func(data): _on_pouch_drop(slot_name, data))
+	right_items.add_child(row_area)
+
+func _on_pouch_drop(slot_name: String, drag_data: Dictionary) -> void:
+	if gameplay_overlay:
+		return
+	if str(drag_data.get("source_container", "")) != "chest":
+		return
+	var item := drag_data.get("item") as ItemInstance
+	if item == null:
+		return
+	if not inventory_system.load_pouch(slot_name, item):
+		_show_message("UI_POUCH_REJECTS_ITEM")
+		return
+	_notify_changed()
+	message_label.text = tr("UI_POUCH_LOADED") % item.get_display_name()
+
+func _on_pouch_clear(slot_name: String) -> void:
+	if gameplay_overlay:
+		return
+	if not inventory_system.unload_pouch(slot_name):
+		_show_message("UI_CHEST_FULL")
+		return
+	_notify_changed()
+	message_label.text = tr("UI_POUCH_CLEARED")
+
 func _add_item_icon(item: ItemInstance, source_container: String, item_index: int) -> void:
 	var icon = InventoryItemIcon.new()
 	icon.setup(item, source_container, item_index)
 	icon.item_activated.connect(_on_item_activated)
 	if source_container == "chest":
-		icon.tooltip_text = tr("UI_DOUBLE_CLICK_TO_EQUIP")
+		icon.tooltip_text = tr("UI_DOUBLE_CLICK_TO_LOAD_POUCH") if item.is_consumable() else tr("UI_DOUBLE_CLICK_TO_EQUIP")
 	right_items.add_child(icon)
 
 func _on_item_dropped(slot_name: String, drag_data: Dictionary) -> void:
@@ -242,8 +306,30 @@ func _on_item_dropped(slot_name: String, drag_data: Dictionary) -> void:
 func _on_item_activated(source_container: String, item_index: int) -> void:
 	if gameplay_overlay:
 		return
-	if source_container == "chest":
-		_try_equip_from_chest(item_index)
+	if source_container != "chest":
+		return
+	if item_index < 0 or item_index >= inventory_system.chest.size():
+		return
+	var item := inventory_system.chest[item_index]
+	if item.is_consumable():
+		if _try_load_consumable_from_chest(item_index):
+			return
+		_show_message("UI_POUCH_NO_COMPATIBLE")
+		return
+	_try_equip_from_chest(item_index)
+
+## El doble clic sobre un consumible lo carga en la primera faltiquera
+## compatible vacía; si no hay ninguna, el cofre no se modifica.
+func _try_load_consumable_from_chest(item_index: int) -> bool:
+	if item_index < 0 or item_index >= inventory_system.chest.size():
+		return false
+	var item := inventory_system.chest[item_index]
+	var slot_name := inventory_system.get_first_pouch_slot_for(item)
+	if slot_name.is_empty() or not inventory_system.load_pouch(slot_name, item):
+		return false
+	_notify_changed()
+	message_label.text = tr("UI_POUCH_LOADED") % item.get_display_name()
+	return true
 
 # En el lobby, el doble clic sobre el cofre equipa en la primera ranura
 # compatible. El cofre es el único contenedor, así que no se mueve a ninguna

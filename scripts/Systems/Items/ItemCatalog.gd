@@ -78,7 +78,8 @@ static func create_instance(item_id: String) -> ItemInstance:
 	return instance
 
 ## Acepta el formato nuevo ({definition_id, durability, ammo, quantity}) y el
-## antiguo (diccionario completo con `id`, daño, durabilidad, etc.).
+## antiguo (diccionario completo con `id`, daño, durabilidad, etc.). Las
+## faltiqueras añaden `contained_item` de forma anidada y se validan al cargar.
 static func instance_from_save_dict(save_data: Dictionary) -> ItemInstance:
 	var raw_id := str(save_data.get("definition_id", save_data.get("id", "")))
 	var definition := get_definition(raw_id)
@@ -91,6 +92,13 @@ static func instance_from_save_dict(save_data: Dictionary) -> ItemInstance:
 	instance.durability = clampi(int(save_data.get("durability", definition.max_durability)), 0, definition.max_durability)
 	instance.ammo = clampi(int(save_data.get("ammo", definition.ammo_capacity)), 0, definition.ammo_capacity)
 	instance.quantity = maxi(1, int(save_data.get("quantity", 1)))
+	var contained_data = save_data.get("contained_item", null)
+	if contained_data is Dictionary and instance.is_pouch():
+		var contained := instance_from_save_dict(contained_data as Dictionary)
+		if contained != null and instance.can_store_consumable(contained):
+			instance.contained_item = contained
+		else:
+			push_warning("ItemCatalog: la faltiquera '%s' guardada tiene un contenido inválido." % definition.id)
 	return instance
 
 static func _ensure_loaded() -> void:

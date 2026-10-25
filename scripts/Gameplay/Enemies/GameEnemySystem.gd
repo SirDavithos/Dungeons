@@ -184,7 +184,9 @@ func handle_allied_ai(delta: float) -> void:
 		var ally = allies[ally_index] as CharacterBody3D
 		if ally == null or not is_instance_valid(ally):
 			continue
-		if ally.get_meta("network_player", false):
+		# Los avatares remotos y las réplicas de bots no ejecutan IA local: su
+		# movimiento y combate llegan del anfitrión.
+		if ally.get_meta("network_player", false) or ally.get_meta("bot_replica", false):
 			continue
 		if game.call("_try_bot_rescue_party_member", ally, delta):
 			continue
@@ -208,7 +210,7 @@ func handle_allied_ai(delta: float) -> void:
 				nearest_dist = dist
 				target_enemy = enemy
 		var ally_to_player = ally.global_position.distance_to(player.global_position)
-		var ranged_weapon_val = ally.get_meta("ranged_weapon", null)
+		var ranged_weapon_val = ally.get_meta("ranged_weapon") if ally.has_meta("ranged_weapon") else null
 		var ranged_weapon: ItemInstance = null
 		if typeof(ranged_weapon_val) == TYPE_OBJECT and ranged_weapon_val is ItemInstance:
 			ranged_weapon = ranged_weapon_val

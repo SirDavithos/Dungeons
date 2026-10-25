@@ -661,18 +661,18 @@ Los efectos de habilidades y del entorno reutilizan las mismas definiciones (`St
 
 ### Estado implementado
 
-El catálogo ya no es un `match` en GDScript. `ItemCatalog.create_instance(id)` escanea `res://resources/items/**/*.tres` la primera vez y registra cada `ItemDefinition` por su `id`; los ids duplicados o los datos inválidos se reportan en consola. El catálogo actual tiene 34 definiciones (30 anteriores + daga, maza lucero, libro sagrado y túnica), 7 efectos y 29 ids a la venta en `bastion_stock.tres`. Añadir un objeto consiste en crear su `.tres` y, si debe venderse o aparecer en un kit, añadir su id a `ShopStock`, a `StartingKit` o al loadout de un `CharacterPreset`. Un consumible que reutiliza `heal`, `mana`, `energy`, `power` o `agility` no requiere código; un campo de efecto nuevo sí exige extender el consumidor de `Game.gd`.
+El catálogo ya no es un `match` en GDScript. `ItemCatalog.create_instance(id)` escanea `res://resources/items/**/*.tres` la primera vez y registra cada `ItemDefinition` por su `id`; los ids duplicados o los datos inválidos se reportan en consola. El catálogo actual tiene 36 definiciones (34 anteriores + faltiquera de vendas y faltiquera de pociones/pergaminos), 7 efectos y 31 ids a la venta en `bastion_stock.tres`. Añadir un objeto consiste en crear su `.tres` y, si debe venderse o aparecer en un kit, añadir su id a `ShopStock`, a `StartingKit` o al loadout de un `CharacterPreset`. Un consumible que reutiliza `heal`, `mana`, `energy`, `power` o `agility` no requiere código; un campo de efecto nuevo sí exige extender el consumidor de `Game.gd`.
 
 ### Definición
 
 Cada objeto tiene una definición de datos, por ejemplo `resources/items/weapons/melee/weapon_sword_short.tres`, basada en `ItemDefinition`, con ID `weapon_sword_short`. El modelo correspondiente puede ser `assets/models/items/weapons/melee/weapon_sword_short.glb`. Contiene los datos compartidos e inmutables:
 
-- `id`, `name_key` (clave de `translations/ui.csv`) y `item_type` (`weapon`, `shield`, `armor`, `focus`, `bandage`, `potion`, `scroll`, `jewelry`).
-- `slot_type`, `occupied_slots`, `weight` e `icon_color`.
+- `id`, `name_key` (clave de `translations/ui.csv`) y `item_type` (`weapon`, `shield`, `armor`, `focus`, `bandage`, `potion`, `scroll`, `jewelry`, `pouch`).
+- `slot_type`, `occupied_slots`, `weight` e `icon_color`. Las faltiqueras usan `slot_type = "belt"` y `pouch_category` (`bandage` o `potion_scroll`).
 - `damage`, `attack_speed`, `attack_range` (unidades de mundo; cada arma melee declara el suyo), `attack_mode` (`melee`, `bow`, `arcane_focus`), `ammo_capacity`, `mana_cost`, `armor` y `max_durability`.
 - `price_gold` y una referencia opcional a un `ItemEffect`.
 
-No guarda estado de partida: la durabilidad, la munición y la cantidad pertenecen a `ItemInstance`.
+No guarda estado de partida: la durabilidad, la munición, la cantidad y el consumible contenido en una faltiquera pertenecen a `ItemInstance`.
 
 ### Convención de IDs y alias
 
@@ -684,6 +684,7 @@ Los ids nuevos llevan prefijo de categoría y coinciden con el nombre del archiv
 | Escudos | `shield_` | `shield_buckler`, `shield_round`, `shield_wooden`, `shield_heater`, `shield_kite` |
 | Armaduras | `armor_` | `armor_chest_clothing`, `armor_chest_cloth`, `armor_chest_leather`, `armor_chest_plate`, `armor_chest_robe`, `armor_helmet_cloth`, `armor_helmet_leather`, `armor_helmet_iron`, `armor_helmet_plate` |
 | Consumibles | `consumable_` | `consumable_bandage`, `consumable_potion_health`, `consumable_potion_mana`, `consumable_potion_energy`, `consumable_potion_strength`, `consumable_potion_swiftness`, `consumable_scroll_fire` |
+| Faltiqueras | `pouch_` | `pouch_bandage`, `pouch_potion_scroll` |
 | Accesorios | `accessory_` | `accessory_ring_ruby` |
 | Efectos | `effect_` | `effect_heal_35`, `effect_heal_40`, `effect_mana_40`, `effect_energy_50`, `effect_power_add_08`, `effect_agility_add_06`, `effect_power_add_12` |
 
@@ -705,9 +706,9 @@ Los ids nuevos llevan prefijo de categoría y coinciden con el nombre del archiv
 
 ### Cómo añadir un objeto
 
-1. Elegir la carpeta según el tipo: `resources/items/weapons/{melee,ranged,focus}/`, `resources/items/shields/`, `resources/items/armor/{head,torso,arms,legs}/` o `resources/items/consumables/`.
+1. Elegir la carpeta según el tipo: `resources/items/weapons/{melee,ranged,focus}/`, `resources/items/shields/`, `resources/items/armor/{head,torso,arms,legs}/`, `resources/items/consumables/` o `resources/items/pouches/`.
 2. Crear un `.tres` con el script `ItemDefinition.gd`. El nombre del archivo y el `id` deben coincidir y llevar el prefijo de su categoría.
-3. Rellenar los datos inmutables: `name_key`, `item_type`, `slot_type`, `occupied_slots`, peso, combate/armadura (`attack_range` propio si es un arma melee), durabilidad, precio, color y efecto opcional.
+3. Rellenar los datos inmutables: `name_key`, `item_type`, `slot_type`, `occupied_slots`, peso, combate/armadura (`attack_range` propio si es un arma melee), durabilidad, precio, color y efecto opcional. Si es una faltiquera, usar `slot_type = "belt"`, `pouch_category` (`bandage` o `potion_scroll`) y `occupied_slots = 1`.
 4. Añadir `name_key` a `translations/ui.csv` con columnas `en` y `es`, y ejecutar `--headless --path . --import`.
 5. Si debe venderse, añadir el id a `resources/shop/bastion_stock.tres`. Si debe aparecer en el equipo inicial, añadirlo a `resources/characters/kits/default_kit.tres`, al kit de una clase en `resources/characters/kits/` o al `loadout` de un preset.
 6. Arrancar en headless: el catálogo valida el recurso al cargarlo y reporta ids duplicados, campos inválidos o referencias inexistentes.
@@ -716,25 +717,27 @@ No hace falta crear un `match`, una entrada en `InventorySystem` ni una rama en 
 
 ### Instancia y guardado
 
-`ItemInstance` referencia una definición y guarda el estado mutable: `definition_id`, `durability`, `ammo` y `quantity`. Comprar o equipar no modifica la definición común. Una instancia rota conserva su desgaste, pero `get_damage()` y `get_armor()` devuelven 0 hasta repararla.
+`ItemInstance` referencia una definición y guarda el estado mutable: `definition_id`, `durability`, `ammo`, `quantity` y, en las faltiqueras, `contained_item` con la instancia del consumible cargado. Comprar o equipar no modifica la definición común. Una instancia rota conserva su desgaste, pero `get_damage()` y `get_armor()` devuelven 0 hasta repararla.
 
-El guardado por perfil usa `format: 2` y serializa cada instancia como `{definition_id, durability, ammo, quantity}`. `InventorySystem.load_save_data()` acepta también el formato antiguo (diccionario completo con `id`) y lo migra mediante los alias. Un objeto de dos huecos se guarda en sus dos ranuras y, al cargar, ambas comparten la misma instancia para que el desgaste y el desequipado sigan siendo coherentes.
+El guardado por perfil usa `format = 2` y serializa cada instancia como `{definition_id, durability, ammo, quantity}`; una faltiquera añade `contained_item` de forma anidada y el peso de la instancia incluye ese contenido. `InventorySystem.load_save_data()` acepta también el formato antiguo (diccionario completo con `id`) y lo migra mediante los alias. Un objeto de dos huecos se guarda en sus dos ranuras y, al cargar, ambas comparten la misma instancia para que el desgaste y el desequipado sigan siendo coherentes.
 
-El cofre es el único contenedor de objetos del personaje, con `chest_weight_limit` (80 kg por defecto). No hay un inventario de personaje separado ni `bag_weight_limit`: `InventorySystem` mantiene solo `chest`, `to_save_data()` guarda únicamente esa lista y `load_save_data()` fusiona el antiguo campo `inventory` con `chest` para migrar guardados anteriores. En el lobby, la pantalla de inventario muestra el equipo y la lista del cofre; el doble clic equipa desde el cofre y arrastrar un objeto equipado al área de desequipar lo devuelve al cofre, con comprobación de capacidad. En una misión, `Game` abre la misma pantalla como superposición pausada en lugar de cambiar de escena, pero oculta el cofre y deja solo las ranuras de equipo para reorganizar lo que el personaje lleva puesto; las pociones equipadas se usan desde el inventario rápido del HUD. Los cambios de equipo refrescan el inventario rápido y los visuales mediante `InventoryController.inventory_changed`.
+El cofre es el único contenedor de objetos del personaje, con `chest_weight_limit` (80 kg por defecto). No hay un inventario de personaje separado ni `bag_weight_limit`: `InventorySystem` mantiene solo `chest`, `to_save_data()` guarda únicamente esa lista y `load_save_data()` fusiona el antiguo campo `inventory` con `chest` para migrar guardados anteriores. En el lobby, la pantalla de inventario muestra el equipo y la lista del cofre; el doble clic equipa desde el cofre y arrastrar un objeto equipado al área de desequipar lo devuelve al cofre, con comprobación de capacidad. La misma pantalla muestra una sección de faltiqueras por cada ranura de cinturón: un consumible se carga arrastrándolo desde el cofre o con doble clic, y el botón de vaciado lo devuelve al cofre. En una misión, `Game` abre la misma pantalla como superposición pausada en lugar de cambiar de escena, pero oculta el cofre y deja solo las ranuras de equipo para reorganizar lo que el personaje lleva puesto. El inventario rápido del HUD lee solo los consumibles cargados en faltiqueras equipadas; nunca el cofre. Los cambios de equipo refrescan el inventario rápido y los visuales mediante `InventoryController.inventory_changed`.
 
 ### Contenido derivado
 
-- `StartingKit` (`resources/characters/kits/default_kit.tres`): ids del cofre inicial y equipo por ranura. `InventoryController` lo aplica cuando un perfil todavía no tiene `inventory_state`. Los kits de clase (`arcano_kit.tres`, `elemental_kit.tres`, `sacerdote_kit.tres`, `arquero_kit.tres`, `picaro_kit.tres`, `caballero_kit.tres`) son los que entrega la raíz del árbol; un personaje nuevo no tiene kit hasta aprenderla.
-- `ShopStock` (`resources/shop/bastion_stock.tres`): lista ordenada de los 29 ids que vende la tienda. Los precios y las estadísticas viven en cada `ItemDefinition`; la compra crea una instancia nueva.
+- `StartingKit` (`resources/characters/kits/default_kit.tres`): ids del cofre inicial y equipo por ranura. `InventoryController` lo aplica cuando un perfil todavía no tiene `inventory_state`; en esa misma inicialización aplica el loadout del preset reutilizando instancias del kit y devolviendo al cofre el equipo reemplazado. El loadout no se reaplica al entrar en misión. Los kits de clase (`arcano_kit.tres`, `elemental_kit.tres`, `sacerdote_kit.tres`, `arquero_kit.tres`, `picaro_kit.tres`, `caballero_kit.tres`) son los que entrega la raíz del árbol; el kit inicial compartido de los presets se aplica antes y no se reemplaza al aprender la raíz.
+- `ShopStock` (`resources/shop/bastion_stock.tres`): lista ordenada de los 31 ids que vende la tienda. Los precios y las estadísticas viven en cada `ItemDefinition`; la compra crea una instancia nueva.
 - `CharacterPreset` (`resources/characters/presets/*.tres`): identidad, apariencia, estadísticas, loadout y kit inicial de los tres perfiles de prueba. `CharacterManager` los convierte al diccionario que ya consumen las pantallas y normaliza loadouts antiguos con los alias.
 
 Un catálogo indexa definiciones por ID. La tienda, inventario, HUD y reglas de equipamiento consultan la misma definición; no mantienen copias independientes ni ramas `match` por cada ID.
 
-La pantalla de tienda agrupa el surtido en pestañas derivadas de la definición, no de una lista de ids: `melee` (arma con `attack_mode = melee`), `ranged` (arco o foco), `shield`, `armor`, `consumable`, `accessory` y `other`. Solo aparecen las categorías con stock; añadir un id a `ShopStock` lo coloca en su pestaña sin editar `Shop.gd`. Con el surtido actual se muestran cinco pestañas: cuerpo a cuerpo (6), a distancia (3), escudos (5), armaduras (8) y consumibles (7). Los títulos se localizan con `UI_SHOP_TAB_*` en `translations/ui.csv`.
+La pantalla de tienda agrupa el surtido en pestañas derivadas de la definición, no de una lista de ids: `melee` (arma con `attack_mode = melee`), `ranged` (arco o foco), `shield`, `armor`, `consumable`, `pouch`, `accessory` y `other`. Solo aparecen las categorías con stock; añadir un id a `ShopStock` lo coloca en su pestaña sin editar `Shop.gd`. Con el surtido actual se muestran seis pestañas: cuerpo a cuerpo (6), a distancia (3), escudos (5), armaduras (8), consumibles (7) y faltiqueras (2). Los títulos se localizan con `UI_SHOP_TAB_*` en `translations/ui.csv`.
 
 ### Consumibles y recuperación de recursos
 
 Las pociones de vida, maná y energía son consumibles de uso instantáneo (`use_time = 0.0`) que se activan desde el inventario rápido. La poción de vida restaura 35 de salud, la de maná 40 y la de energía 50; son valores provisionales de prototipo. La poción de vida reutiliza la curación autoritativa de la party, de modo que en red la valida el anfitrión. Cada consumible se gasta solo si al menos uno de sus efectos se aplica: usar una poción del recurso equivocado, con la barra llena o estando derribado no consume el objeto y muestra `UI_CONSUMABLE_NO_EFFECT`. Las tres están en el surtido de la tienda y en el kit inicial compartido de prueba.
+
+El inventario rápido no lee el cofre: usa solo consumibles cargados en faltiqueras de cinturón equipadas. Hay tres ranuras de cinturón (`belt_1` a `belt_3`); cada faltiquera declara qué categoría acepta (vendas o pociones/pergaminos) y permite llevar un consumible usable. Por tanto, una faltiquera de vendas permite una venda usable y dos faltiqueras de vendas permiten dos; el loadout general de referencia es dos faltiqueras de pociones/pergaminos y una de vendas. Los consumibles se compran, se guardan en el cofre y se eligen/cargan antes de iniciar misión. `ItemDefinition` declara `item_type = "pouch"`, `slot_type = "belt"` y `pouch_category`; `ItemInstance.contained_item` guarda el consumible y se serializa de forma anidada. `InventorySystem` expone `get_quick_consumables()`, `load_pouch()`, `unload_pouch()` y `consume_pouch_item()`, y `Inventory.tscn` permite cargar arrastrando desde el cofre o con doble clic y vaciar con un botón. El HUD conserva cuatro accesos rápidos: dos armas, vendas y pociones/pergaminos; las dos categorías de consumibles agregan el contenido de las tres faltiqueras y muestran `xN` cuando hay varias vendas. Evidencia headless: `POUCH_CHECK_OK definitions=36 pouches=3 shop_ids=31`; falta la revisión visual manual.
 
 Además de las pociones, el recurso del arquetipo se recupera de forma acotada: tras gastar maná o energía hay un retardo de 3 s y después se regeneran 4 de maná o 5 de energía por segundo hasta llenar la barra. La regeneración se detiene al alcanzar el máximo y mientras el actor está derribado, crítico o muerto. Jugador y bots usan las mismas constantes `RESOURCE_REGEN_DELAY`, `MANA_REGEN_PER_SECOND` y `ENERGY_REGEN_PER_SECOND` en `Game.gd`; los bots avisan del gasto de maná desde `GameEnemySystem.gd`. Estos valores son provisionales y deben ajustarse con pruebas de combate.
 

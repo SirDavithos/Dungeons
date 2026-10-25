@@ -250,4 +250,6 @@ static func _unlocked_ids(character: Dictionary) -> Array:
 	return unlocked if unlocked is Array else []
 
 static func _t(key: String) -> String:
-	return TranslationServer.translate(key) if not key.is_empty() else ""
+	if key.is_empty():
+		return ""
+	return String(TranslationServer.translate(key))

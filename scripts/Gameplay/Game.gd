@@ -169,7 +169,10 @@ func _ready() -> void:
 	if inventory_controller != null and game_state != null and game_state.selected_character_slot >= 0:
 		if not inventory_controller.activate_selected_character():
 			push_error("Cannot start mission: selected character inventory could not be activated.")
-	_apply_selected_character_loadout()
+		else:
+			# Mantiene el HUD y los visuales sincronizados con el inventario
+			# activo; el loadout ya no se reaplica aquí.
+			inventory_controller.notify_inventory_changed()
 	_spawn_player()
 	_spawn_lobby_bots()
 	_sync_network_party_players()
@@ -388,24 +391,6 @@ func _apply_selected_character_stats() -> void:
 	player_attack_power = 6.0 + (power_value * 0.8)
 	player_move_speed = CHARACTER_MOVE_SPEED * (1.0 + float(player_talent_bonuses.get("move_speed_pct", 0.0)) / 100.0)
 	player_block_multiplier = max(0.15, 0.45 - (resistance_value * 0.02))
-
-func _apply_selected_character_loadout() -> void:
-	var data = _get_selected_character_data()
-	var loadout: Dictionary = data.get("loadout", {})
-	if loadout.is_empty():
-		return
-	var controller = get_node_or_null("/root/InventoryController")
-	if controller == null:
-		return
-	var inventory_system = controller.get_inventory_system()
-	for slot_name in inventory_system.equipped.keys():
-		if str(slot_name).begins_with("weapon_"):
-			inventory_system.equipped[slot_name] = null
-	for slot_name in loadout:
-		var item := ItemCatalog.create_instance(str(loadout[slot_name]))
-		if item == null or not inventory_system.equip_item(item, str(slot_name)):
-			push_warning("No se pudo equipar %s en %s" % [str(loadout[slot_name]), str(slot_name)])
-	controller.notify_inventory_changed()
 
 func _get_total_waves_for_mission() -> int:
 	if current_mission_id == "temple":
@@ -699,10 +684,7 @@ func _update_temporary_buffs(delta: float) -> void:
 func _consume_quick_item(item: ItemInstance) -> void:
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller != null:
-		var shared_chest = controller.get_inventory_system().chest
-		var shared_index = shared_chest.find(item)
-		if shared_index >= 0:
-			shared_chest.remove_at(shared_index)
+		controller.get_inventory_system().consume_pouch_item(item)
 		controller.notify_inventory_changed()
 	var local_index = quick_inventory_items.find(item)
 	if local_index >= 0:
@@ -817,18 +799,23 @@ func _get_quick_category_items(category_index: int) -> Array:
 					equipped_items.append(equipped[slot_name])
 		return equipped_items
 	var matching_items: Array = []
-	var healing_item_taken := false
-	for entry in quick_inventory_items:
+	for entry in _get_quick_consumables():
 		var item := entry as ItemInstance
 		if item == null:
 			continue
 		var item_type := item.get_item_type()
-		if category == "healing" and item_type == "bandage" and not healing_item_taken:
+		if category == "healing" and item_type == "bandage":
 			matching_items.append(item)
-			healing_item_taken = true
 		elif category == "consumables" and item_type in ["potion", "scroll"]:
 			matching_items.append(item)
 	return matching_items
+
+## El inventario rápido solo ve consumibles cargados en faltiqueras equipadas.
+func _get_quick_consumables() -> Array:
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller != null:
+		return controller.get_inventory_system().get_quick_consumables()
+	return quick_inventory_items
 
 func _cycle_consumable_slot(direction: int) -> void:
 	var consumables = _get_quick_category_items(3)
@@ -1742,7 +1729,7 @@ func _on_inventory_changed() -> void:
 		return
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller != null:
-		quick_inventory_items = controller.get_inventory_system().chest.duplicate()
+		quick_inventory_items = controller.get_inventory_system().get_quick_consumables()
 	quick_consumable_index = 0
 	_update_player_equipment_visuals()
 	_update_weapon_visual()
@@ -1755,7 +1742,7 @@ func _update_player_equipment_visuals() -> void:
 	if controller == null:
 		return
 	var inventory_system = controller.get_inventory_system()
-	game_visuals.update_player_equipment_visuals(player, inventory_system.equipped, inventory_system.chest)
+	game_visuals.update_player_equipment_visuals(player, inventory_system.equipped)
 
 func _get_character_visual_scale(character_data: Dictionary) -> Vector3:
 	if character_data.has("scale"):
@@ -1892,7 +1879,7 @@ func _spawn_lobby_bots() -> void:
 			var bot_item := ItemCatalog.create_instance(str(bot_data["loadout"][slot_name]))
 			if bot_item != null:
 				bot_equipped[slot_name] = bot_item
-		game_visuals.update_player_equipment_visuals(ally, bot_equipped, [])
+		game_visuals.update_player_equipment_visuals(ally, bot_equipped)
 		allied_bots.append(ally)
 
 func _sync_network_party_players() -> void:

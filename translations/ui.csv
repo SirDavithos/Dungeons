@@ -228,7 +228,7 @@ UI_TEMPLE_FINAL_SUMMON_STATUS,Final summoning: survive and defeat the boss,Invoc
 UI_TEMPLE_FINAL_BOSS_OBJECTIVE,Final boss: destroy the ritual summoning,Jefe final: destruye la invocación ritual
 UI_QUICK_CATEGORY_WEAPON_1,Weapon 1,Arma 1
 UI_QUICK_CATEGORY_WEAPON_2,Weapon 2,Arma 2
-UI_QUICK_CATEGORY_HEALING,Healing,Curación
+UI_QUICK_CATEGORY_HEALING,Bandages,Vendas
 UI_QUICK_CATEGORY_POTIONS_SCROLLS,Potions / scrolls,Pociones / pergaminos
 UI_QUICK_AMMO,Arrows: %d/%d,Flechas: %d/%d
 UI_QUICK_MANA,Mana: %.0f,Maná: %.0f
@@ -297,7 +297,18 @@ UI_CHEST_EMPTY,The chest is empty,El cofre está vacío
 UI_CHEST_FULL,The chest is full,El cofre está lleno
 UI_CHEST_LOBBY_ONLY,The chest is only available in the lobby,El cofre solo está disponible en el lobby
 UI_DOUBLE_CLICK_TO_EQUIP,Double-click to equip,Doble clic para equipar
+UI_DOUBLE_CLICK_TO_LOAD_POUCH,Double-click to load into a pouch,Doble clic para cargar en una faltiquera
 UI_ITEM_NOT_EQUIPPABLE,This item cannot be equipped,Este objeto no se puede equipar
+UI_BELT_POUCHES,Belt pouches,Faltiqueras
+UI_POUCH_EMPTY,Empty,Vacía
+UI_POUCH_NO_POUCH,No pouch equipped,Sin faltiquera equipada
+UI_POUCH_LOAD_HINT,Drag a consumable here from the chest,Arrastra aquí un consumible desde el cofre
+UI_POUCH_CONTENT_LINE,"%s: %s","%s: %s"
+UI_POUCH_LOADED,Pouch loaded: %s,Faltiquera cargada: %s
+UI_POUCH_CLEARED,Pouch emptied,Faltiquera vaciada
+UI_POUCH_CLEAR,Unload,Vaciar
+UI_POUCH_REJECTS_ITEM,This pouch cannot hold that item,Esta faltiquera no acepta ese objeto
+UI_POUCH_NO_COMPATIBLE,No empty compatible pouch,No hay una faltiquera compatible vacía
 UI_RETURN_TO_GAME,Return to game,Volver a la partida
 UI_SLOT_REJECTS_ITEM,This slot cannot equip that item,Esa ranura no acepta este objeto
 UI_DRAG_ITEM_HERE,Drag item here,Arrastra aquí
@@ -321,6 +332,7 @@ UI_SHOP_TAB_RANGED,Ranged,A distancia
 UI_SHOP_TAB_SHIELDS,Shields,Escudos
 UI_SHOP_TAB_ARMOR,Armor,Armaduras
 UI_SHOP_TAB_CONSUMABLES,Consumables,Consumibles
+UI_SHOP_TAB_POUCHES,Pouches,Faltiqueras
 UI_SHOP_TAB_ACCESSORIES,Accessories,Accesorios
 UI_SHOP_TAB_OTHER,Other,Otros
 UI_SHOP_EMPTY_CATEGORY,No items in this category.,No hay objetos en esta categoría.
@@ -332,6 +344,8 @@ UI_NOT_ENOUGH_CHEST_CAPACITY,Not enough chest capacity,No hay suficiente espacio
 UI_PURCHASED_ITEM,Purchased %s,Compraste %s
 UI_SHOP_WEAPON_DESCRIPTION,Damage: %.0f | Speed: %.2f | Durability: %d/%d,Daño: %.0f | Velocidad: %.2f | Durabilidad: %d/%d
 UI_SHOP_ARMOR_DESCRIPTION,Resistance: %.0f | Durability: %d/%d,Resistencia: %.0f | Durabilidad: %d/%d
+UI_SHOP_POUCH_BANDAGE_DESCRIPTION,Holds one bandage.,Guarda una venda.
+UI_SHOP_POUCH_POTION_SCROLL_DESCRIPTION,Holds one potion or scroll.,Guarda una poción o pergamino.
 UI_SHOP_ITEM_WEIGHT,Weight: %.1f kg,Peso: %.1f kg
 UI_SHOP_EFFECTS,Effects: %s,Efectos: %s
 UI_EFFECT_HEAL,Healing: %s,Curación: %s
@@ -352,6 +366,8 @@ UI_ITEM_WOODEN_SHIELD,Wooden shield,Escudo de madera
 UI_ITEM_IRON_HELMET,Iron helmet,Casco de hierro
 UI_ITEM_LEATHER_ARMOR,Leather armor,Armadura de cuero
 UI_ITEM_BANDAGE,Bandage,Venda
+UI_ITEM_POUCH_BANDAGE,Bandage pouch,Faltiquera de vendas
+UI_ITEM_POUCH_POTION_SCROLL,Potion/scroll pouch,Faltiquera de pociones/pergaminos
 UI_ITEM_HEALTH_POTION,Health potion,Poción de vida
 UI_ITEM_MANA_POTION,Mana potion,Poción de maná
 UI_ITEM_ENERGY_POTION,Energy potion,Poción de energía

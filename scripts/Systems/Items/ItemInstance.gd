@@ -11,6 +11,9 @@ extends Resource
 
 ## La asigna `ItemCatalog` al crear la instancia; no se serializa en los .tres.
 var definition: ItemDefinition = null
+## Contenido de una faltiquera. Solo puede ser un consumible usable y se
+## serializa de forma anidada con la instancia de la faltiquera.
+var contained_item: ItemInstance = null
 
 func get_definition() -> ItemDefinition:
 	return definition
@@ -24,13 +27,38 @@ func get_icon_color() -> Color:
 func get_item_type() -> String:
 	return definition.item_type if definition != null else ""
 
+func is_consumable() -> bool:
+	return definition != null and definition.is_consumable()
+
 func get_slot_type() -> String:
 	return definition.slot_type if definition != null else ItemDefinition.SLOT_INVENTORY
+
+func is_pouch() -> bool:
+	return definition != null and definition.is_pouch()
+
+func can_store_consumable(item: ItemInstance) -> bool:
+	if not is_pouch() or item == null or contained_item != null:
+		return false
+	return definition.accepts_consumable(item)
+
+func store_consumable(item: ItemInstance) -> bool:
+	if not can_store_consumable(item):
+		return false
+	contained_item = item
+	return true
+
+func take_consumable() -> ItemInstance:
+	var item := contained_item
+	contained_item = null
+	return item
 
 func get_weight() -> float:
 	if definition == null:
 		return 0.0
-	return definition.weight * float(maxi(1, quantity))
+	var total := definition.weight * float(maxi(1, quantity))
+	if contained_item != null:
+		total += contained_item.get_weight()
+	return total
 
 func get_occupied_slots() -> int:
 	return definition.occupied_slots if definition != null else 1
@@ -88,12 +116,16 @@ func duplicate_instance() -> ItemInstance:
 	copy.durability = durability
 	copy.ammo = ammo
 	copy.quantity = quantity
+	copy.contained_item = contained_item.duplicate_instance() if contained_item != null else null
 	return copy
 
 func to_save_dict() -> Dictionary:
-	return {
+	var save_data := {
 		"definition_id": definition_id,
 		"durability": durability,
 		"ammo": ammo,
 		"quantity": quantity,
 	}
+	if contained_item != null:
+		save_data["contained_item"] = contained_item.to_save_dict()
+	return save_data

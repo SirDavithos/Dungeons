@@ -5,13 +5,14 @@ extends Control
 ## tipo y del modo de ataque de la definición, no de una lista de ids.
 
 const STOCK_PATH := "res://resources/shop/bastion_stock.tres"
-const CATEGORY_ORDER: Array[String] = ["melee", "ranged", "shield", "armor", "consumable", "accessory", "other"]
+const CATEGORY_ORDER: Array[String] = ["melee", "ranged", "shield", "armor", "consumable", "pouch", "accessory", "other"]
 const CATEGORY_LABEL_KEYS := {
 	"melee": "UI_SHOP_TAB_MELEE",
 	"ranged": "UI_SHOP_TAB_RANGED",
 	"shield": "UI_SHOP_TAB_SHIELDS",
 	"armor": "UI_SHOP_TAB_ARMOR",
 	"consumable": "UI_SHOP_TAB_CONSUMABLES",
+	"pouch": "UI_SHOP_TAB_POUCHES",
 	"accessory": "UI_SHOP_TAB_ACCESSORIES",
 	"other": "UI_SHOP_TAB_OTHER",
 }
@@ -92,6 +93,8 @@ func _get_category_key(definition: ItemDefinition) -> String:
 		return "armor"
 	if definition.is_consumable():
 		return "consumable"
+	if definition.is_pouch():
+		return "pouch"
 	if definition.item_type == ItemDefinition.TYPE_JEWELRY:
 		return "accessory"
 	return "other"
@@ -323,6 +326,11 @@ func _get_item_description(definition: ItemDefinition) -> String:
 			definition.max_durability,
 			definition.max_durability,
 		]
+	if definition.is_pouch():
+		if definition.pouch_category == ItemDefinition.POUCH_CATEGORY_BANDAGE:
+			return tr("UI_SHOP_POUCH_BANDAGE_DESCRIPTION")
+		if definition.pouch_category == ItemDefinition.POUCH_CATEGORY_POTION_SCROLL:
+			return tr("UI_SHOP_POUCH_POTION_SCROLL_DESCRIPTION")
 	if definition.effect != null and not definition.effect.is_empty():
 		return _format_effects(definition.effect)
 	return tr("UI_SHOP_ITEM_WEIGHT") % definition.weight
