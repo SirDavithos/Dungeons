@@ -7,6 +7,12 @@ const CampaignCatalogSystem = preload("res://scripts/Campaign/CampaignCatalog.gd
 const GameEnemySystemScript = preload("res://scripts/Gameplay/Enemies/GameEnemySystem.gd")
 const MissionFlowScript = preload("res://scripts/Gameplay/Missions/MissionFlow.gd")
 const GameVisualsScript = preload("res://scripts/Gameplay/Systems/GameVisuals.gd")
+const DamageTypeCatalog = preload("res://scripts/Gameplay/Combat/DamageTypeCatalog.gd")
+const ActorCombatProfile = preload("res://scripts/Gameplay/Combat/ActorCombatProfile.gd")
+const DamageContext = preload("res://scripts/Gameplay/Combat/DamageContext.gd")
+const DamageResolver = preload("res://scripts/Gameplay/Combat/DamageResolver.gd")
+const DamageResult = preload("res://scripts/Gameplay/Combat/DamageResult.gd")
+const FireHazard = preload("res://scripts/Gameplay/Systems/FireHazard.gd")
 
 @onready var camera_3d: Camera3D = $Camera3D
 
@@ -14,7 +20,6 @@ const MISSION_KILL_TARGET: int = 10
 const CAMERA_OFFSET: Vector3 = Vector3(2.6, 6.0, 2.6)
 const TOTAL_WAVES: int = 3
 const FIRST_WAVE_SIZE: int = 6
-const BRUTE_HEALTH_MULTIPLIER: float = 2.4
 const CHARACTER_MOVE_SPEED: float = 5.5
 const CHARACTER_JUMP_SPEED: float = 6.2
 const ALLY_REVIVE_TIME: float = 3.0
@@ -30,9 +35,14 @@ const PARTY_MEMBER_MAX_FALLS: int = 3
 const VOID_FALL_THRESHOLD: float = -10.0
 # Valores provisionales de recuperación de recurso: la regeneración espera un
 # margen tras gastar y se detiene al llenar la barra. Ajustar con pruebas.
-const RESOURCE_REGEN_DELAY: float = 3.0
-const MANA_REGEN_PER_SECOND: float = 4.0
-const ENERGY_REGEN_PER_SECOND: float = 5.0
+const RESOURCE_REGEN_DELAY: float = 2.0
+const MANA_REGEN_PER_SECOND: float = 10.0
+const ENERGY_REGEN_PER_SECOND: float = 10.0
+const DEFAULT_BLOCK_COST_FACTOR: float = 0.8
+const NO_SHIELD_BLOCK_COST_FACTOR: float = 0.5
+const GUARD_BREAK_DURATION: float = 0.0
+const ON_FIRE_TICK_INTERVAL: float = 1.0
+const ON_FIRE_LINGER_DURATION: float = 4.0
 # El MTU de ENet es de 1392 bytes: los paquetes mayores se fragmentan y pierden
 # información, así que las instantáneas (enemigos y party) van por trozos.
 const NETWORK_SNAPSHOT_CHUNK_BYTES: int = 1000
@@ -77,16 +87,18 @@ var player_max_energy: float = 100.0
 var player_resource_kind: String = "energy"
 var player_mana_regen_delay: float = 0.0
 var player_energy_regen_delay: float = 0.0
-var player_attack_power: float = 8.0
+var player_attack_power: float = 5.0
 var player_move_speed: float = 5.5
 var player_talent_bonuses: Dictionary = {}
-var player_block_multiplier: float = 0.2
 var player_attack_cooldown: float = 0.0
 var enemy_attack_timer: float = 0.0
 var boss_attack_timer: float = 0.0
 var player_parry_timer: float = 0.0
 var enemy_stagger_timer: float = 0.0
 var player_blocking: bool = false
+var player_guard_broken: bool = false
+var player_block_cost_factor: float = NO_SHIELD_BLOCK_COST_FACTOR
+var _active_statuses: Dictionary = {}
 var victory: bool = false
 var defeat: bool = false
 var enemies_killed: int = 0
@@ -257,6 +269,7 @@ func _process(delta: float) -> void:
 	_update_network_player_sync(delta)
 	_update_temporary_buffs(delta)
 	_update_player_resources(delta)
+	_update_all_status_effects(delta)
 	player_attack_cooldown = max(0.0, player_attack_cooldown - delta)
 	player_parry_timer = max(0.0, player_parry_timer - delta)
 	enemy_attack_timer = max(0.0, enemy_attack_timer - delta)
@@ -265,7 +278,7 @@ func _process(delta: float) -> void:
 		if ally != null and is_instance_valid(ally):
 			var ally_cooldown = float(ally.get_meta("attack_cooldown", 0.0))
 			ally.set_meta("attack_cooldown", max(0.0, ally_cooldown - delta))
-			if not ally.get_meta("network_player", false):
+			if not ally.get_meta("network_player", false) and not ally.get_meta("bot_replica", false):
 				_update_actor_resources(ally, delta)
 			if ally.has_meta("blocking"):
 				ally.set_meta("blocking", bool(ally.get_meta("blocking", false)))
@@ -308,6 +321,8 @@ func _process(delta: float) -> void:
 	_update_hud()
 
 func _update_player_resources(delta: float) -> void:
+	if player == null or not is_instance_valid(player):
+		return
 	if player.get_meta("downed", false) or player.get_meta("dead", false):
 		return
 	player_mana_regen_delay = maxf(0.0, player_mana_regen_delay - delta)
@@ -316,6 +331,11 @@ func _update_player_resources(delta: float) -> void:
 		player_mana = minf(player_max_mana, player_mana + MANA_REGEN_PER_SECOND * delta)
 	if player_energy_regen_delay <= 0.0 and player_energy < player_max_energy:
 		player_energy = minf(player_max_energy, player_energy + ENERGY_REGEN_PER_SECOND * delta)
+		if player_guard_broken and player_energy >= player_max_energy - 0.001:
+			player_guard_broken = false
+			player_energy = player_max_energy
+	if player_guard_broken and player_energy < 0.0:
+		player_energy = 0.0
 
 func _update_actor_resources(actor: CharacterBody3D, delta: float) -> void:
 	if actor == null or not is_instance_valid(actor):
@@ -333,7 +353,11 @@ func _update_actor_resources(actor: CharacterBody3D, delta: float) -> void:
 	var energy := float(actor.get_meta("energy", 0.0))
 	var max_energy := float(actor.get_meta("max_energy", 0.0))
 	if energy_delay <= 0.0 and energy < max_energy:
-		actor.set_meta("energy", minf(max_energy, energy + ENERGY_REGEN_PER_SECOND * delta))
+		energy = minf(max_energy, energy + ENERGY_REGEN_PER_SECOND * delta)
+		actor.set_meta("energy", energy)
+		if bool(actor.get_meta("guard_broken", false)) and energy >= max_energy - 0.001:
+			actor.set_meta("guard_broken", false)
+			actor.set_meta("energy", max_energy)
 
 func _notify_actor_resource_spent(actor: CharacterBody3D, resource_kind: String) -> void:
 	if actor == null or not is_instance_valid(actor):
@@ -388,9 +412,10 @@ func _apply_selected_character_stats() -> void:
 	player_energy = clamp(float(stats.get("energy", max_energy_value)), 0.0, player_max_energy)
 	player_mana_regen_delay = 0.0
 	player_energy_regen_delay = 0.0
-	player_attack_power = 6.0 + (power_value * 0.8)
+	player_attack_power = power_value * 0.2
 	player_move_speed = CHARACTER_MOVE_SPEED * (1.0 + float(player_talent_bonuses.get("move_speed_pct", 0.0)) / 100.0)
-	player_block_multiplier = max(0.15, 0.45 - (resistance_value * 0.02))
+	player_guard_broken = false
+	_update_player_block_cost_factor()
 
 func _get_total_waves_for_mission() -> int:
 	if current_mission_id == "temple":
@@ -433,11 +458,12 @@ func _handle_player_input(delta: float) -> void:
 	if Input.is_action_just_pressed("jump") and player.is_on_floor():
 		player.velocity.y = CHARACTER_JUMP_SPEED
 
-	var block_pressed = Input.is_action_pressed("defend_parry") and not victory and not defeat
+	_update_player_block_cost_factor()
+	var block_pressed = Input.is_action_pressed("defend_parry") and not victory and not defeat and not player_guard_broken
 	if player_parry_timer > 0.0:
 		player_blocking = false
 	else:
-		player_blocking = block_pressed
+		player_blocking = block_pressed and not player_guard_broken
 
 	player.velocity.y -= 18.0 * delta
 	if player.is_on_floor() and player.velocity.y < 0.0:
@@ -991,20 +1017,29 @@ func _perform_attack() -> void:
 		_notify_actor_resource_spent(player, "mana")
 	_degrade_item(active_weapon)
 	var attack_color: Color = active_weapon.get_icon_color() if is_ranged else Color.WHITE
-	var health = float(target.get_meta("health", 12.0)) - damage
-	if _simulates_enemies():
-		target.set_meta("health", health)
-		if _is_network_game():
-			var api := _network_api()
-			if api != null:
-				var target_network_id := _ensure_network_enemy_id(target)
-				_sync_attack_visual.rpc(api.get_unique_id(), target_network_id, hit_direction, damage, is_ranged, attack_color)
-	else:
+	var weapon_type_id := active_weapon.get_damage_type_id()
+	if is_magic_ranged:
+		# Un foco lanzado por un mago hace daño arcano, no el tipo físico del palo.
+		weapon_type_id = "arcane"
+	elif weapon_type_id.is_empty():
+		if active_weapon.get_attack_mode() == "bow":
+			weapon_type_id = "piercing"
+		else:
+			weapon_type_id = "slashing"
+	var final_damage := _apply_player_damage_to_enemy(target, damage, weapon_type_id, hit_direction, is_ranged)
+	if final_damage < 0.0:
+		final_damage = 0.0
+	if _simulates_enemies() and _is_network_game():
+		var api := _network_api()
+		if api != null:
+			var target_network_id := _ensure_network_enemy_id(target)
+			_sync_attack_visual.rpc(api.get_unique_id(), target_network_id, hit_direction, final_damage, is_ranged, attack_color)
+	elif not _simulates_enemies():
 		# El cliente no aplica daño: lo solicita al anfitrión, dueño de los enemigos.
 		var target_network_id := int(target.get_meta("network_enemy_id", -1))
 		if target_network_id >= 0:
 			_request_enemy_damage.rpc_id(1, target_network_id, damage, hit_direction, is_ranged, attack_color, attack_range)
-	_show_hit_indicator(target, hit_direction, damage)
+	_show_hit_indicator(target, hit_direction, final_damage)
 	if is_ranged:
 		_show_ranged_projectile(target, attack_color)
 	player_attack_cooldown = 0.45 / max(0.25, attack_speed)
@@ -1018,7 +1053,7 @@ func _perform_attack() -> void:
 		status_label.text = tr("UI_SPELL_ATTACK_STATUS") % [tr(_hit_direction_key(hit_direction)), mana_cost]
 	else:
 		status_label.text = tr("UI_MELEE_HIT_STATUS") % tr(_hit_direction_key(hit_direction))
-	if _simulates_enemies() and health <= 0.0:
+	if _simulates_enemies() and float(target.get_meta("health", 12.0)) <= 0.0:
 		target.set_meta("alive", false)
 		target.visible = false
 		target.position.y = -100.0
@@ -1065,21 +1100,6 @@ func _get_active_weapon() -> ItemInstance:
 			return equipped[slot_name] as ItemInstance
 	return null
 
-func _get_equipped_armor_value() -> float:
-	if not is_inside_tree():
-		return 0.0
-	var controller = get_node_or_null("/root/InventoryController")
-	if controller == null:
-		return 0.0
-	var total_armor := 0.0
-	var counted_items: Array[ItemInstance] = []
-	for entry in controller.get_inventory_system().equipped.values():
-		var item := entry as ItemInstance
-		if item != null and item.get_item_type() in ["armor", "shield"] and not counted_items.has(item):
-			total_armor += item.get_armor()
-			counted_items.append(item)
-	return total_armor
-
 func _degrade_equipped_armor() -> void:
 	if not is_inside_tree():
 		return
@@ -1101,6 +1121,8 @@ func _degrade_item(item: ItemInstance) -> void:
 
 func _start_parry() -> void:
 	if victory or defeat:
+		return
+	if player_guard_broken:
 		return
 	player_parry_timer = 0.18
 	player_blocking = false
@@ -1127,8 +1149,10 @@ func _update_player_visual_state() -> void:
 	var target_color = base_color
 	if player_parry_timer > 0.0:
 		target_color = base_color.lightened(0.25)
-	elif player_blocking:
+	elif player_blocking and not player_guard_broken:
 		target_color = base_color.darkened(0.35)
+	if player_guard_broken:
+		target_color = Color(1.0, 0.18, 0.12)
 	for child in player.get_children():
 		if child is MeshInstance3D:
 			var mesh = child as MeshInstance3D
@@ -1211,30 +1235,25 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 			var pattern = enemy.get_meta("attack_pattern", "slam")
 			if pattern == "charge":
 				incoming_damage_to_player *= 1.35
-				status_label.text = tr("UI_GHAROK_CHARGE_ATTACK")
+				if status_label != null:
+					status_label.text = tr("UI_GHAROK_CHARGE_ATTACK")
 			elif pattern == "sweep":
 				incoming_damage_to_player *= 1.2
-				status_label.text = tr("UI_GHAROK_SWEEP_ATTACK")
+				if status_label != null:
+					status_label.text = tr("UI_GHAROK_SWEEP_ATTACK")
 			else:
-				status_label.text = tr("UI_GHAROK_SLAM_ATTACK")
+				if status_label != null:
+					status_label.text = tr("UI_GHAROK_SLAM_ATTACK")
 			incoming_damage_to_player *= 1.4
-		incoming_damage_to_player *= max(0.25, 1.0 - _get_equipped_armor_value() * 0.02)
 		_degrade_equipped_armor()
-		if player_blocking and attack_direction == "Frontal":
-			incoming_damage_to_player *= player_block_multiplier
-			status_label.text = tr("UI_BLOCKING")
-		else:
-			if not enemy.get_meta("boss", false):
-				status_label.text = tr("UI_DAMAGE_RECEIVED_DIRECTION") % tr(_hit_direction_key(attack_direction))
-
-		_apply_party_member_damage(player, incoming_damage_to_player)
+		_apply_enemy_damage_to_player(enemy, player, incoming_damage_to_player, attack_direction)
 		enemy_attack_timer = 1.0
 		return
 
 	var target_attack_direction = _relative_hit_direction(enemy, target)
 	var incoming_damage_to_target: float = float(enemy.get_meta("damage", 8.0)) * _damage_multiplier_for_direction(target_attack_direction)
 	if target.get_meta("ally", false):
-		_apply_party_member_damage(target, incoming_damage_to_target)
+		_apply_enemy_damage_to_actor(enemy, target, incoming_damage_to_target, target_attack_direction)
 	else:
 		var target_health = float(target.get_meta("health", 100.0)) - incoming_damage_to_target
 		target.set_meta("health", target_health)
@@ -1829,7 +1848,7 @@ func _spawn_lobby_bots() -> void:
 		ally.set_meta("display_name", _party_bot_display_name(bot_data, party_slot_index))
 		ally.set_meta("health", float(bot_data.get("max_health", 100.0)))
 		ally.set_meta("max_health", float(bot_data.get("max_health", 100.0)))
-		ally.set_meta("damage", 8.0 + float(bot_data.get("power", 10.0)) * 0.35)
+		ally.set_meta("damage", float(bot_data.get("power", 10.0)) * 0.2)
 		ally.set_meta("move_speed", CHARACTER_MOVE_SPEED)
 		ally.set_meta("attack_cooldown", 0.0)
 		ally.set_meta("blocking", false)
@@ -1845,12 +1864,22 @@ func _spawn_lobby_bots() -> void:
 		ally.set_meta("mana_regen_delay", 0.0)
 		ally.set_meta("energy_regen_delay", 0.0)
 		var ranged_weapon: ItemInstance = null
+		var melee_weapon: ItemInstance = null
+		var equipped_shield: ItemInstance = null
 		for item_id in bot_data.get("loadout", {}).values():
 			var bot_weapon := ItemCatalog.create_instance(str(item_id))
-			if bot_weapon != null and bot_weapon.get_attack_mode() in ["bow", "arcane_focus"]:
+			if bot_weapon == null:
+				continue
+			if bot_weapon.get_attack_mode() in ["bow", "arcane_focus"] and ranged_weapon == null:
 				ranged_weapon = bot_weapon
-				break
+			elif bot_weapon.get_item_type() == ItemDefinition.TYPE_SHIELD and equipped_shield == null:
+				equipped_shield = bot_weapon
+			elif bot_weapon.get_item_type() == ItemDefinition.TYPE_WEAPON and melee_weapon == null:
+				melee_weapon = bot_weapon
 		ally.set_meta("ranged_weapon", ranged_weapon)
+		ally.set_meta("melee_weapon", melee_weapon)
+		ally.set_meta("block_cost_factor", equipped_shield.get_block_cost_factor() if equipped_shield != null else NO_SHIELD_BLOCK_COST_FACTOR)
+		ally.set_meta("guard_broken", false)
 		var mesh = MeshInstance3D.new()
 		mesh.name = "BodyMesh"
 		var capsule = CapsuleMesh.new()
@@ -1880,6 +1909,7 @@ func _spawn_lobby_bots() -> void:
 			if bot_item != null:
 				bot_equipped[slot_name] = bot_item
 		game_visuals.update_player_equipment_visuals(ally, bot_equipped)
+		ally.set_meta("bot_equipped", bot_equipped)
 		allied_bots.append(ally)
 
 func _sync_network_party_players() -> void:
@@ -2629,16 +2659,21 @@ func _request_enemy_damage(enemy_id: int, damage: float, direction: String, is_r
 	var safe_direction := direction
 	if not (safe_direction in ["Frontal", "Trasero", "Lateral"]):
 		safe_direction = "Frontal"
-	var applied := clampf(damage, 0.0, 250.0)
-	if applied <= 0.0:
+	var raw_applied := clampf(damage, 0.0, 250.0)
+	if raw_applied <= 0.0:
 		return
 	network_attack_times[sender_id] = now
-	var health := float(enemy.get_meta("health", 12.0)) - applied
-	enemy.set_meta("health", health)
-	_show_hit_indicator(enemy, safe_direction, applied)
+	var final_damage := _apply_remote_player_damage_to_enemy(enemy, raw_applied, safe_direction)
+	if final_damage <= 0.0:
+		_show_hit_indicator(enemy, safe_direction, 0.0)
+		_sync_attack_visual.rpc(sender_id, enemy_id, safe_direction, 0.0, is_ranged, attack_color)
+		enemy_attack_timer = max(0.0, enemy_attack_timer)
+		return
+	var health := float(enemy.get_meta("health", 12.0))
+	_show_hit_indicator(enemy, safe_direction, final_damage)
 	if is_ranged:
 		_show_ranged_projectile(enemy, attack_color, sender_actor)
-	_sync_attack_visual.rpc(sender_id, enemy_id, safe_direction, applied, is_ranged, attack_color)
+	_sync_attack_visual.rpc(sender_id, enemy_id, safe_direction, final_damage, is_ranged, attack_color)
 	if health > 0.0:
 		return
 	enemy.set_meta("alive", false)
@@ -2959,3 +2994,282 @@ func _update_hud() -> void:
 func _result_message(result: String) -> void:
 	if gameplay_hud != null:
 		gameplay_hud.show_result(result)
+
+
+# --- Damage/resistance/bloqueo/fuego (data-driven) ----------------------------
+
+func _update_player_block_cost_factor() -> void:
+	var shield := _get_equipped_shield()
+	if shield != null and not shield.is_broken():
+		player_block_cost_factor = clampf(shield.get_block_cost_factor(), 0.05, 1.0)
+		return
+	player_block_cost_factor = NO_SHIELD_BLOCK_COST_FACTOR
+
+func _get_equipped_shield() -> ItemInstance:
+	if not is_inside_tree():
+		return null
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller == null:
+		return null
+	var equipped = controller.get_inventory_system().equipped
+	for slot_name in equipped.keys():
+		var item := equipped[slot_name] as ItemInstance
+		if item == null:
+			continue
+		if item.get_item_type() == ItemDefinition.TYPE_SHIELD:
+			return item
+	return null
+
+func _get_player_equipped_dict() -> Dictionary:
+	if not is_inside_tree():
+		return {}
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller == null:
+		return {}
+	return controller.get_inventory_system().equipped.duplicate(true)
+
+func _get_player_combat_profile() -> ActorCombatProfile:
+	var data := _get_selected_character_data()
+	var profile := ActorCombatProfile.from_character(data, _get_player_equipped_dict())
+	profile.source_label = _local_player_display_name()
+	return profile
+
+func _get_bot_equipped_dict(bot: CharacterBody3D) -> Dictionary:
+	if bot == null or not bot.has_meta("bot_equipped"):
+		var empty_dict: Dictionary = {}
+		return empty_dict
+	var equipped_value = bot.get_meta("bot_equipped")
+	if equipped_value is Dictionary:
+		return equipped_value
+	var empty_dict2: Dictionary = {}
+	return empty_dict2
+
+func _get_actor_combat_profile(actor: CharacterBody3D) -> ActorCombatProfile:
+	if actor == null:
+		var p := ActorCombatProfile.new()
+		return p
+	if actor == player:
+		return _get_player_combat_profile()
+	var equipped = _get_bot_equipped_dict(actor)
+	var profile := ActorCombatProfile.from_actor_metas(actor)
+	if not equipped.is_empty():
+		profile.add_equipment(equipped)
+	elif not actor.get_meta("ally", false):
+		# Los enemigos usan solo metas; ya se han cargado arriba.
+		pass
+	else:
+		# Aliado sin equipamiento conocido: usar solo metas.
+		pass
+	if actor.get_meta("ally", false) and not actor.get_meta("network_player", false):
+		var bot_data = actor.get_meta("character_data", {})
+		if bot_data is Dictionary and not bot_data.is_empty():
+			var bot_profile := ActorCombatProfile.from_character(bot_data, equipped)
+			bot_profile.base_resistance = profile.base_resistance
+			bot_profile.armor = profile.armor
+			bot_profile.resistances = profile.resistances
+			bot_profile.protection = profile.protection
+			profile = bot_profile
+	return profile
+
+func _build_player_defense() -> Dictionary:
+	_update_player_block_cost_factor()
+	var defense := {
+		"blocking": player_blocking and not player_guard_broken,
+		"parry_active": player_parry_timer > 0.0,
+		"energy": player_energy,
+		"block_cost_factor": player_block_cost_factor,
+		"guard_broken": player_guard_broken,
+		"block_resistance_bonus": 0.0,
+	}
+	# Los magos usan energía oculta con la misma lógica que el físico.
+	return defense
+
+func _build_actor_defense(actor: CharacterBody3D) -> Dictionary:
+	if actor == null:
+		var empty: Dictionary = {}
+		return empty
+	if actor == player:
+		return _build_player_defense()
+	var defense := {
+		"blocking": bool(actor.get_meta("blocking", false)) and not bool(actor.get_meta("guard_broken", false)),
+		"parry_active": float(actor.get_meta("parry_timer", 0.0)) > 0.0,
+		"energy": float(actor.get_meta("energy", 0.0)),
+		"block_cost_factor": float(actor.get_meta("block_cost_factor", NO_SHIELD_BLOCK_COST_FACTOR)),
+		"guard_broken": bool(actor.get_meta("guard_broken", false)),
+		"block_resistance_bonus": 0.0,
+	}
+	return defense
+
+func _apply_damage_context(context: DamageContext) -> DamageResult:
+	if context == null or context.target == null or not is_instance_valid(context.target):
+		return DamageResult.new()
+	var target_actor := context.target as CharacterBody3D
+	var profile := _get_actor_combat_profile(target_actor)
+	var defense := _build_actor_defense(target_actor)
+	return DamageResolver.resolve(context, profile, defense)
+
+## Único punto que muta salud/energía a partir de un `DamageResult`. El resolver
+## no toca nodos para poder probarse aislado.
+func _apply_damage_result(target_actor: CharacterBody3D, result: DamageResult) -> void:
+	if target_actor == null or not is_instance_valid(target_actor) or result == null:
+		return
+	if result.parried:
+		return
+	if result.energy_spent > 0.0 or result.guard_broken:
+		if target_actor == player:
+			player_energy = maxf(0.0, result.energy_after)
+			player_energy_regen_delay = RESOURCE_REGEN_DELAY
+			if result.guard_broken:
+				player_guard_broken = true
+				player_energy = 0.0
+				if status_label != null:
+					status_label.text = tr("UI_GUARD_BROKEN")
+		elif target_actor.get_meta("ally", false):
+			target_actor.set_meta("energy", maxf(0.0, result.energy_after))
+			target_actor.set_meta("energy_regen_delay", RESOURCE_REGEN_DELAY)
+			if result.guard_broken:
+				target_actor.set_meta("guard_broken", true)
+				target_actor.set_meta("energy", 0.0)
+		elif target_actor.has_meta("energy"):
+			target_actor.set_meta("energy", maxf(0.0, result.energy_after))
+			if result.guard_broken:
+				target_actor.set_meta("guard_broken", true)
+				target_actor.set_meta("energy", 0.0)
+	if result.final_damage <= 0.0:
+		if result.blocked and target_actor == player and status_label != null:
+			status_label.text = tr("UI_BLOCKING")
+		return
+	if target_actor == player:
+		_apply_party_member_damage(player, result.final_damage)
+	elif target_actor.get_meta("ally", false):
+		_apply_party_member_damage(target_actor, result.final_damage)
+	else:
+		var health := float(target_actor.get_meta("health", 12.0)) - result.final_damage
+		target_actor.set_meta("health", health)
+
+func _apply_player_damage_to_enemy(target: CharacterBody3D, raw_damage: float, damage_type_id: String, direction: String, is_ranged: bool, source: CharacterBody3D = null) -> float:
+	if target == null or not is_instance_valid(target):
+		return 0.0
+	var context := DamageContext.new()
+	context.source = source if source != null else player
+	context.target = target
+	context.raw_damage = raw_damage
+	context.damage_type_id = damage_type_id
+	context.direction = direction
+	context.is_ranged = is_ranged
+	var tags: PackedStringArray = PackedStringArray()
+	tags.append("ranged" if is_ranged else "melee")
+	if direction == "Trasero":
+		tags.append("backstab")
+	context.tags = tags
+	var result := _apply_damage_context(context)
+	_apply_damage_result(target, result)
+	return result.final_damage
+
+## El cliente solo envía daño bruto; el anfitrión resuelve con su perfil.
+## shortcut: no se re-deriva el arma del emisor, así que todo ataque remoto
+## cuenta como cortante; pasar el tipo por el RPC al ampliar la validación.
+func _apply_remote_player_damage_to_enemy(target: CharacterBody3D, raw_damage: float, direction: String) -> float:
+	if target == null or not is_instance_valid(target):
+		return 0.0
+	var context := DamageContext.new()
+	context.target = target
+	context.raw_damage = raw_damage
+	context.damage_type_id = "slashing"
+	context.direction = direction
+	var result := _apply_damage_context(context)
+	_apply_damage_result(target, result)
+	return result.final_damage
+
+func _apply_enemy_damage_to_player(enemy: CharacterBody3D, target: CharacterBody3D, raw_damage: float, direction: String) -> void:
+	if enemy == null or target == null:
+		return
+	if target != player:
+		_apply_enemy_damage_to_actor(enemy, target, raw_damage, direction)
+		return
+	var context := DamageContext.new()
+	context.source = enemy
+	context.target = player
+	context.raw_damage = raw_damage
+	context.damage_type_id = str(enemy.get_meta("damage_type", "slashing"))
+	context.direction = direction
+	var result := _apply_damage_context(context)
+	_apply_damage_result(player, result)
+	if not result.parried and not result.blocked and result.final_damage > 0.0:
+		if not enemy.get_meta("boss", false) and status_label != null:
+			status_label.text = tr("UI_DAMAGE_RECEIVED_DIRECTION") % tr(_hit_direction_key(direction))
+	enemy_attack_timer = 1.0
+
+func _apply_enemy_damage_to_actor(enemy: CharacterBody3D, target: CharacterBody3D, raw_damage: float, direction: String) -> void:
+	if enemy == null or target == null:
+		return
+	var context := DamageContext.new()
+	context.source = enemy
+	context.target = target
+	context.raw_damage = raw_damage
+	context.damage_type_id = str(enemy.get_meta("damage_type", "slashing"))
+	context.direction = direction
+	var result := _apply_damage_context(context)
+	_apply_damage_result(target, result)
+	enemy_attack_timer = 1.0
+
+func apply_on_fire(actor: CharacterBody3D, damage_per_tick: float, tick_interval: float, linger_duration: float) -> void:
+	if actor == null or not is_instance_valid(actor):
+		return
+	if actor.get_meta("downed", false) or actor.get_meta("dead", false):
+		return
+	var status_key := actor.get_instance_id()
+	var status: Dictionary = _active_statuses.get(status_key, {})
+	if not bool(status.get("on_fire", false)):
+		status["fire_timer"] = maxf(0.01, tick_interval)
+	status["on_fire"] = true
+	status["fire_damage"] = maxf(0.0, damage_per_tick)
+	status["fire_interval"] = maxf(0.01, tick_interval)
+	status["fire_linger"] = maxf(0.0, linger_duration)
+	status["in_fire"] = true
+	_active_statuses[status_key] = status
+	actor.set_meta("on_fire", true)
+
+## Los estados se simulan desde un único punto para que también avancen los
+## enemigos, que no pasan por `_update_actor_resources`.
+func _update_all_status_effects(delta: float) -> void:
+	for status_key in _active_statuses.keys():
+		var actor := instance_from_id(status_key) as CharacterBody3D
+		if actor == null or not is_instance_valid(actor):
+			_active_statuses.erase(status_key)
+			continue
+		_update_status_effects(actor, delta)
+
+func _update_status_effects(actor: CharacterBody3D, delta: float) -> void:
+	var status_key := actor.get_instance_id()
+	var status: Dictionary = _active_statuses.get(status_key, {})
+	if not bool(status.get("on_fire", false)):
+		_active_statuses.erase(status_key)
+		actor.set_meta("on_fire", false)
+		return
+	if actor.get_meta("downed", false) or actor.get_meta("dead", false):
+		_active_statuses.erase(status_key)
+		actor.set_meta("on_fire", false)
+		return
+	if bool(status.get("in_fire", false)):
+		status["fire_linger"] = float(status.get("fire_linger", ON_FIRE_LINGER_DURATION))
+	else:
+		status["fire_linger"] = maxf(0.0, float(status.get("fire_linger", 0.0)) - delta)
+		if status["fire_linger"] <= 0.0:
+			_active_statuses.erase(status_key)
+			actor.set_meta("on_fire", false)
+			return
+	status["in_fire"] = false
+	status["fire_timer"] = float(status.get("fire_timer", ON_FIRE_TICK_INTERVAL)) - delta
+	if status["fire_timer"] > 0.0:
+		_active_statuses[status_key] = status
+		return
+	status["fire_timer"] = maxf(0.01, float(status.get("fire_interval", ON_FIRE_TICK_INTERVAL)))
+	_active_statuses[status_key] = status
+	var context := DamageContext.new()
+	context.target = actor
+	context.raw_damage = float(status.get("fire_damage", 8.0))
+	context.damage_type_id = "fire"
+	context.is_periodic = true
+	var result := _apply_damage_context(context)
+	_apply_damage_result(actor, result)

@@ -17,6 +17,11 @@ attack_range = 2.8
 attack_mode = "melee"
 ammo_capacity = 0
 mana_cost = 0.0
-armor = 4.0
+armor = 10.0
+block_cost_factor = 0.8
+protection = {
+"slashing": 2.0,
+"bludgeoning": -2.0
+}
 max_durability = 70
 price_gold = 35

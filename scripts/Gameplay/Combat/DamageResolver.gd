@@ -31,7 +31,8 @@ static func resolve(context: DamageContext, profile: ActorCombatProfile, defense
 
 	# El parry efectivo es gratis y anula el golpe. Se comprueba antes del
 	# bloqueo porque el jugador no puede estar en ambos estados a la vez.
-	if context.can_parry and bool(defense.get("parry_active", false)) and context.direction == "Frontal":
+	# El daño periódico no se bloquea ni se esquiva.
+	if context.can_parry and not context.is_periodic and bool(defense.get("parry_active", false)) and context.direction == "Frontal":
 		result.parried = true
 		result.blocked = true
 		result.resistance = resistance
@@ -39,6 +40,7 @@ static func resolve(context: DamageContext, profile: ActorCombatProfile, defense
 
 	if (
 		context.can_block
+		and not context.is_periodic
 		and bool(defense.get("blocking", false))
 		and context.direction == "Frontal"
 		and not bool(defense.get("guard_broken", false))

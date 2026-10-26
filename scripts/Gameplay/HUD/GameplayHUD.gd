@@ -467,7 +467,7 @@ func refresh() -> void:
 	var boss_enemy = game.get("boss_enemy") as CharacterBody3D
 	if enemy_health_bar_value != null:
 		if (current_mission_id == "gharok" or current_mission_id == "temple") and boss_enemy != null and is_instance_valid(boss_enemy):
-			var boss_max = max(1.0, float(boss_enemy.get_meta("max_health", boss_enemy.get_meta("health", 180.0))))
+			var boss_max = max(1.0, float(boss_enemy.get_meta("max_health", boss_enemy.get_meta("health", 300.0))))
 			var boss_current = float(boss_enemy.get_meta("health", boss_max))
 			enemy_health_bar_value.max_value = boss_max
 			enemy_health_bar_value.value = boss_current
@@ -476,13 +476,13 @@ func refresh() -> void:
 			enemy_health_bar_value.value = float(game.get("wave_kills"))
 	if enemy_health_value_text != null:
 		if (current_mission_id == "gharok" or current_mission_id == "temple") and boss_enemy != null and is_instance_valid(boss_enemy):
-			enemy_health_value_text.text = "%d / %d" % [int(float(boss_enemy.get_meta("health", boss_enemy.get_meta("max_health", 180.0)))), int(float(boss_enemy.get_meta("max_health", 180.0)))]
+			enemy_health_value_text.text = "%d / %d" % [int(float(boss_enemy.get_meta("health", boss_enemy.get_meta("max_health", 300.0)))), int(float(boss_enemy.get_meta("max_health", 300.0)))]
 		else:
 			enemy_health_value_text.text = "%d / %d" % [int(game.get("wave_kills")), int(game.get("wave_total"))]
 	if objective_label != null:
 		if current_mission_id == "gharok" or current_mission_id == "temple":
 			if bool(game.get("goal_reached")) and boss_enemy != null and is_instance_valid(boss_enemy):
-				objective_label.text = tr("UI_OBJECTIVE_SUMMON_HP") % [int(boss_enemy.get_meta("health", 180.0)), int(boss_enemy.get_meta("max_health", 180.0))]
+				objective_label.text = tr("UI_OBJECTIVE_SUMMON_HP") % [int(boss_enemy.get_meta("health", 300.0)), int(boss_enemy.get_meta("max_health", 300.0))]
 			else:
 				objective_label.text = tr("UI_OBJECTIVE_CLIMB_PYRAMID")
 		else:

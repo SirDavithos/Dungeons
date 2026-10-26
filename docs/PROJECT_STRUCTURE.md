@@ -14,6 +14,7 @@ extras/                         Contenido opcional: galería, lore, música y co
 mods/                           Paquetes de mods por ID, con manifiesto y contenido
 resources/                      Definiciones y recursos de contenido por dominio
   campaigns/                    Campañas y misiones en formato .tres
+  combat/damage_types/          Tipos de daño .tres (slashing, piercing, bludgeoning, fire, arcane)
   difficulties/                 Perfiles de dificultad en formato .tres
   ui/                           Tema compartido de la interfaz y estilos base
 translations/                    Catálogos CSV de traducción; claves estables por idioma
@@ -44,7 +45,14 @@ scripts/                        Código GDScript organizado por responsabilidad
     HUD/                        HUD de partida y paneles de estado
     Missions/                    Flujo objetivo, segmentos, eventos y cierre de misión
     Systems/                    Cámara, oclusión, orbes y utilidades visuales
+      FireHazard.gd             Hazard de fuego: refresca `on_fire` y aplica ticks vía Game
     Combat/                     Daño, estados temporales y reacciones comunes de actores
+      DamageContext.gd          Entrada única del resolver (fuente, objetivo, bruto, tipo, tags)
+      DamageResult.gd           Salida del resolver (daño final, bloqueo, parry, energía)
+      DamageTypeDefinition.gd   Tipo de daño data-driven (usa_armor, resistencias, tags)
+      DamageTypeCatalog.gd      Escanea resources/combat/damage_types/*.tres
+      ActorCombatProfile.gd     Resistencia base, armadura, resistencias y protection
+      DamageResolver.gd         Fórmula K=10, bloqueo con energía y parry
   Menu/                         Menús y configuración
   Multiplayer/                  Descubrimiento LAN, transporte ENet e interfaz/coordinación de salas
   Systems/                      Sistemas compartidos del juego
@@ -102,6 +110,7 @@ La estructura ya no está centrada en un único `Game.gd` con toda la lógica. E
 - `RoomManager.gd` recibe anuncios LAN por UDP en el puerto `24562` y aloja/acepta conexiones ENet en el puerto configurable (por defecto `24561`). La consulta de descubrimiento se envía al broadcast global y a un broadcast dirigido por cada subred privada local (`x.y.z.255`), para no depender solo de `255.255.255.255`. El descubrimiento depende de que el cortafuegos permita UDP en la LAN; conexiones fuera de la red local requieren compartir la IP pública y configurar la redirección del puerto ENet. El descubrimiento LAN no sustituye un directorio público ni el transporte P2P de Steam.
 - `RoomManager.party_slots` conserva los cuatro puestos de party como jugadores, bots o slots abiertos/cerrados; `room_players` representa solo peers conectados. La unión toma primero un slot de bot y conserva la definición del bot para poder restaurar ese slot si el peer se desconecta antes de terminar la sesión.
 - `MenuTheme.gd` aplica la fuente global a los controles existentes y a los que se añaden al árbol. Para procesar nodos nuevos de forma diferida conserva su `instance_id` y vuelve a resolverlo al ejecutarse; si el nodo ya fue liberado, no intenta acceder a una referencia inválida.
+- El combate pasa por un resolver único: `Game.gd` construye un `DamageContext` (fuente, objetivo, bruto, tipo, dirección, tags), `DamageResolver` aplica bloqueo/parry y la resistencia (`daño × 10 / (10 + R)`), y `_apply_damage_result()` es el único punto que muta salud o energía. Jugador, bots aliados, enemigos y ataques remotos usan el mismo flujo. Los tipos y sus reglas viven en `resources/combat/damage_types/*.tres`; armas, armaduras y escudos declaran `damage_type_id`, `protection` y `block_cost_factor`. El bloqueo consume energía por golpe y el fuego aplica ticks deterministas desde `_update_all_status_effects()`.
 - `Game.gd` sigue siendo el coordinador de nivel, pero delega en `GameDirector.gd`, `GameEnemySystem.gd`, `MissionFlow.gd`, `GameplayHUD.gd` y `GameVisuals.gd`. También aplica la regeneración acotada de maná/energía del jugador y de los bots, y consume los efectos de las pociones de vida, maná y energía.
 - `GameDirector.gd` lee la presión del equipo, el estado del objetivo y la composición del mapa para decidir spawns, reglas por oleada y aparición de specials según el `GameModeDefinition` activo y la `DifficultyDefinition` seleccionada.
 - `DifficultyDefinition.gd` (en `scripts/Campaign/Data/`) es el perfil compartido de dificultad (`easy`, `normal`, `advanced`, `expert`, `lunatic`) y hoy solo aporta presentación (`name_key`, `seal_count`); el futuro Director aplicará multiplicadores de salud, daño, presión y recompensas sobre la base del modo.
@@ -161,7 +170,7 @@ El sistema de mods previsto mantiene el catálogo/carga en `scripts/Systems/Mods
 
 El flujo de armas sigue una separación clara entre dato, instancia y presentación:
 
-- `ItemDefinition` (`.tres` bajo `resources/items/`) describe el objeto: id namespaced, clave de nombre, tipo (incluido `pouch`), slot, daño, velocidad, rango, peso, durabilidad máxima, precio y efecto opcional. Las faltiqueras declaran `slot_type = "belt"` y `pouch_category` (`bandage` o `potion_scroll`).
+- `ItemDefinition` (`.tres` bajo `resources/items/`) describe el objeto: id namespaced, clave de nombre, tipo (incluido `pouch`), slot, daño, velocidad, rango, peso, durabilidad máxima, precio, `damage_type_id`, `protection`, `block_cost_factor` y efecto opcional. Las faltiqueras declaran `slot_type = "belt"` y `pouch_category` (`bandage` o `potion_scroll`).
 - `ItemInstance` guarda la copia real que el personaje tiene: referencia a la definición, durabilidad actual, munición, cantidad y estado roto; las faltiqueras añaden `contained_item`, el consumible cargado, que se serializa de forma anidada. Nunca modifica la definición compartida.
 - `ItemCatalog` resuelve ids (incluidos los alias de guardados antiguos) y crea instancias; `InventorySystem` valida la capacidad, la compatibilidad de slots y el intercambio. El cofre es el único contenedor, con su propio límite de peso, y se guarda por perfil; el antiguo campo `inventory` se migra a `chest`. El cofre se gestiona en el lobby; la superposición de partida (`I`) muestra solo el equipo puesto y no permite abrir el cofre.
 - `ShopStock`, `StartingKit` y `CharacterPreset` eligen qué ids se venden, con qué equipo empieza un perfil y qué loadout lleva; los datos concretos siguen en cada `ItemDefinition`.
@@ -201,6 +210,8 @@ Esto permite que la colección de armas sea más parecida a un sistema de “tom
 | Es una regla exclusiva de un nivel | Script de ese nivel en `scripts/Gameplay/` | `BastionLevel.gd`, `GharokLevel.gd`, `TempleLevel.gd` |
 | Define campañas, misiones y eventos reutilizables | `scripts/Campaign/Data/` | `CampaignDefinition.gd`, `MissionDefinition.gd`, `LevelEventDefinition.gd`, `CampaignTwistDefinition.gd` |
 | Define datos inmutables, instancias, efectos y catálogo de objetos | `scripts/Systems/Items/` | `ItemDefinition.gd`, `ItemInstance.gd`, `ItemEffect.gd`, `ItemCatalog.gd`, `StartingKit.gd` |
+| Define el daño, la resistencia y el bloqueo | `scripts/Gameplay/Combat/` y `resources/combat/` | `DamageResolver.gd`, `ActorCombatProfile.gd`, `slashing.tres`, `fire.tres` |
+| Implementa un hazard de fuego reutilizable | `scripts/Gameplay/Systems/FireHazard.gd` | `damage_per_tick`, `tick_interval`, `linger_duration` |
 | Define talentos, ramas y reglas de desbloqueo | `scripts/Systems/Talents/` | `TalentDefinition.gd`, `TalentTreeDefinition.gd`, `TalentCatalog.gd` |
 | Implementa la pantalla del árbol de talentos | `scripts/Character/TalentTree.gd` | `_on_unlock_pressed()`, `_on_respec_pressed()`, `_grant_starting_kit()` |
 | Implementa la pantalla y el surtido de la tienda | `scripts/Systems/Shop/` | `Shop.gd`, `ShopStock.gd` |

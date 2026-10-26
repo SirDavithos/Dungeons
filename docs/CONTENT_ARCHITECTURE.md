@@ -467,79 +467,87 @@ El prototipo incluye una barra HUD de progreso para vendas y acciones de interac
 
 ### Flujo único de daño
 
-Todos los ataques y peligros producen un `DamageContext`: fuente, objetivo, daño bruto, tipo, subtipo, tags, dirección, fuerza de impacto, altura/impulso, penetración y efectos solicitados. Un `DamageResolver` aplica la validación de facción/friendly fire, la defensa activa (bloqueo/parry), la mitigación por tipo y resistencia, y después emite el daño y la reacción. Los datos de un golpe describen tags y fuerza; el perfil del objetivo decide cuánto puede resistir. `Game.gd` no debe contener fórmulas de daño: solo construye el contexto y aplica el resultado. En el prototipo actual, `Game.gd` todavía aplica una reducción ad hoc por armadura y usa la resistencia para el bloqueo; la migración a este resolver sigue pendiente.
+Todos los ataques y peligros producen un `DamageContext`: fuente, objetivo, daño bruto, tipo, tags, dirección, si es a distancia o periódico, resistencias extra y permisos de bloqueo/parry. `DamageResolver` aplica la defensa activa (bloqueo/parry), la mitigación por tipo y resistencia, y devuelve un `DamageResult`; no muta nodos. `Game.gd` construye el contexto, llama al resolver y aplica el resultado en un único punto (`_apply_damage_result`), que es el único que toca salud o energía. Jugador, aliados, enemigos y ataques remotos pasan por ese flujo.
+
+Implementado en `scripts/Gameplay/Combat/` (`DamageContext`, `DamageResult`, `DamageTypeDefinition`, `DamageTypeCatalog`, `ActorCombatProfile`, `DamageResolver`), con los tipos en `resources/combat/damage_types/*.tres`. `Game.gd` ya no contiene fórmulas de daño ad hoc.
 
 #### Principio de supervivencia
 
-La vida es el margen de error y la resistencia es el eje defensivo principal. La armadura no es una segunda barra de vida: aporta resistencia física. El bloqueo y el parry dependen del escudo, la agilidad y el timing, no de la resistencia, para no reducir el daño dos veces. La mitigación debe tener rendimientos decrecientes: un personaje con poca resistencia recibe casi todo el golpe y uno con mucha aguante varios impactos más, sin volverse invulnerable.
+La vida es el margen de error (80/100/105 en los tres perfiles) y la resistencia es el eje defensivo principal. La armadura no es una segunda barra de vida: aporta resistencia física. El bloqueo depende de la energía y del escudo, no de la resistencia, para no reducir el daño dos veces. La mitigación tiene rendimientos decrecientes: un personaje con poca resistencia recibe casi todo el golpe y uno con mucha aguanta varios impactos más, sin volverse invulnerable.
 
-#### Fórmula provisional
+#### Fórmula vigente
 
 ```text
-R = clamp(resistencia_base + resistencia_del_tipo + armadura_física - penetración, 0, tope)
-daño_final = max(daño_bruto * K / (K + R), daño_bruto * mínimo, 1)
+R = resistencia_base + resistencia_del_tipo + armadura_física + protection[tipo]
+daño_final = max(daño_bruto * K / (K + R), daño_bruto * 0,05, 0,5)
 ```
 
-`K = 50` es el valor provisional acordado para la primera prueba; también deben probarse `K = 75` y `K = 100` antes de fijarlo. El tope y el mínimo también son provisionales: 85% de reducción máxima y 10% de daño mínimo, respectivamente. La vida efectiva resultante es `vida × (1 + R/K)`.
+`K = 10` es el valor acordado. La reducción máxima práctica la fija el suelo del 5 % de daño y el mínimo absoluto de 0,5. La vida efectiva resultante es `vida × (1 + R/K)`.
 
 | Resistencia | Daño recibido | Reducción | Vida efectiva |
 | ---: | ---: | ---: | ---: |
-| 10 | 83% | 17% | 1,2× |
-| 30 | 63% | 37% | 1,6× |
-| 50 | 50% | 50% | 2,0× |
-| 80 | 38% | 62% | 2,6× |
-| 120 | 29% | 71% | 3,4× |
+| 2 | 83% | 17% | 1,2× |
+| 10 | 50% | 50% | 2,0× |
+| 20 | 33% | 67% | 3,0× |
+| 55 | 15% | 85% | 6,5× |
+| 72 | 12% | 88% | 8,2× |
 
-La fórmula por sí sola no hace letales las armas: también hay que calibrar la vida base y el daño. La intención es que, sin resistencia, un personaje caiga en pocos impactos, y que la resistencia sea lo que le permita aguantar muchos más. Esa relación queda pendiente de pruebas de combate.
+Los valores de armadura se rebalancearon en consecuencia: placas de torso 40 y yelmo 15; cuero 20; tela 10; ropa 3; túnica 5; escudos 6/12/15/18/21. Un caballero con placas completas queda en ~6,8 de daño por espada corta (50 bruto) y aguanta 10-15 impactos; sin armadura recibe ~41,7 y cae en 2-3. La autocomprobación headless confirma estos números; falta la prueba manual en las tres misiones.
 
-#### Tipos de daño de la primera versión
+#### Tipos de daño implementados
 
-| Tipo | ¿Aplica armadura? | Resistencia | Notas |
+| Tipo | ¿Aplica armadura? | Claves de resistencia | Notas |
 | --- | --- | --- | --- |
-| `physical` | Sí | física | Armas y golpes; los subtipos cortante, perforante y contundente se guardan como tags |
-| `fire` | No | fuego | Impacto directo y `burning`; la armadura metálica no protege por defecto |
-| `poison` | No | veneno | Daño periódico; ignora armadura y usa resistencia a veneno |
-| `arcane` | No | arcano/general | Daño mágico directo; al inicio puede comportarse casi como normal, pero queda tipado |
+| `slashing` | Sí | `physical` | Cortante; las placas añaden `protection` y el contundente la penaliza |
+| `piercing` | Sí | `physical` | Perforante; el cuero y algunos escudos añaden protección |
+| `bludgeoning` | Sí | `physical` | Contundente; penaliza placas y escudos, favorece el impacto |
+| `fire` | No | `fire` | Tick de `on_fire`; la misma fórmula, la armadura no protege |
+| `arcane` | No | `magic` | Ataque del mago con foco; ignora armadura y usa la clave `magic`. Falta contenido de conjuros y resistencia mágica de equipo |
 
-Los subtipos físicos (`slashing`, `piercing`, `bludgeoning`) existirán como datos desde el principio, aunque la matriz de protección por material se implemente después. Hielo, rayo, sagrado o sombra no entran en la primera versión; se añadirán como datos cuando haya contenido que los use.
+Cada `DamageTypeDefinition` declara `id`, `name_key`, `category`, `uses_armor`, `resistance_keys` y `tags`. Añadir un tipo es crear su `.tres` y sus filas de `ui.csv`; no se ramifica por ID. Hielo, rayo, veneno, sagrado o sombra no existen todavía.
 
-#### Armadura, peso y sigilo
+#### Armadura, protección y sigilo
 
-La armadura suma resistencia física y no protege fuego, veneno o arcano por defecto. La matriz de protección por subtipo físico queda pendiente: ropa, textil acolchado, cuero, malla y placas tendrán eficacias distintas contra cortante, perforante y contundente. Los escudos aportan resistencia física pasiva y, aparte, bloqueo activo. Los valores concretos se ajustan con pruebas de combate.
+`ItemDefinition.armor` sigue siendo la resistencia física genérica de cada pieza. `protection` añade o resta resistencia por tipo (por ejemplo, placas +5 cortante, +1 perforante, -5 contundente) y se suma en `ActorCombatProfile`. Los escudos aportan `armor` pasiva y su `block_cost_factor` para el bloqueo activo.
 
-El peso es un eje de balance de armaduras ligeras frente a pesadas, pero **no afecta al movimiento, al salto, a la caída ni a la colisión**. El campo `weight` de `ItemDefinition` ya existe y hoy se usa para la capacidad de la mochila y la tienda; no penaliza la locomoción. Puede afectar a un futuro sistema de sigilo/ruido: una armadura de placas o malla es más ruidosa que tela o cuero. Los valores de peso y ruido quedan pendientes de pruebas y de que exista ese sistema de sigilo.
+El peso **no afecta al movimiento, al salto, a la caída ni a la colisión**: solo se usa para capacidad de mochila y tienda. Podrá afectar a un futuro sistema de sigilo/ruido; no hay valores de ruido todavía.
+
+#### Bloqueo con energía y parry
+
+El bloqueo cubre el golpe frontal mientras haya energía para pagarlo. El coste es `daño bruto × factor`: 0,5 sin escudo; 0,7 buckler; 0,6 redondo y madera; 0,5 heater; 0,4 cometa. Si la energía no alcanza, se paga lo disponible y el resto pasa con la resistencia normal (desbordamiento proporcional). Al vaciar la barra el actor queda con `guardia rota` hasta llenarla de nuevo. El parry efectivo es gratis y contrarresta; el fallido deja vulnerable. El mago usa energía oculta con la misma lógica. La regeneración es de 2 s de retardo y 10/s, provisional.
+
+#### Fuego determinista
+
+Un hazard de fuego llama a `apply_on_fire(actor, daño_por_tick, intervalo, persistencia)`. Mientras el actor está dentro, el estado se refresca sin acumular ticks ni reiniciar el contador; al salir, `on_fire` dura el tiempo configurado y sigue aplicando ticks. Cada tick pasa por `DamageResolver` con tipo `fire`, sin bloqueo ni parry. No existe `flammability` ni una fórmula paralela. `FireHazard.gd` está implementado pero aún no colocado en ninguna escena; la tarea siguiente de `DEVELOPMENT_ROADMAP.md` detalla su colocación y validación.
 
 #### Orden de resolución
 
-1. Validar facción y friendly fire.
-2. Resolver evasión, bloqueo o parry si el ataque lo permite.
-3. Determinar tipo, subtipo, penetración y si la armadura aplica.
+1. Validar facción y friendly fire (pendiente de contrato explícito).
+2. Resolver bloqueo o parry si el ataque lo permite.
+3. Determinar tipo, `uses_armor`, resistencias y `protection`.
 4. Calcular la resistencia total y el daño final.
-5. Aplicar vulnerabilidades o amplificadores.
-6. Aplicar vida, estados y reacciones.
+5. Aplicar el resultado: salud, energía, guard break o estado.
 
-El daño periódico (`burning`, veneno) no se bloquea ni se esquiva: solo lo reducen las resistencias correspondientes. La armadura solo interviene si el tipo de daño la declara aplicable.
+El daño periódico no se bloquea ni se esquiva: solo lo reducen las resistencias correspondientes. La armadura solo interviene si el tipo declara `uses_armor = true`.
 
-Un golpe fuerte puede solicitar `knockback` o `launch`; el controlador aplica velocidad/impulso a `CharacterBody3D` y temporalmente limita input o acciones. El valor de fuerza, masa efectiva, poise/resistencia al stagger, inmunidad y duración vienen de datos del ataque y perfil del actor. Un tank puede recibir el mismo impacto con menor desplazamiento o ser inmune a interrupciones menores, sin necesitar otro sistema de daño.
+#### Contratos de datos
 
-#### Contratos de datos propuestos
+- `DamageTypeDefinition`: `id`, `name_key`, `category`, `uses_armor`, `resistance_keys`, `tags`.
+- `ActorCombatProfile`: `base_resistance`, `armor`, `resistances`, `protection`; se construye desde `CharacterData`, el equipo o los metas del enemigo.
+- `DamageContext`: fuente, objetivo, daño bruto, tipo, dirección, tags, resistencias extra, permisos de bloqueo/parry, si es periódico o a distancia.
+- `DamageResult`: daño bruto, resistencia aplicada, daño tras resistencia, daño bloqueado, daño final, energía antes/gastada/después, `blocked`, `parried`, `guard_broken` y estados.
+- `ItemDefinition`: `damage_type_id`, `protection`, `block_cost_factor`; `armor` como resistencia física genérica.
+- `DamageResolver`: una sola implementación estática, autoritativa en el anfitrión; la UI y la animación solo consumen el resultado.
 
-- `DamageTypeDefinition`: `id`, `display_key`, `uses_armor`, `resistance_key` y efecto/estado por defecto.
-- `ActorCombatProfile`: vida, resistencia base, resistencias por tipo, armadura, inmunidades, poise y reglas de equipo.
-- `DamageContext`: fuente, objetivo, daño bruto, tipo, subtipo, tags, penetración, permisos de bloqueo/parry, si es daño periódico y estados solicitados.
-- `DamageResult`: daño final, daño mitigado, bloqueado, parado, inmune, estados aplicados y resultado de derribo/muerte.
-- `ItemDefinition`: `damage_type` y `damage_subtype` para armas; `armor` seguirá siendo la resistencia física genérica hasta que exista `protection` por subtipo.
-- `DamageResolver`: una sola implementación, autoritativa en el host; la UI y la animación solo consumen el resultado.
+#### Pendiente de pruebas y decisiones
 
-#### Pendiente de pruebas
-
-- Comparar `K = 50`, `K = 75` y `K = 100`, además del tope y el mínimo de daño.
-- Calibrar vida base y daño de armas para que la resistencia marque una diferencia clara sin volver inútiles los golpes.
-- Definir la matriz de protección por material y subtipo físico.
-- Definir peso, ruido y su efecto futuro en sigilo, sin penalizar movimiento.
-- Confirmar si el arcano ignora armadura, usa resistencia general o recibe un tratamiento especial.
-
-Como **sugerencia de implementación**, no como decisión cerrada: empezar por un `DamageResolver` mínimo y una prueba headless de la fórmula antes de conectar `Game.gd` y los bots. Así se valida la curva y los contratos sin repartir otra fórmula por el código de juego.
+- Daño mágico: el ataque con foco ya pasa por el resolver como `arcane` e ignora armadura, pero faltan conjuros, habilidades y resistencia mágica de equipo. Pendiente de análisis del usuario antes de implementar.
+- Confirmar si el bloqueo físico detiene magia y si el parry aplica a proyectiles mágicos.
+- Colocar hazards de fuego en escenas y validar ticks, persistencia y feedback; pasos detallados en la tarea siguiente de `DEVELOPMENT_ROADMAP.md`.
+- Probar la matriz de protección con corte/punta/contundente en ropa, cuero y placas.
+- Afinar el resto de reacciones: stagger, knockback, hielo, slow y daño por caída.
+- Afinar la IA aliada: ya usa el resolver, su arma, la energía de bloqueo y el parry; faltan consumibles, durabilidad de su equipo y coordinación de objetivos.
+- Decidir la penalización de agilidad a 0 o menos; la agilidad positiva no altera locomoción.
 
 ### Efectos como definiciones y aplicaciones
 
@@ -592,10 +600,10 @@ Los personajes de prueba usan estos loadouts iniciales, declarados en sus recurs
 
 Las armas con `slot_type = weapon` pueden ocupar cualquiera de los grupos (`weapon_1` o `weapon_2`) respetando la cantidad de slots ocupados. Esto permite equipar la espada corta de Aelrin en el slot 2 sin tratarla como otra clase de arma.
 
-Los bots leen el loadout del perfil que el lobby les asigna. Si disponen de un arco o foco compatible y tienen munición/maná, pueden disparar desde su alcance configurado sin entrar a distancia melee; se reposicionan a unos 5 m del objetivo y respetan el leash de seguimiento del jugador. Al quedarse sin recurso usan el comportamiento melee disponible. Las decisiones de selección de objetivo, dificultad y prioridades de IA siguen pendientes de pruebas más amplias.
+Los bots leen el loadout del perfil que el lobby les asigna. Si disponen de un arco o foco compatible y tienen munición/maná, pueden disparar desde su alcance configurado sin entrar a distancia melee; se reposicionan a unos 5 m del objetivo y respetan el leash de seguimiento del jugador. Al quedarse sin recurso usan el comportamiento melee disponible. También levantan la guardia cuando tienen un enemigo vivo a menos de 3 m: el bloqueo pasa por el mismo `DamageResolver`, gasta energía por golpe, se desactiva sin energía o con la guardia rota, frena su movimiento mientras bloquean y arriesga un parry cada 3 s. Las decisiones de selección de objetivo, dificultad y prioridades de IA siguen pendientes de pruebas más amplias.
 
 - `weapon_bow_long`: arma para arquetipos físicos, con 18 flechas por instancia y 15 m de alcance. Cada disparo válido consume una flecha; el agotamiento impide disparar. La recarga y las fuentes adicionales de flechas todavía no están definidas.
-- `weapon_wand_arcane` y `weapon_staff_arcane`: varita y bastón funcionan como focos de ataque a distancia para el arquetipo mágico, con alcances iniciales de 14 m y 17 m, y costes de 8 y 12 de maná por impacto válido, respectivamente. El maná se lee del personaje, se descuenta durante la misión y se regenera tras 3 s sin gastar a 4/s hasta llenar la barra (valores provisionales).
+- `weapon_wand_arcane` y `weapon_staff_arcane`: varita y bastón funcionan como focos de ataque a distancia para el arquetipo mágico, con alcances iniciales de 14 m y 17 m, y costes de 8 y 12 de maná por impacto válido, respectivamente. El maná se lee del personaje, se descuenta durante la misión y se regenera tras 2 s sin gastar a 10/s hasta llenar la barra (valores provisionales).
 - Un personaje físico puede usar el bastón como arma cuerpo a cuerpo, pero no como foco mágico. El arco está restringido al arquetipo físico; el equipo no concede habilidades ni cambia el arquetipo.
 - Daño, alcance, velocidad, coste y durabilidad son parámetros provisionales del prototipo, no balance cerrado. Aún falta validar impacto contra obstáculos, animaciones/feedback definitivos, recarga, reposición de munición y persistencia de munición/maná entre misiones.
 
@@ -669,7 +677,10 @@ Cada objeto tiene una definición de datos, por ejemplo `resources/items/weapons
 
 - `id`, `name_key` (clave de `translations/ui.csv`) y `item_type` (`weapon`, `shield`, `armor`, `focus`, `bandage`, `potion`, `scroll`, `jewelry`, `pouch`).
 - `slot_type`, `occupied_slots`, `weight` e `icon_color`. Las faltiqueras usan `slot_type = "belt"` y `pouch_category` (`bandage` o `potion_scroll`).
-- `damage`, `attack_speed`, `attack_range` (unidades de mundo; cada arma melee declara el suyo), `attack_mode` (`melee`, `bow`, `arcane_focus`), `ammo_capacity`, `mana_cost`, `armor` y `max_durability`.
+- `damage`, `attack_speed`, `attack_range` (unidades de mundo; cada arma melee declara el suyo), `attack_mode` (`melee`, `bow`, `arcane_focus`), `ammo_capacity`, `mana_cost`, `armor`, `damage_type_id`, `protection` y `block_cost_factor`.
+- `damage` es el daño total base del arma; el poder del personaje solo añade una fracción pequeña (`power × 0,2`). Las armas sin golpe (escudos, focos) lo dejan en 0.
+- `damage_type_id` debe coincidir con un `DamageTypeDefinition` de `resources/combat/damage_types/` (`slashing`, `piercing`, `bludgeoning`, `fire`, `arcane`).
+- `protection` es un diccionario por tipo (`{"slashing": 5.0, "piercing": 1.0, "bludgeoning": -5.0}`) que se suma a la resistencia del portador. `block_cost_factor` solo lo usan los escudos (0,4-0,7).
 - `price_gold` y una referencia opcional a un `ItemEffect`.
 
 No guarda estado de partida: la durabilidad, la munición, la cantidad y el consumible contenido en una faltiquera pertenecen a `ItemInstance`.
@@ -708,7 +719,7 @@ Los ids nuevos llevan prefijo de categoría y coinciden con el nombre del archiv
 
 1. Elegir la carpeta según el tipo: `resources/items/weapons/{melee,ranged,focus}/`, `resources/items/shields/`, `resources/items/armor/{head,torso,arms,legs}/`, `resources/items/consumables/` o `resources/items/pouches/`.
 2. Crear un `.tres` con el script `ItemDefinition.gd`. El nombre del archivo y el `id` deben coincidir y llevar el prefijo de su categoría.
-3. Rellenar los datos inmutables: `name_key`, `item_type`, `slot_type`, `occupied_slots`, peso, combate/armadura (`attack_range` propio si es un arma melee), durabilidad, precio, color y efecto opcional. Si es una faltiquera, usar `slot_type = "belt"`, `pouch_category` (`bandage` o `potion_scroll`) y `occupied_slots = 1`.
+3. Rellenar los datos inmutables: `name_key`, `item_type`, `slot_type`, `occupied_slots`, peso, combate/armadura (`attack_range` propio si es un arma melee), `damage_type_id` si golpea, `protection` y `block_cost_factor` si es armadura/escudo, durabilidad, precio, color y efecto opcional. Si es una faltiquera, usar `slot_type = "belt"`, `pouch_category` (`bandage` o `potion_scroll`) y `occupied_slots = 1`.
 4. Añadir `name_key` a `translations/ui.csv` con columnas `en` y `es`, y ejecutar `--headless --path . --import`.
 5. Si debe venderse, añadir el id a `resources/shop/bastion_stock.tres`. Si debe aparecer en el equipo inicial, añadirlo a `resources/characters/kits/default_kit.tres`, al kit de una clase en `resources/characters/kits/` o al `loadout` de un preset.
 6. Arrancar en headless: el catálogo valida el recurso al cargarlo y reporta ids duplicados, campos inválidos o referencias inexistentes.
@@ -739,7 +750,7 @@ Las pociones de vida, maná y energía son consumibles de uso instantáneo (`use
 
 El inventario rápido no lee el cofre: usa solo consumibles cargados en faltiqueras de cinturón equipadas. Hay tres ranuras de cinturón (`belt_1` a `belt_3`); cada faltiquera declara qué categoría acepta (vendas o pociones/pergaminos) y permite llevar un consumible usable. Por tanto, una faltiquera de vendas permite una venda usable y dos faltiqueras de vendas permiten dos; el loadout general de referencia es dos faltiqueras de pociones/pergaminos y una de vendas. Los consumibles se compran, se guardan en el cofre y se eligen/cargan antes de iniciar misión. `ItemDefinition` declara `item_type = "pouch"`, `slot_type = "belt"` y `pouch_category`; `ItemInstance.contained_item` guarda el consumible y se serializa de forma anidada. `InventorySystem` expone `get_quick_consumables()`, `load_pouch()`, `unload_pouch()` y `consume_pouch_item()`, y `Inventory.tscn` permite cargar arrastrando desde el cofre o con doble clic y vaciar con un botón. El HUD conserva cuatro accesos rápidos: dos armas, vendas y pociones/pergaminos; las dos categorías de consumibles agregan el contenido de las tres faltiqueras y muestran `xN` cuando hay varias vendas. Evidencia headless: `POUCH_CHECK_OK definitions=36 pouches=3 shop_ids=31`; falta la revisión visual manual.
 
-Además de las pociones, el recurso del arquetipo se recupera de forma acotada: tras gastar maná o energía hay un retardo de 3 s y después se regeneran 4 de maná o 5 de energía por segundo hasta llenar la barra. La regeneración se detiene al alcanzar el máximo y mientras el actor está derribado, crítico o muerto. Jugador y bots usan las mismas constantes `RESOURCE_REGEN_DELAY`, `MANA_REGEN_PER_SECOND` y `ENERGY_REGEN_PER_SECOND` en `Game.gd`; los bots avisan del gasto de maná desde `GameEnemySystem.gd`. Estos valores son provisionales y deben ajustarse con pruebas de combate.
+Además de las pociones, el recurso del arquetipo se recupera de forma acotada: tras gastar maná o energía hay un retardo de 2 s y después se regeneran 10 de maná o 10 de energía por segundo hasta llenar la barra. La regeneración se detiene al alcanzar el máximo y mientras el actor está derribado, crítico o muerto. Jugador y bots usan las mismas constantes `RESOURCE_REGEN_DELAY`, `MANA_REGEN_PER_SECOND` y `ENERGY_REGEN_PER_SECOND` en `Game.gd`; los bots avisan del gasto de maná desde `GameEnemySystem.gd`. Estos valores son provisionales y deben ajustarse con pruebas de combate.
 
 La matriz de protección de armaduras y daño sigue pendiente de diseño y pruebas de balance. Las categorías históricas de armadura y los tipos de daño son ejes de configuración, no valores ni eficacias ya acordados. Definir y validar cobertura, mitigación de salud, impacto/stagger, penetración y desgaste antes de fijar números o afirmar que una categoría es inmune a otra.
 

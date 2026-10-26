@@ -13,7 +13,7 @@ const RACE_DATA = {
         "agility": 0,
     },
     "elfo": {
-        "health": -10,
+        "health": -20,
         "mana": 20,
         "energy": 10,
         "resistance": -2,
@@ -21,7 +21,7 @@ const RACE_DATA = {
         "agility": 8,
     },
     "enano": {
-        "health": 10,
+        "health": 5,
         "mana": -80,
         "energy": -20,
         "resistance": 8,
@@ -52,7 +52,7 @@ var health: int = 100
 var mana: int = 80
 var energy: int = 100
 
-var resistance: int = 10
+var resistance: int = 2
 var power: int = 10
 var agility: int = 10
 
@@ -113,7 +113,7 @@ func recalculate_stats() -> void:
     max_mana = 80 + int(race_mod["mana"])
     max_energy = 100 + int(race_mod["energy"])
 
-    resistance = 10 + int(race_mod["resistance"])
+    resistance = 2 + int(race_mod["resistance"])
     power = 10 + int(race_mod["power"])
     agility = 10 + int(race_mod["agility"])
 

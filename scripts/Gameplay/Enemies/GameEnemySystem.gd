@@ -1,10 +1,14 @@
 class_name GameEnemySystem
 extends RefCounted
 
-const BRUTE_HEALTH_MULTIPLIER: float = 2.4
 const ALLY_ENGAGE_RADIUS: float = 7.0
 const ALLY_FOLLOW_DISTANCE: float = 5.5
 const ALLY_ATTACK_DISTANCE: float = 1.8
+const ALLY_DEFEND_RADIUS: float = 3.0
+const ALLY_BLOCK_MIN_ENERGY_RATIO: float = 0.3
+const ALLY_BLOCK_MOVE_FACTOR: float = 0.55
+const ALLY_PARRY_WINDOW: float = 0.18
+const ALLY_PARRY_COOLDOWN: float = 3.0
 
 var game: Node3D
 
@@ -26,17 +30,42 @@ func spawn_enemy(is_brute: bool, index: int, is_blocker: bool = false) -> Charac
 	enemy.set_meta("alive", true)
 	enemy.set_meta("blocking", false)
 	enemy.set_meta("blocker", is_blocker)
-	var health = 12.0 * (BRUTE_HEALTH_MULTIPLIER if is_brute else 1.0)
-	if is_blocker:
-		health = 18.0
+	var health = 40.0
+	var damage = 45.0
+	var resistance = 0.0
+	var armor = 0.0
+	if is_brute:
+		health = 80.0
+		damage = 55.0
+		resistance = 5.0
+		armor = 5.0
+	elif is_blocker:
+		health = 70.0
+		damage = 50.0
+		resistance = 10.0
+		armor = 10.0
+	else:
+		health = 40.0
+		damage = 45.0
+		resistance = 0.0
+		armor = 0.0
 	enemy.set_meta("health", health)
+	enemy.set_meta("max_health", health)
 	enemy.set_meta("type", enemy_type)
 	enemy.set_meta("move_speed", 2.0 if not is_brute else 1.35)
 	if is_blocker:
 		enemy.set_meta("move_speed", 1.2)
-	enemy.set_meta("damage", 10.0 if not is_brute else 14.0)
+	enemy.set_meta("damage", damage)
+	enemy.set_meta("damage_type", "slashing")
+	enemy.set_meta("resistance", resistance)
+	enemy.set_meta("armor", armor)
+	enemy.set_meta("resistances", {})
+	enemy.set_meta("protection", {})
 	if is_blocker:
-		enemy.set_meta("damage", 12.0)
+		enemy.set_meta("energy", 100.0)
+		enemy.set_meta("max_energy", 100.0)
+		enemy.set_meta("guard_broken", false)
+		enemy.set_meta("block_cost_factor", 0.6)
 
 	var mesh = MeshInstance3D.new()
 	var box = BoxMesh.new()
@@ -96,9 +125,14 @@ func spawn_final_boss() -> CharacterBody3D:
 		spawn_position = final_room.global_position + Vector3(0.0, 2.6, 0.0)
 	boss.position = spawn_position
 	boss.set_meta("alive", true)
-	boss.set_meta("health", 180.0)
-	boss.set_meta("max_health", 180.0)
-	boss.set_meta("damage", 22.0)
+	boss.set_meta("health", 300.0)
+	boss.set_meta("max_health", 300.0)
+	boss.set_meta("damage", 65.0)
+	boss.set_meta("damage_type", "bludgeoning")
+	boss.set_meta("resistance", 10.0)
+	boss.set_meta("armor", 10.0)
+	boss.set_meta("resistances", {})
+	boss.set_meta("protection", {})
 	boss.set_meta("move_speed", 1.7)
 	boss.set_meta("boss", true)
 	boss.set_meta("attack_pattern", "slam")
@@ -148,9 +182,14 @@ func _spawn_boss_replica(is_ritual: bool = false) -> CharacterBody3D:
 	var boss = CharacterBody3D.new()
 	boss.name = "NetworkBoss"
 	boss.set_meta("alive", true)
-	boss.set_meta("health", 180.0)
-	boss.set_meta("max_health", 180.0)
-	boss.set_meta("damage", 22.0)
+	boss.set_meta("health", 300.0)
+	boss.set_meta("max_health", 300.0)
+	boss.set_meta("damage", 65.0)
+	boss.set_meta("damage_type", "bludgeoning")
+	boss.set_meta("resistance", 10.0)
+	boss.set_meta("armor", 10.0)
+	boss.set_meta("resistances", {})
+	boss.set_meta("protection", {})
 	boss.set_meta("move_speed", 1.7)
 	boss.set_meta("boss", true)
 	boss.set_meta("type", "boss")
@@ -188,9 +227,10 @@ func handle_allied_ai(delta: float) -> void:
 		# movimiento y combate llegan del anfitrión.
 		if ally.get_meta("network_player", false) or ally.get_meta("bot_replica", false):
 			continue
-		if game.call("_try_bot_rescue_party_member", ally, delta):
-			continue
 		if not ally.has_meta("alive") or not ally.get_meta("alive", false):
+			continue
+		_update_ally_defense(ally, enemies, delta)
+		if game.call("_try_bot_rescue_party_member", ally, delta):
 			continue
 		var attack_cooldown = float(ally.get_meta("attack_cooldown", 0.0))
 		ally.set_meta("attack_cooldown", max(0.0, attack_cooldown - delta))
@@ -232,6 +272,8 @@ func handle_allied_ai(delta: float) -> void:
 		var to_target = desired_position - ally.global_position
 		to_target.y = 0.0
 		var move_speed = float(ally.get_meta("move_speed", 2.4))
+		if bool(ally.get_meta("blocking", false)):
+			move_speed *= ALLY_BLOCK_MOVE_FACTOR
 		if to_target.length() > 0.5:
 			var direction = to_target.normalized()
 			ally.velocity.x = move_toward(ally.velocity.x, direction.x * move_speed, 0.9)
@@ -252,8 +294,11 @@ func handle_allied_ai(delta: float) -> void:
 				ally.look_at(target_enemy.global_position, Vector3.UP)
 			if float(ally.get_meta("attack_cooldown", 0.0)) <= 0.0:
 				var incoming = float(ally.get_meta("damage", 8.0))
-				if can_use_ranged:
+				var weapon_type_id := ""
+				var melee_weapon = ally.get_meta("melee_weapon") if ally.has_meta("melee_weapon") else null
+				if can_use_ranged and ranged_weapon != null:
 					incoming += ranged_weapon.get_damage()
+					weapon_type_id = "arcane" if ranged_mode == "arcane_focus" else ranged_weapon.get_damage_type_id()
 					if ranged_mode == "bow":
 						ranged_weapon.consume_ammo()
 					else:
@@ -261,9 +306,16 @@ func handle_allied_ai(delta: float) -> void:
 						game.call("_notify_actor_resource_spent", ally, "mana")
 					ally.set_meta("ranged_weapon", ranged_weapon)
 					game.call("_show_ranged_projectile", target_enemy, ranged_weapon.get_icon_color(), ally)
-				var target_health = float(target_enemy.get_meta("health", 12.0)) - incoming
-				target_enemy.set_meta("health", target_health)
-				var cooldown = 0.85 / maxf(0.25, ranged_weapon.get_attack_speed()) if can_use_ranged else 0.85
+				elif melee_weapon is ItemInstance:
+					incoming += melee_weapon.get_damage()
+					weapon_type_id = melee_weapon.get_damage_type_id()
+				if weapon_type_id.is_empty():
+					weapon_type_id = "piercing" if ranged_mode == "bow" else ("arcane" if ranged_mode == "arcane_focus" else "slashing")
+				var hit_dir := str(game.call("_relative_hit_direction", ally, target_enemy))
+				incoming *= float(game.call("_damage_multiplier_for_direction", hit_dir))
+				game.call("_apply_player_damage_to_enemy", target_enemy, incoming, weapon_type_id, hit_dir, can_use_ranged, ally)
+				var target_health = float(target_enemy.get_meta("health", 12.0))
+				var cooldown = 0.85 / maxf(0.25, ranged_weapon.get_attack_speed()) if can_use_ranged and ranged_weapon != null else 0.85
 				ally.set_meta("attack_cooldown", cooldown)
 				if target_health <= 0.0:
 					target_enemy.set_meta("alive", false)
@@ -274,17 +326,54 @@ func handle_allied_ai(delta: float) -> void:
 					game.set("wave_kills", int(game.get("wave_kills")) + 1)
 					if game.get("boss_enemy") == target_enemy:
 						game.call("_mark_boss_defeated", target_enemy)
-				else:
-					if target_enemy.has_meta("blocker") and target_enemy.get_meta("blocker", false):
-						ally.set_meta("blocking", true)
-					else:
-						ally.set_meta("blocking", false)
-				if target_enemy.has_meta("blocking") and target_enemy.get_meta("blocking", false):
-					ally.velocity.x = move_toward(ally.velocity.x, 0.0, 0.6)
-					ally.velocity.z = move_toward(ally.velocity.z, 0.0, 0.6)
-		else:
-			ally.set_meta("blocking", false)
 		game.call("_update_ally_health_bar", ally)
+
+## Los bots levantan la guardia cuando tienen un enemigo cerca y les queda
+## energía; si la barra se agota dejan de bloquear para no romper la guardia.
+## También intentan un parry periódico contra la amenaza más cercana.
+func _update_ally_defense(ally: CharacterBody3D, enemies: Array, delta: float) -> void:
+	ally.set_meta("parry_timer", maxf(0.0, float(ally.get_meta("parry_timer", 0.0)) - delta))
+	ally.set_meta("parry_cooldown", maxf(0.0, float(ally.get_meta("parry_cooldown", 0.0)) - delta))
+	var threat := _nearest_ally_threat(ally, enemies)
+	if threat == null:
+		ally.set_meta("blocking", false)
+		return
+	var to_threat := threat.global_position - ally.global_position
+	to_threat.y = 0.0
+	if to_threat.length() > 0.001:
+		ally.look_at(threat.global_position, Vector3.UP)
+	if bool(ally.get_meta("guard_broken", false)):
+		ally.set_meta("blocking", false)
+		return
+	var energy := float(ally.get_meta("energy", 0.0))
+	var max_energy := maxf(1.0, float(ally.get_meta("max_energy", 1.0)))
+	if energy <= max_energy * ALLY_BLOCK_MIN_ENERGY_RATIO:
+		ally.set_meta("blocking", false)
+		return
+	if (
+		float(ally.get_meta("parry_timer", 0.0)) <= 0.0
+		and float(ally.get_meta("parry_cooldown", 0.0)) <= 0.0
+		and to_threat.length() <= 2.5
+	):
+		ally.set_meta("parry_timer", ALLY_PARRY_WINDOW)
+		ally.set_meta("parry_cooldown", ALLY_PARRY_COOLDOWN)
+		ally.set_meta("blocking", false)
+		return
+	ally.set_meta("blocking", float(ally.get_meta("parry_timer", 0.0)) <= 0.0)
+
+func _nearest_ally_threat(ally: CharacterBody3D, enemies: Array) -> CharacterBody3D:
+	var nearest: CharacterBody3D = null
+	var nearest_distance := ALLY_DEFEND_RADIUS
+	for enemy in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if not enemy.has_meta("alive") or not enemy.get_meta("alive", false):
+			continue
+		var distance := ally.global_position.distance_to(enemy.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = enemy
+	return nearest
 
 func handle_enemy_ai(delta: float) -> void:
 	var boss_enemy = game.get("boss_enemy") as CharacterBody3D
@@ -407,9 +496,13 @@ func _boss_ai(delta: float) -> void:
 	boss_enemy.move_and_slide()
 	if distance <= 4.4 and boss_attack_timer <= 0.0:
 		var pattern = "slam"
-		if float(boss_enemy.get_meta("health", 180.0)) <= 80.0:
+		var boss_health := float(boss_enemy.get_meta("health", 300.0))
+		var boss_max := float(boss_enemy.get_meta("max_health", 300.0))
+		if boss_max <= 0.0:
+			boss_max = 300.0
+		if boss_health <= boss_max * 0.4:
 			pattern = "charge"
-		elif float(boss_enemy.get_meta("health", 180.0)) <= 130.0:
+		elif boss_health <= boss_max * 0.6:
 			pattern = "sweep"
 		boss_enemy.set_meta("attack_pattern", pattern)
 		game.call("_enemy_attack", boss_enemy, target)

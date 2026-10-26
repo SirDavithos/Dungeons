@@ -24,9 +24,9 @@ max_energy = 100
 health = 100
 mana = 80
 energy = 100
-resistance = 10
+resistance = 2
 power = 10
-agility = 12
+agility = 10
 loadout = {
 "weapon_1_1": "weapon_bow_long",
 "weapon_2_1": "weapon_sword_great"

@@ -17,6 +17,11 @@ attack_range = 2.8
 attack_mode = "melee"
 ammo_capacity = 0
 mana_cost = 0.0
-armor = 6.0
+armor = 18.0
+block_cost_factor = 0.5
+protection = {
+"slashing": 3.0,
+"piercing": 1.0
+}
 max_durability = 100
 price_gold = 70

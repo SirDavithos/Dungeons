@@ -604,3 +604,10 @@ UI_TALENT_BACK,Continue,Continuar
 UI_TALENTS_OPEN,Talents,Talentos
 UI_TALENT_STEP_HINT,Your branch defines your talent tree. At level 1 you choose its root talent and receive your starting equipment.,Tu rama define el árbol de talentos. En el nivel 1 eliges su talento raíz y recibes tu equipo inicial.
 UI_NO_TALENTS,No talents learned.,Sin talentos aprendidos.
+UI_DAMAGE_TYPE_SLASHING,Slashing,Cortante
+UI_DAMAGE_TYPE_PIERCING,Piercing,Perforante
+UI_DAMAGE_TYPE_BLUDGEONING,Bludgeoning,Contundente
+UI_DAMAGE_TYPE_FIRE,Fire,Fuego
+UI_DAMAGE_TYPE_ARCANE,Arcane,Arcano
+UI_DAMAGE_TYPE_UNKNOWN,Unknown,Desconocido
+UI_GUARD_BROKEN,Guard broken,Guardia rota
