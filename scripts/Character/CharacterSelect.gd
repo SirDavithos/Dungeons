@@ -165,14 +165,17 @@ func _on_slot_selected(slot_index: int) -> void:
 		var previous_slot = game_state.selected_character_slot
 		var previous_name = game_state.selected_character_name
 		var previous_bot_slots = game_state.lobby_bot_slots.duplicate()
+		var previous_closed_slots = game_state.lobby_closed_slots.duplicate()
 		game_state.selected_character_name = data.get("name", "Personaje")
 		game_state.selected_character_slot = slot_index
-		game_state.lobby_bot_slots.clear()
+		game_state.managed_character_slot = -1
+		game_state.reset_lobby_slots()
 		var inventory_controller = get_node_or_null("/root/InventoryController")
 		if inventory_controller != null and not inventory_controller.activate_character(slot_index):
 			game_state.selected_character_slot = previous_slot
 			game_state.selected_character_name = previous_name
 			game_state.lobby_bot_slots = previous_bot_slots
+			game_state.lobby_closed_slots = previous_closed_slots
 			return
 		game_state.save_game_progress()
 		print("Seleccionado el personaje del slot %d: %s" % [(slot_index + 1), game_state.selected_character_name])

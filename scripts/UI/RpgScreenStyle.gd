@@ -92,6 +92,38 @@ static func get_selected_character() -> Dictionary:
 			return selected
 	return {}
 
+## Slot que están administrando las pantallas de personaje, inventario, tienda y
+## talentos: el bot elegido en el lobby o, si no hay ninguno, el personaje jugable.
+static func get_managed_character_slot() -> int:
+	var root = Engine.get_main_loop().root
+	var game_state = root.get_node_or_null("GameState")
+	if game_state == null:
+		return -1
+	var managed_slot = int(game_state.managed_character_slot)
+	if managed_slot >= 0:
+		return managed_slot
+	return int(game_state.selected_character_slot)
+
+static func get_managed_character() -> Dictionary:
+	var root = Engine.get_main_loop().root
+	var manager = root.get_node_or_null("CharacterManager")
+	if manager == null:
+		return {}
+	var managed_slot = get_managed_character_slot()
+	if managed_slot < 0:
+		return {}
+	var character = manager.get_character(managed_slot)
+	if character is Dictionary:
+		return character
+	return {}
+
+static func is_managing_other_character() -> bool:
+	var root = Engine.get_main_loop().root
+	var game_state = root.get_node_or_null("GameState")
+	if game_state == null:
+		return false
+	return int(game_state.managed_character_slot) >= 0
+
 static func gold_text() -> String:
-	var data = get_selected_character()
+	var data = get_managed_character()
 	return CurrencySystem.format_balance(data)

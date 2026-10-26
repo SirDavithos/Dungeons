@@ -6,7 +6,9 @@ const DifficultyCatalogSystem = preload("res://scripts/Campaign/DifficultyCatalo
 signal extra_unlocked(category: String, extra_id: String)
 
 const GAME_DATA_PATH: String = "user://game_progress.cfg"
+const SETTINGS_PATH: String = "user://settings.cfg"
 const EXTRAS_UNLOCKS_PATH: String = "user://extras_unlocked.cfg"
+const LOBBY_SLOT_COUNT: int = 3
 const DEFAULT_INPUT_BINDINGS: Dictionary = {
 	"move_left": {"type": "key", "code": KEY_A},
 	"move_right": {"type": "key", "code": KEY_D},
@@ -35,15 +37,22 @@ const DEFAULT_INPUT_BINDINGS: Dictionary = {
 var current_mode: String = "solo"
 var selected_character_name: String = "Personaje"
 var selected_character_slot: int = -1
-var lobby_bot_slots: Array = []
+## Slot que administran las pantallas de personaje/inventario/tienda. Es estado
+## de UI efímero: -1 significa el personaje seleccionado para jugar.
+var managed_character_slot: int = -1
+var lobby_bot_slots: Array = [-1, -1, -1]
+var lobby_closed_slots: Array = [false, false, false]
 var active_campaign_id: StringName = &""
 var campaign_mission_index: int = -1
+## Misiones de la campaña activa completadas en orden desde la primera. Una
+## victoria en un nivel saltado no lo incrementa.
+var campaign_missions_completed: int = 0
 var selected_campaign_id: StringName = &""
 var selected_difficulty_id: String = "normal"
 var selected_mission_id: String = ""
 var selected_mission_name: String = ""
 
-var graphics_quality: String = "Media"
+var graphics_quality: String = "Medio"
 var window_resolution: String = "1280x720"
 var window_mode: String = "Ventana"
 var fullscreen_enabled: bool = false
@@ -74,6 +83,7 @@ var extras_catalog_loaded: bool = false
 var input_bindings: Dictionary = {}
 
 func _ready() -> void:
+	_load_settings()
 	if input_bindings.is_empty():
 		reset_input_bindings()
 	else:
@@ -81,6 +91,80 @@ func _ready() -> void:
 	extras_catalog_loaded = extras_catalog.load_catalog()
 	_load_game_progress()
 	_load_extra_unlocks()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		save_settings()
+
+## Carga audio, gráficos y controles desde user://settings.cfg. El idioma lo
+## administra LocalizationManager sobre el mismo archivo.
+func _load_settings() -> void:
+	var settings := ConfigFile.new()
+	var load_error := settings.load(SETTINGS_PATH)
+	if load_error == ERR_FILE_NOT_FOUND:
+		return
+	if load_error != OK:
+		push_error("Could not load settings from '%s': %s" % [SETTINGS_PATH, error_string(load_error)])
+		return
+	master_volume = clampf(float(settings.get_value("audio", "master", master_volume)), 0.0, 100.0)
+	music_volume = clampf(float(settings.get_value("audio", "music", music_volume)), 0.0, 100.0)
+	sfx_volume = clampf(float(settings.get_value("audio", "sfx", sfx_volume)), 0.0, 100.0)
+	microphone_volume = clampf(float(settings.get_value("audio", "microphone", microphone_volume)), 0.0, 100.0)
+	microphone_enabled = bool(settings.get_value("audio", "microphone_enabled", microphone_enabled))
+	microphone_sensitivity = clampf(
+		float(settings.get_value("audio", "microphone_sensitivity", microphone_sensitivity)),
+		0.0,
+		100.0
+	)
+	microphone_device = str(settings.get_value("audio", "microphone_device", microphone_device))
+	graphics_quality = _normalize_graphics_quality(str(settings.get_value("graphics", "quality", graphics_quality)))
+	window_resolution = str(settings.get_value("graphics", "resolution", window_resolution))
+	window_mode = str(settings.get_value("graphics", "window_mode", window_mode))
+	var stored_bindings = settings.get_value("controls", "bindings", {})
+	if stored_bindings is Dictionary:
+		for action_name in DEFAULT_INPUT_BINDINGS:
+			var stored_binding = stored_bindings.get(action_name, null)
+			if stored_binding is Dictionary:
+				input_bindings[action_name] = _clone_binding(stored_binding)
+
+## `graphics_quality` nació como "Media" antes de que la pantalla usara
+## "Bajo/Medio/Alto": normalizar al leer evita aplicar un valor que la interfaz
+## no reconoce y deja la calidad efectiva alineada con la opción mostrada.
+func _normalize_graphics_quality(value: String) -> String:
+	match value:
+		"Baja":
+			return "Bajo"
+		"Media":
+			return "Medio"
+		"Alta":
+			return "Alto"
+		"Bajo", "Medio", "Alto":
+			return value
+		_:
+			return "Medio"
+
+## Guarda audio, gráficos y controles sin tocar otras secciones del archivo.
+func save_settings() -> void:
+	var settings := ConfigFile.new()
+	if FileAccess.file_exists(SETTINGS_PATH):
+		var load_error := settings.load(SETTINGS_PATH)
+		if load_error != OK:
+			push_error("Could not update settings '%s': %s" % [SETTINGS_PATH, error_string(load_error)])
+			return
+	settings.set_value("audio", "master", master_volume)
+	settings.set_value("audio", "music", music_volume)
+	settings.set_value("audio", "sfx", sfx_volume)
+	settings.set_value("audio", "microphone", microphone_volume)
+	settings.set_value("audio", "microphone_enabled", microphone_enabled)
+	settings.set_value("audio", "microphone_sensitivity", microphone_sensitivity)
+	settings.set_value("audio", "microphone_device", microphone_device)
+	settings.set_value("graphics", "quality", graphics_quality)
+	settings.set_value("graphics", "resolution", window_resolution)
+	settings.set_value("graphics", "window_mode", window_mode)
+	settings.set_value("controls", "bindings", input_bindings)
+	var save_error := settings.save(SETTINGS_PATH)
+	if save_error != OK:
+		push_error("Could not save settings to '%s': %s" % [SETTINGS_PATH, error_string(save_error)])
 
 func _clone_binding(binding: Dictionary) -> Dictionary:
 	if binding.is_empty():
@@ -190,6 +274,63 @@ func is_extra_unlocked(category: String, extra_id: String) -> bool:
 		return false
 	return extras_unlocked[category].has(extra_id)
 
+func _ensure_lobby_arrays() -> void:
+	while lobby_bot_slots.size() < LOBBY_SLOT_COUNT:
+		lobby_bot_slots.append(-1)
+	while lobby_closed_slots.size() < LOBBY_SLOT_COUNT:
+		lobby_closed_slots.append(false)
+
+func reset_lobby_slots() -> void:
+	lobby_bot_slots = [-1, -1, -1]
+	lobby_closed_slots = [false, false, false]
+
+## `party_slot_index` es la ranura visible del lobby (1 a 3); la 0 es el jugador.
+func get_lobby_bot_source(party_slot_index: int) -> int:
+	_ensure_lobby_arrays()
+	var index := party_slot_index - 1
+	if index < 0 or index >= LOBBY_SLOT_COUNT:
+		return -1
+	return int(lobby_bot_slots[index])
+
+func set_lobby_bot_source(party_slot_index: int, source_slot: int) -> void:
+	_ensure_lobby_arrays()
+	var index := party_slot_index - 1
+	if index < 0 or index >= LOBBY_SLOT_COUNT:
+		return
+	lobby_bot_slots[index] = source_slot
+	if source_slot >= 0:
+		lobby_closed_slots[index] = false
+
+func is_lobby_slot_closed(party_slot_index: int) -> bool:
+	_ensure_lobby_arrays()
+	var index := party_slot_index - 1
+	if index < 0 or index >= LOBBY_SLOT_COUNT:
+		return false
+	return bool(lobby_closed_slots[index])
+
+func set_lobby_slot_closed(party_slot_index: int, closed: bool) -> void:
+	_ensure_lobby_arrays()
+	var index := party_slot_index - 1
+	if index < 0 or index >= LOBBY_SLOT_COUNT:
+		return
+	lobby_closed_slots[index] = closed
+	if closed:
+		lobby_bot_slots[index] = -1
+
+func _apply_lobby_slots(stored: Variant) -> void:
+	reset_lobby_slots()
+	if not stored is Array:
+		return
+	for index in mini(stored.size(), LOBBY_SLOT_COUNT):
+		var entry: Variant = stored[index]
+		if not entry is Dictionary:
+			continue
+		var source_slot := int(entry.get("bot", -1))
+		if source_slot >= 0 and source_slot != selected_character_slot:
+			lobby_bot_slots[index] = source_slot
+		elif bool(entry.get("closed", false)):
+			lobby_closed_slots[index] = true
+
 func save_game_progress() -> void:
 	var save_data := ConfigFile.new()
 	if FileAccess.file_exists(GAME_DATA_PATH):
@@ -202,12 +343,21 @@ func save_game_progress() -> void:
 			return
 	save_data.set_value("campaign", "active_campaign_id", String(active_campaign_id))
 	save_data.set_value("campaign", "mission_index", campaign_mission_index)
+	save_data.set_value("campaign", "missions_completed", campaign_missions_completed)
 	save_data.set_value("campaign", "selected_campaign_id", String(selected_campaign_id))
 	save_data.set_value("campaign", "selected_mission_id", selected_mission_id)
 	save_data.set_value("campaign", "selected_mission_name", selected_mission_name)
 	save_data.set_value("campaign", "selected_difficulty_id", selected_difficulty_id)
 	save_data.set_value("campaign", "selected_character_slot", selected_character_slot)
 	save_data.set_value("campaign", "selected_character_name", selected_character_name)
+	_ensure_lobby_arrays()
+	var lobby_entries: Array = []
+	for index in LOBBY_SLOT_COUNT:
+		lobby_entries.append({
+			"bot": int(lobby_bot_slots[index]),
+			"closed": bool(lobby_closed_slots[index]),
+		})
+	save_data.set_value("lobby", "slots", lobby_entries)
 	var save_error := save_data.save(GAME_DATA_PATH)
 	if save_error != OK:
 		push_error("Could not save game progress to '%s': %s" % [GAME_DATA_PATH, error_string(save_error)])
@@ -228,21 +378,26 @@ func _load_game_progress() -> void:
 	)
 	active_campaign_id = StringName(save_data.get_value("campaign", "active_campaign_id", ""))
 	campaign_mission_index = int(save_data.get_value("campaign", "mission_index", -1))
+	campaign_missions_completed = int(save_data.get_value("campaign", "missions_completed", 0))
 	selected_campaign_id = StringName(save_data.get_value("campaign", "selected_campaign_id", ""))
 	selected_mission_id = str(save_data.get_value("campaign", "selected_mission_id", ""))
 	selected_mission_name = str(save_data.get_value("campaign", "selected_mission_name", ""))
 	selected_character_slot = int(save_data.get_value("campaign", "selected_character_slot", -1))
 	selected_character_name = str(save_data.get_value("campaign", "selected_character_name", "Personaje"))
+	_apply_lobby_slots(save_data.get_value("lobby", "slots", []))
 
 func restore_initial_game_data() -> void:
 	active_campaign_id = &""
 	campaign_mission_index = -1
+	campaign_missions_completed = 0
 	selected_campaign_id = &""
 	selected_difficulty_id = "normal"
 	selected_mission_id = ""
 	selected_mission_name = ""
 	selected_character_slot = 0
 	selected_character_name = "Aelrin"
+	managed_character_slot = -1
+	reset_lobby_slots()
 	save_game_progress()
 
 	extras_unlocked = {

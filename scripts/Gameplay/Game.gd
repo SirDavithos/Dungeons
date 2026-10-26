@@ -10,6 +10,7 @@ const GameVisualsScript = preload("res://scripts/Gameplay/Systems/GameVisuals.gd
 const DamageTypeCatalog = preload("res://scripts/Gameplay/Combat/DamageTypeCatalog.gd")
 const ActorCombatProfile = preload("res://scripts/Gameplay/Combat/ActorCombatProfile.gd")
 const DamageContext = preload("res://scripts/Gameplay/Combat/DamageContext.gd")
+const CurrencySystem = preload("res://scripts/Systems/CurrencySystem.gd")
 const DamageResolver = preload("res://scripts/Gameplay/Combat/DamageResolver.gd")
 const DamageResult = preload("res://scripts/Gameplay/Combat/DamageResult.gd")
 const FireHazard = preload("res://scripts/Gameplay/Systems/FireHazard.gd")
@@ -178,6 +179,9 @@ func _ready() -> void:
 	mission_flow.setup_level_geometry()
 	_apply_selected_character_stats()
 	var inventory_controller = get_node_or_null("/root/InventoryController")
+	if game_state != null:
+		# La partida siempre usa el personaje jugable, no el que se administraba.
+		game_state.managed_character_slot = -1
 	if inventory_controller != null and game_state != null and game_state.selected_character_slot >= 0:
 		if not inventory_controller.activate_selected_character():
 			push_error("Cannot start mission: selected character inventory could not be activated.")
@@ -1827,6 +1831,14 @@ func _spawn_lobby_bots() -> void:
 		var bot_data: Dictionary = bot_entry.get("character_data", {})
 		if bot_data.is_empty():
 			continue
+		# Solo el anfitrión (o el modo local) llega aquí, y en ambos casos
+		# `source_slot` apunta a un perfil de esta máquina: es la fuente de
+		# verdad del equipo y los talentos actuales. El snapshot del lobby ya
+		# trae los bonus aplicados y volver a aplicarlos los duplicaría.
+		if source_slot >= 0 and source_slot < manager.MAX_SLOTS:
+			var current_profile = manager.get_character(source_slot)
+			if current_profile is Dictionary:
+				bot_data = current_profile
 		if not network_session and (source_slot < 0 or source_slot >= manager.MAX_SLOTS):
 			continue
 		if (not network_session and source_slot == game_state.selected_character_slot) or source_slot in spawned_character_slots:
@@ -1845,31 +1857,35 @@ func _spawn_lobby_bots() -> void:
 		ally.set_meta("fall_count", 0)
 		ally.set_meta("bot_slot", source_slot)
 		ally.set_meta("party_slot", party_slot_index)
+		var bot_effective := TalentCatalog.effective_stats(bot_data)
+		var bot_equipped := _build_bot_equipment(bot_data)
 		ally.set_meta("display_name", _party_bot_display_name(bot_data, party_slot_index))
-		ally.set_meta("health", float(bot_data.get("max_health", 100.0)))
-		ally.set_meta("max_health", float(bot_data.get("max_health", 100.0)))
-		ally.set_meta("damage", float(bot_data.get("power", 10.0)) * 0.2)
+		ally.set_meta("health", float(bot_effective.get("max_health", 100.0)))
+		ally.set_meta("max_health", float(bot_effective.get("max_health", 100.0)))
+		ally.set_meta("damage", float(bot_effective.get("power", 10.0)) * 0.2)
 		ally.set_meta("move_speed", CHARACTER_MOVE_SPEED)
 		ally.set_meta("attack_cooldown", 0.0)
 		ally.set_meta("blocking", false)
 		var bot_archetype := str(bot_data.get("archetype", "físico")).to_lower()
-		var bot_max_mana := float(bot_data.get("max_mana", 0.0))
-		var bot_max_energy := float(bot_data.get("max_energy", 100.0))
+		var bot_max_mana := float(bot_effective.get("max_mana", 0.0))
+		var bot_max_energy := float(bot_effective.get("max_energy", 100.0))
 		ally.set_meta("archetype", bot_archetype)
 		ally.set_meta("resource_kind", "mana" if bot_archetype in ["mágico", "magical"] else "energy")
 		ally.set_meta("max_mana", bot_max_mana)
-		ally.set_meta("mana", clampf(float(bot_data.get("mana", bot_max_mana)), 0.0, bot_max_mana))
+		ally.set_meta("mana", clampf(float(bot_effective.get("mana", bot_max_mana)), 0.0, bot_max_mana))
 		ally.set_meta("max_energy", bot_max_energy)
-		ally.set_meta("energy", clampf(float(bot_data.get("energy", bot_max_energy)), 0.0, bot_max_energy))
+		ally.set_meta("energy", clampf(float(bot_effective.get("energy", bot_max_energy)), 0.0, bot_max_energy))
 		ally.set_meta("mana_regen_delay", 0.0)
 		ally.set_meta("energy_regen_delay", 0.0)
 		var ranged_weapon: ItemInstance = null
 		var melee_weapon: ItemInstance = null
 		var equipped_shield: ItemInstance = null
-		for item_id in bot_data.get("loadout", {}).values():
-			var bot_weapon := ItemCatalog.create_instance(str(item_id))
-			if bot_weapon == null:
+		var seen_equipment: Array[ItemInstance] = []
+		for bot_item in bot_equipped.values():
+			var bot_weapon := bot_item as ItemInstance
+			if bot_weapon == null or bot_weapon in seen_equipment:
 				continue
+			seen_equipment.append(bot_weapon)
 			if bot_weapon.get_attack_mode() in ["bow", "arcane_focus"] and ranged_weapon == null:
 				ranged_weapon = bot_weapon
 			elif bot_weapon.get_item_type() == ItemDefinition.TYPE_SHIELD and equipped_shield == null:
@@ -1903,14 +1919,29 @@ func _spawn_lobby_bots() -> void:
 		_create_ally_health_bar(ally)
 		add_child(ally)
 		ally.set_meta("last_safe_position", player.global_position)
-		var bot_equipped: Dictionary = {}
-		for slot_name in bot_data.get("loadout", {}):
-			var bot_item := ItemCatalog.create_instance(str(bot_data["loadout"][slot_name]))
-			if bot_item != null:
-				bot_equipped[slot_name] = bot_item
 		game_visuals.update_player_equipment_visuals(ally, bot_equipped)
 		ally.set_meta("bot_equipped", bot_equipped)
 		allied_bots.append(ally)
+
+## Prefiere el equipo guardado del perfil (gestionado desde el lobby) y cae al
+## loadout del preset cuando el personaje aún no tiene inventario.
+func _build_bot_equipment(bot_data: Dictionary) -> Dictionary:
+	var saved_inventory = bot_data.get("inventory_state", {})
+	if saved_inventory is Dictionary and not saved_inventory.is_empty():
+		var inventory := InventorySystem.new()
+		if inventory.load_save_data(saved_inventory):
+			var equipped_items: Dictionary = {}
+			for slot_name in InventorySystem.EQUIPMENT_SLOTS:
+				var item := inventory.equipped.get(slot_name) as ItemInstance
+				if item != null:
+					equipped_items[slot_name] = item
+			return equipped_items
+	var fallback: Dictionary = {}
+	for slot_name in bot_data.get("loadout", {}):
+		var bot_item := ItemCatalog.create_instance(str(bot_data["loadout"][slot_name]))
+		if bot_item != null:
+			fallback[str(slot_name)] = bot_item
+	return fallback
 
 func _sync_network_party_players() -> void:
 	var room_manager = get_node_or_null("/root/RoomManager")
@@ -2864,9 +2895,6 @@ func _on_return_to_lobby() -> void:
 		return
 	if not _can_control_session_flow():
 		return
-	var game_state = get_node_or_null("/root/GameState")
-	if game_state != null:
-		game_state.lobby_bot_slots.clear() # Limpiamos los bots para poder seleccionarlos de nuevo
 	_change_session_scene("res://scenes/Campaign/Lobby.tscn")
 
 func _on_next_mission_pressed() -> void:
@@ -2994,6 +3022,26 @@ func _update_hud() -> void:
 func _result_message(result: String) -> void:
 	if gameplay_hud != null:
 		gameplay_hud.show_result(result)
+	if victory:
+		_grant_campaign_reward()
+
+## Solo paga cuando la victoria cierra la campaña habiendo jugado todas sus
+## misiones en orden. Repetir niveles sueltos no completa el contador.
+func _grant_campaign_reward() -> void:
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state == null or not _can_control_session_flow():
+		return
+	if not CampaignRouterSystem.record_mission_victory(game_state):
+		return
+	var campaign := CampaignCatalogSystem.get_campaign(game_state.active_campaign_id)
+	if campaign == null or campaign.completion_reward_gold <= 0:
+		return
+	var manager = get_node_or_null("/root/CharacterManager")
+	var character = manager.get_character(game_state.selected_character_slot) if manager != null else null
+	if character == null:
+		return
+	CurrencySystem.add_coins(character, "gold", campaign.completion_reward_gold)
+	manager.save_now()
 
 
 # --- Damage/resistance/bloqueo/fuego (data-driven) ----------------------------

@@ -40,6 +40,7 @@ func _ready() -> void:
 	_build_categories()
 	_build_rpg_layout()
 	render_stock()
+	_activate_managed_character()
 	RpgScreenStyle.style_button(back_button)
 	back_button.visible = false
 	back_button.focus_mode = Control.FOCUS_NONE
@@ -251,17 +252,25 @@ func render_stock() -> void:
 
 		stock_list.add_child(row)
 
+func _activate_managed_character() -> bool:
+	var controller = get_node_or_null("/root/InventoryController")
+	var managed_slot := RpgScreenStyle.get_managed_character_slot()
+	if controller == null or managed_slot < 0:
+		return false
+	return controller.activate_character(managed_slot)
+
 func _on_buy(item_id: String) -> void:
 	var game_state = get_node_or_null("/root/GameState")
 	var manager = get_node_or_null("/root/CharacterManager")
 	var controller = get_node_or_null("/root/InventoryController")
-	if game_state == null or manager == null or controller == null or game_state.selected_character_slot < 0:
+	var managed_slot := RpgScreenStyle.get_managed_character_slot()
+	if game_state == null or manager == null or controller == null or managed_slot < 0:
 		message_label.text = tr("UI_SELECT_CHARACTER_BEFORE_BUYING")
 		return
-	if not controller.activate_selected_character():
+	if not controller.activate_character(managed_slot):
 		message_label.text = tr("UI_SELECT_CHARACTER_BEFORE_BUYING")
 		return
-	var character = manager.get_character(game_state.selected_character_slot)
+	var character = manager.get_character(managed_slot)
 	if character == null:
 		message_label.text = tr("UI_SELECT_CHARACTER_BEFORE_BUYING")
 		return
@@ -305,7 +314,7 @@ func _update_player_inventory() -> void:
 func _refresh_balance() -> void:
 	if gold_label == null:
 		return
-	var balance = RpgScreenStyle.get_selected_character()
+	var balance = RpgScreenStyle.get_managed_character()
 	gold_label.text = tr("UI_CURRENCY_BALANCE") % [
 		int(balance.get("gold", 0)),
 		int(balance.get("silver", 0)),

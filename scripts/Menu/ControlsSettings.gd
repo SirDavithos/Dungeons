@@ -133,6 +133,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var game_state = get_node_or_null("/root/GameState")
 		if game_state != null:
 			game_state.set_input_binding_from_event(action_name, event)
+			game_state.save_settings()
 		else:
 			InputMap.action_erase_events(action_name)
 			InputMap.action_add_event(action_name, event)
@@ -143,6 +144,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var game_state = get_node_or_null("/root/GameState")
 		if game_state != null:
 			game_state.set_input_binding_from_event(action_name, event)
+			game_state.save_settings()
 		else:
 			InputMap.action_erase_events(action_name)
 			InputMap.action_add_event(action_name, event)
@@ -160,6 +162,7 @@ func _on_reset_pressed() -> void:
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null:
 		game_state.reset_input_bindings()
+		game_state.save_settings()
 	else:
 		for entry in action_names:
 			if not InputMap.has_action(entry["action"]):
@@ -170,4 +173,7 @@ func _on_reset_pressed() -> void:
 	_build_controls_list()
 
 func _on_back_pressed() -> void:
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state != null:
+		game_state.save_settings()
 	get_tree().change_scene_to_file("res://scenes/Settings/Settings.tscn")

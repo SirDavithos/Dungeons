@@ -18,7 +18,11 @@ var talents_button: Button
 var lobby_button: Button
 
 func _ready() -> void:
-	character_data = RpgScreenStyle.get_selected_character()
+	character_data = RpgScreenStyle.get_managed_character()
+	if character_data.is_empty():
+		push_error("CharacterSheet: no hay personaje seleccionado para administrar.")
+		get_tree().change_scene_to_file("res://scenes/Character/CharacterSelect.tscn")
+		return
 	_build_rpg_layout()
 	RpgScreenStyle.style_button(back_button)
 	back_button.focus_mode = Control.FOCUS_NONE
@@ -32,7 +36,7 @@ func _on_language_changed(_locale_code: String) -> void:
 	_apply_language_labels()
 
 func _apply_language_labels() -> void:
-	title_label.text = tr("UI_MY_CHARACTER")
+	title_label.text = tr("UI_MANAGE_CHARACTER") if RpgScreenStyle.is_managing_other_character() else tr("UI_MY_CHARACTER")
 	character_name.text = character_data.get("name", tr("UI_CHARACTER"))
 	stats_panel_title.text = tr("UI_CHARACTER_INFORMATION")
 	portrait_panel_title.text = tr("UI_PORTRAIT")

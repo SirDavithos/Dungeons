@@ -9,6 +9,9 @@ extends Resource
 @export var name_key: String
 @export var description_key: String
 @export var missions: Array[StringName] = []
+## Oro que recibe el personaje jugable al completar la última misión. Es
+## provisional: se ajusta con pruebas de economía.
+@export var completion_reward_gold: int = 0
 
 
 func has_mission(mission_id: StringName) -> bool:

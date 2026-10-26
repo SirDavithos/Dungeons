@@ -215,7 +215,7 @@ Clasificar por efecto observable y autoridad, no solo por extensión de archivo:
 La primera versión del gestor puede cubrir catálogo local, metadatos y activación/desactivación; el servidor local carga los mods de gameplay habilitados y el navegador etiqueta las salas que los usan. Quedan como ideas por definir: exigir que los clientes tengan los mismos mods, comparar manifiestos/versiones/hashes, distribuir scripts o assets requeridos, ofrecer descargas desde fuentes aprobadas y decidir qué tipos de salas aceptan mods. No se elige todavía entre estos modelos.
 ### Dificultad del juego
 
-La dificultad no debe tratarse como un ajuste aislado en cada enemigo ni como varios `if` dispersos. Debe existir como un perfil de reglas compartido por el `GameDirector` y el flujo de partida. La selección del usuario define una configuración de juego que afecta salud, daño, número de enemigos, frecuencia de especiales, presión, recompensa y margen de error, sin romper la lógica del contenido ni redefinir los objetivos.
+La dificultad no debe tratarse como un ajuste aislado en cada enemigo ni como varios `if` dispersos. Debe existir como un perfil de reglas compartido por el `GameDirector` y el flujo de partida. La selección del usuario define una configuración de juego que afecta salud, daño, número de enemigos, frecuencia de especiales, presión, multiplicador de recompensa y margen de error, sin romper la lógica del contenido ni redefinir los objetivos.
 
 #### Perfil de dificultad
 
@@ -227,9 +227,9 @@ La dificultad no debe tratarse como un ajuste aislado en cada enemigo ni como va
 
 Estos criterios definen el orden relativo de los perfiles, no un balance numérico. No se fijan aún multiplicadores, probabilidades, intervalos ni umbrales; deberán medirse y ajustarse con pruebas de juego. Subir la dificultad no cambia el objetivo ni la condición de victoria de una misión.
 
-Cada perfil se representa como un recurso `DifficultyDefinition` en `resources/difficulties/` con un ID estable (`easy`, `normal`, `advanced`, `expert` o `lunatic`), una clave de presentación y los factores necesarios para expresar salud/daño enemigos, cantidad de enemigos, probabilidad de aparición de especiales, intervalo de hordas, daño del jugador y recompensa. Los factores aún no tienen valores acordados. `starting_ammo_bonus` y `allow_retry` no son parte del contrato inicial: requieren decisiones independientes sobre munición inicial y reglas de reintento.
+Cada perfil se representa como un recurso `DifficultyDefinition` en `resources/difficulties/` con un ID estable (`easy`, `normal`, `advanced`, `expert` o `lunatic`), una clave de presentación y los factores necesarios para expresar salud/daño enemigos, cantidad de enemigos, probabilidad de aparición de especiales, intervalo de hordas, daño del jugador y multiplicador de recompensa. Los factores aún no tienen valores acordados. `starting_ammo_bonus` y `allow_retry` no son parte del contrato inicial: requieren decisiones independientes sobre munición inicial y reglas de reintento.
 
-La dificultad se selecciona en el pergamino de cada campaña y se guarda en `GameState.selected_difficulty_id`; el catálogo `DifficultyCatalog.gd` ofrece los cinco perfiles y cada uno declara cuántos sellos se llenan (`seal_count`, de 1 a 5). La selección ya persiste entre sesiones, pero todavía no altera el gameplay: `GameDirector` será el punto central que combine el perfil con el modo y la misión; enemigos, spawns y recompensas recibirán los valores ya resueltos en vez de duplicar condiciones por perfil. Actualmente no hay `GameDirector` ni integración funcional de estos perfiles en el prototipo.
+La dificultad se selecciona en el pergamino de cada campaña y se guarda en `GameState.selected_difficulty_id`; el catálogo `DifficultyCatalog.gd` ofrece los cinco perfiles y cada uno declara cuántos sellos se llenan (`seal_count`, de 1 a 5). La selección ya persiste entre sesiones, pero todavía no altera el gameplay: `GameDirector` será el punto central que combine el perfil con el modo y la misión; enemigos, spawns y multiplicadores de recompensa recibirán los valores ya resueltos en vez de duplicar condiciones por perfil. Actualmente no hay `GameDirector` ni integración funcional de estos perfiles en el prototipo.
 
 Los perfiles se pueden ampliar con `survival`, `nightmare`, `iron` o similares sin tocar la estructura central. La dificultad es una capa por encima del modo (`arena`, `versus`, `campaign`) y de la campaña, no una definición de misión ni una regla de campaña.
 ## Modelos de enemigos
@@ -240,7 +240,7 @@ La escena jugable del enemigo va en `scenes/Gameplay/Actors/Enemies/<enemy_id>.t
 
 ## Campañas, eventos de nivel y giros
 
-Separar tres capas: `CampaignDefinition` ordena misiones y puede aplicar un giro; `MissionDefinition` describe una misión y su secuencia de segmentos/eventos; cada `LevelEventDefinition` describe un encuentro reutilizable. Un evento no es un giro, y un giro no define el tipo ni la condición de fin de un encuentro.
+Separar tres capas: `CampaignDefinition` ordena misiones, declara la recompensa de cierre (`completion_reward_gold`) y puede aplicar un giro; `MissionDefinition` describe una misión y su secuencia de segmentos/eventos; cada `LevelEventDefinition` describe un encuentro reutilizable. Un evento no es un giro, y un giro no define el tipo ni la condición de fin de un encuentro.
 
 ### Añadir una campaña
 
@@ -760,15 +760,15 @@ La economía debe sentirse medieval y mantener el oro como un recurso escaso y v
 
 - El oro debe conservar poder adquisitivo: como referencia inicial, una pieza de armadura podría costar aproximadamente entre 1 y 30 monedas de oro según su tipo y calidad. Ejemplos de escala para probar: gambesón 1 oro, camisote de malla 4, cota de malla completa 10 y arnés de placas 30. Son referencias de diseño, no precios finales ni una equivalencia histórica estricta.
 - Mantener la equivalencia de valor al pagar o mostrar precios en cualquiera de las tres denominaciones; la cartera puede pagar usando su valor total aunque la cantidad esté repartida entre oro, plata y cobre.
-- Los pagos y recompensas deben ser modestos y coherentes con esa escala. Evitar pagos extravagantes por misión, enemigo o actividad que invaliden los precios y llenen la bolsa demasiado pronto.
+- Los pagos y recompensas deben ser modestos y coherentes con esa escala. Evitar pagos extravagantes que invaliden los precios y llenen la bolsa demasiado pronto.
 - El gasto debe ofrecer alternativas útiles: comprar pociones y otros consumibles para la próxima salida, ahorrar para equipo nuevo o invertir en reparar una pieza desgastada. Ninguna opción debería ser siempre la compra correcta.
 - La tienda debe ofrecer equipo como una decisión de mejora o especialización, no como una escalera de reemplazo obligatorio en cada parada. La reparación permite conservar equipo valioso, pero su coste debe competir razonablemente con sustituirlo.
-- Evitar recompensas repetibles que permitan farmear oro indefinidamente. Priorizar pagos por completar objetivos, misiones o encargos; las fuentes recurrentes y sus límites se definirán al diseñar la progresión.
+- Evitar recompensas repetibles que permitan farmear oro indefinidamente. La recompensa de cierre de campaña exige jugar todas las misiones en orden; las fuentes recurrentes y sus límites se definirán al diseñar la progresión.
 - El balance debe considerar el ingreso neto a lo largo de varias misiones, no solo el precio individual: cuánto oro entra, cuánto se gasta en consumibles y reparaciones, y cuánto queda para equipo.
 
 #### Estado de implementación
 
-`CurrencySystem.gd` normaliza las carteras y realiza las conversiones; `CharacterData` puede recibir oro, plata o cobre, la tienda descuenta el valor equivalente en cobres y la UI presenta las tres denominaciones. Las carteras antiguas con solo `gold` se interpretan como oro y se normalizan al operar con ellas. Por ahora, el campo `price_gold` de `ItemDefinition` sigue expresado en oro entero; admitir precios definidos directamente en plata o cobre requiere ampliar el formato del catálogo. La persistencia de perfiles, las recompensas de misión y los costes de reparación todavía no están integrados.
+`CurrencySystem.gd` normaliza las carteras y realiza las conversiones; `CharacterData` puede recibir oro, plata o cobre, la tienda descuenta el valor equivalente en cobres y la UI presenta las tres denominaciones. Las carteras antiguas con solo `gold` se interpretan como oro y se normalizan al operar con ellas. Por ahora, el campo `price_gold` de `ItemDefinition` sigue expresado en oro entero; admitir precios definidos directamente en plata o cobre requiere ampliar el formato del catálogo. La persistencia de perfiles está implementada. La única recompensa integrada es el cierre de campaña: `CampaignDefinition.completion_reward_gold` (100 oro provisional en `last_bastion`) se anuncia en el pergamino de campaña y se abona a la cartera del personaje jugable al completar la última misión, sin pagos por nivel ni costes de reparación. `GameState.campaign_missions_completed` solo avanza cuando la misión ganada es la siguiente por orden, y empezar la campaña por la primera misión reinicia el contador; por eso saltarse un nivel no permite cobrar y repetir la campaña entera vuelve a pagar. Las fuentes recurrentes y el límite anti-farm de la lista anterior quedan pendientes de la progresión.
 
 Los precios, pagos, costes de reparación, disponibilidad de consumibles y posibles límites de recompensa siguen pendientes de balance. La conversión entre denominaciones sí es fija; no se fija todavía una tabla económica completa ni una regla de bancarrota. El jugador debe sentir que el oro importa y que hay que elegir, sin que el mantenimiento se convierta en un castigo inevitable.
 
@@ -1264,7 +1264,7 @@ Contiene su identidad, escena, estadísticas, equipo, habilidades, comportamient
 
 **Definición del encuentro**
 
-Contiene la referencia al jefe, las fases, la composición de enemigos, las condiciones de activación, los eventos, las condiciones de victoria o fracaso y las recompensas.
+Contiene la referencia al jefe, las fases, la composición de enemigos, las condiciones de activación, los eventos y las condiciones de victoria o fracaso.
 
 **Instancia del encuentro en el mapa**
 

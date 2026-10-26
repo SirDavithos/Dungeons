@@ -57,15 +57,13 @@ func get_inventory_system() -> InventorySystem:
 	return inventory_system
 
 func notify_inventory_changed() -> void:
-	if not _is_selected_character_active():
+	# Mantiene activo el personaje administrado (jugador o bot del lobby): el
+	# cofre que se acaba de modificar es el de ese perfil.
+	if active_character_slot < 0:
 		if not activate_selected_character():
 			return
 	_store_active_inventory()
 	inventory_changed.emit()
-
-func _is_selected_character_active() -> bool:
-	var game_state = get_node_or_null("/root/GameState")
-	return game_state != null and game_state.selected_character_slot == active_character_slot
 
 func _create_initial_inventory(character: Dictionary) -> InventorySystem:
 	var kit_path := str(character.get("starting_kit_path", ""))

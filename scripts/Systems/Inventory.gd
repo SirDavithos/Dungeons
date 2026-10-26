@@ -30,10 +30,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller != null:
-		var game_state = get_node_or_null("/root/GameState")
-		if game_state != null and game_state.selected_character_slot >= 0:
-			if not controller.activate_selected_character():
-				push_error("Cannot open inventory: selected character inventory could not be activated.")
+		var managed_slot := RpgScreenStyle.get_managed_character_slot()
+		if managed_slot >= 0:
+			if not controller.activate_character(managed_slot):
+				push_error("Cannot open inventory: the managed character inventory could not be activated.")
 				return
 		inventory_system = controller.get_inventory_system()
 		if not controller.inventory_changed.is_connected(_refresh):
@@ -152,7 +152,7 @@ func _refresh() -> void:
 			inventory_system.get_chest_weight(),
 			inventory_system.chest_weight_limit,
 		]
-	var balance = RpgScreenStyle.get_selected_character()
+	var balance = RpgScreenStyle.get_managed_character()
 	gold_label.text = tr("UI_CURRENCY_BALANCE") % [
 		int(balance.get("gold", 0)),
 		int(balance.get("silver", 0)),

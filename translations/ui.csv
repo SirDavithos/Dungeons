@@ -158,6 +158,7 @@ UI_RETRY_MISSION,Retry mission,Reintentar misión
 UI_RETURN_TO_LOBBY,Return to lobby,Volver al lobby
 UI_NEXT_LEVEL,Next level,Siguiente nivel
 UI_MISSION_COMPLETED,Mission completed,Misión completada
+UI_CAMPAIGN_REWARD,Reward for completing the campaign: %d gold,Recompensa al completar la campaña: %d oro
 UI_DEFEAT,Defeat,Derrota
 UI_DEFEAT_INVADERS,Defeat the invaders,Derrota a los invasores
 UI_WAVE,Wave,Oleada

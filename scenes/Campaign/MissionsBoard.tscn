@@ -169,6 +169,13 @@ theme_override_font_sizes/font_size = 17
 text = "Descripción de la campaña."
 autowrap_mode = 3
 
+[node name="RewardLabel" type="Label" parent="DetailLayer/Center/Parchment/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.42, 0.28, 0.06, 1)
+theme_override_font_sizes/font_size = 16
+text = "Recompensa al completar la campaña: %d oro"
+
 [node name="LevelsTitle" type="Label" parent="DetailLayer/Center/Parchment/Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2

@@ -1,5 +1,7 @@
 extends Control
 
+const GraphicsSettingsScript = preload("res://scripts/Menu/GraphicsSettings.gd")
+
 @onready var start_button: Button = %StartButton
 @onready var multiplayer_button: Button = %MultiplayerButton
 @onready var settings_button: Button = %SettingsButton
@@ -9,6 +11,7 @@ extends Control
 @onready var subtitle_label: Label = $Content/Center/Panel/Margin/VBox/Subtitle
 
 func _ready() -> void:
+	GraphicsSettingsScript.apply_saved_settings()
 	var audio_manager = get_node_or_null("/root/AudioManager")
 	if audio_manager != null and audio_manager.has_method("play_music"):
 		audio_manager.play_music("res://extras/music/th06_01.wav")

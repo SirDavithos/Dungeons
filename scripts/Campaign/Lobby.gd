@@ -24,6 +24,10 @@ var preset_bots: Array = [
 
 func _ready() -> void:
 	_cleanup_room_in_solo_mode()
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state != null:
+		# Entrar al lobby siempre devuelve las pantallas al personaje jugable.
+		game_state.managed_character_slot = -1
 	var audio_manager = get_node_or_null("/root/AudioManager")
 	if audio_manager != null and audio_manager.has_method("play_music"):
 		audio_manager.play_music("res://extras/music/th06_01.wav")
@@ -93,7 +97,6 @@ func _init_slots() -> void:
 	var game_state = get_node_or_null("/root/GameState")
 	var room_manager = get_node_or_null("/root/RoomManager")
 	if _is_online_room():
-		var bot_character_slots: Array[int] = [-1, -1, -1]
 		for party_slot_index in range(4):
 			var party_slot: Dictionary = room_manager.party_slots[party_slot_index] if party_slot_index < room_manager.party_slots.size() else {"state": "closed"}
 			var state := str(party_slot.get("state", "closed"))
@@ -114,7 +117,6 @@ func _init_slots() -> void:
 				var bot_data: Dictionary = party_slot.get("character_data", {})
 				var archetype := str(bot_data.get("archetype", ""))
 				var source_slot := int(party_slot.get("source_slot", -1))
-				bot_character_slots[party_slot_index - 1] = source_slot
 				slot_data.append({
 					"state": "bot",
 					"slot_status": "bot",
@@ -140,15 +142,12 @@ func _init_slots() -> void:
 					"bot_custom": false,
 					"is_room_creator": false,
 				})
-		if game_state != null:
-			game_state.lobby_bot_slots = bot_character_slots
 		return
 
 	var host_name = ""
-	if game_state != null:
-		game_state.lobby_bot_slots.clear()
-		if game_state.selected_character_slot >= 0:
-			host_name = game_state.selected_character_name
+	var manager = get_node_or_null("/root/CharacterManager")
+	if game_state != null and game_state.selected_character_slot >= 0:
+		host_name = game_state.selected_character_name
 
 	for index in range(4):
 		if index == 0:
@@ -162,16 +161,56 @@ func _init_slots() -> void:
 				"bot_custom": true,
 				"is_room_creator": true,
 			})
-		else:
-			slot_data.append({
-				"state": "empty",
-				"slot_status": "open",
-				"bot_name": "",
-				"bot_role_key": "",
-				"bot_stats": {},
-				"bot_custom": false,
-				"is_room_creator": false,
-			})
+			continue
+		var source_slot := -1
+		var closed := false
+		if game_state != null:
+			source_slot = game_state.get_lobby_bot_source(index)
+			closed = game_state.is_lobby_slot_closed(index)
+			if source_slot == game_state.selected_character_slot:
+				source_slot = -1
+		var bot_data = manager.get_character(source_slot) if manager != null else null
+		if source_slot >= 0 and bot_data != null:
+			slot_data.append(_make_bot_slot_data(source_slot, bot_data))
+			continue
+		if game_state != null and source_slot >= 0:
+			# El perfil guardado ya no existe: liberar la ranura en vez de
+			# dejar un bot fantasma que no se puede administrar.
+			game_state.set_lobby_bot_source(index, -1)
+			_save_lobby_state()
+		slot_data.append({
+			"state": "empty",
+			"slot_status": "closed" if closed else "open",
+			"bot_name": "",
+			"bot_role_key": "",
+			"bot_stats": {},
+			"bot_custom": false,
+			"is_room_creator": false,
+		})
+
+func _make_bot_slot_data(source_slot: int, data: Dictionary) -> Dictionary:
+	var effective := TalentCatalog.effective_stats(data)
+	return {
+		"state": "bot",
+		"slot_status": "bot",
+		"bot_name": str(data.get("name", tr("UI_CHARACTER"))),
+		"bot_role_key": _archetype_translation_key(str(data.get("archetype", ""))),
+		"bot_stats": {
+			"health": effective.get("max_health", 100),
+			"resistance": effective.get("resistance", 10),
+			"power": effective.get("power", 10),
+		},
+		"bot_custom": true,
+		"bot_source_slot": source_slot,
+		"is_room_creator": false,
+	}
+
+func _save_lobby_state() -> void:
+	if _is_online_room():
+		return
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state != null:
+		game_state.save_game_progress()
 
 func _refresh_slots() -> void:
 	for child in slot_container.get_children():
@@ -280,16 +319,24 @@ func _refresh_slots() -> void:
 func _on_slot_option_selected(slot_index: int, selected_index: int, option_button: OptionButton) -> void:
 	if slot_index == 0:
 		return
+	var game_state = get_node_or_null("/root/GameState")
 	var slot = slot_data[slot_index]
 	if selected_index == 0:
 		slot["state"] = "empty"
 		slot["slot_status"] = "open"
+		if game_state != null and not _is_online_room():
+			game_state.set_lobby_bot_source(slot_index, -1)
+			game_state.set_lobby_slot_closed(slot_index, false)
+		_save_lobby_state()
 		_sync_online_bot_slots()
 		_refresh_slots()
 		return
 	if selected_index == 1:
 		slot["state"] = "empty"
 		slot["slot_status"] = "closed"
+		if game_state != null and not _is_online_room():
+			game_state.set_lobby_slot_closed(slot_index, true)
+		_save_lobby_state()
 		_sync_online_bot_slots()
 		_refresh_slots()
 		return
@@ -303,13 +350,11 @@ func _get_available_bot_characters() -> Array:
 	var game_state = get_node_or_null("/root/GameState")
 	if manager == null:
 		return []
-	
-	var used_slots: Array = []
-	if game_state != null:
-		used_slots = game_state.lobby_bot_slots.duplicate()
-		if game_state.selected_character_slot >= 0:
-			if not used_slots.has(game_state.selected_character_slot):
-				used_slots.append(game_state.selected_character_slot)
+
+	var used_slots := _used_bot_sources()
+	if game_state != null and game_state.selected_character_slot >= 0:
+		if not used_slots.has(game_state.selected_character_slot):
+			used_slots.append(game_state.selected_character_slot)
 
 	var available: Array = []
 	for index in range(manager.MAX_SLOTS):
@@ -318,47 +363,48 @@ func _get_available_bot_characters() -> Array:
 			available.append({"slot": index, "data": data})
 	return available
 
+## Perfiles que ya ocupan una ranura de bot en el lobby visible. Se lee de
+## `slot_data` para que la comprobación valga en modo local y en una sala
+## online, donde los bots del anfitrión viven en `RoomManager.party_slots`.
+func _used_bot_sources() -> Array:
+	var used: Array = []
+	for party_slot_index in range(1, slot_data.size()):
+		var slot: Dictionary = slot_data[party_slot_index]
+		if str(slot.get("state", "")) != "bot":
+			continue
+		var source_slot := int(slot.get("bot_source_slot", -1))
+		if source_slot >= 0:
+			used.append(source_slot)
+	return used
+
 func _add_bot(slot_index: int, source_slot: int = -1) -> void:
 	if slot_index == 0:
 		return
 	var game_state = get_node_or_null("/root/GameState")
 	var manager = get_node_or_null("/root/CharacterManager")
-	
-	if game_state != null and source_slot >= 0 and source_slot in game_state.lobby_bot_slots:
+
+	if source_slot >= 0 and source_slot in _used_bot_sources():
 		print("Personaje ya añadido al lobby.")
 		return
-		
-	var selected_name = tr("UI_GUARD") if game_state == null else game_state.selected_character_name
-	var preset = preset_bots[slot_index % preset_bots.size()]
 
 	var slot = slot_data[slot_index]
-	if game_state != null:
-		if game_state.lobby_bot_slots.size() < 3:
-			while game_state.lobby_bot_slots.size() < 3:
-				game_state.lobby_bot_slots.append(-1)
-		if source_slot >= 0:
-			game_state.lobby_bot_slots[slot_index - 1] = source_slot
-		else:
-			game_state.lobby_bot_slots[slot_index - 1] = -1
-
 	if source_slot >= 0 and manager != null:
 		var data = manager.get_character(source_slot)
 		if data != null:
-			var effective := TalentCatalog.effective_stats(data)
-			slot["bot_name"] = data.get("name", tr("UI_CHARACTER"))
-			slot.erase("bot_name_key")
-			slot["bot_role_key"] = _archetype_translation_key(str(data.get("archetype", "")))
-			slot["bot_stats"] = {
-				"health": effective.get("max_health", 100),
-				"resistance": effective.get("resistance", 10),
-				"power": effective.get("power", 10),
-			}
-			slot["bot_source_slot"] = source_slot
-			slot["bot_custom"] = true
-			slot["state"] = "bot"
-			slot["slot_status"] = "bot"
+			slot_data[slot_index] = _make_bot_slot_data(source_slot, data)
+			if game_state != null and not _is_online_room():
+				game_state.set_lobby_bot_source(slot_index, source_slot)
+			_save_lobby_state()
 			_sync_online_bot_slots()
 			return
+
+	# Respaldo para perfiles ausentes: bot prediseñado sin perfil asociado. No
+	# se persiste, porque no hay un personaje guardado que restaurar.
+	var selected_name = tr("UI_GUARD") if game_state == null else game_state.selected_character_name
+	var preset = preset_bots[slot_index % preset_bots.size()]
+	if game_state != null and not _is_online_room():
+		game_state.set_lobby_bot_source(slot_index, -1)
+		game_state.set_lobby_slot_closed(slot_index, false)
 	if game_state != null and game_state.selected_character_slot >= 0 and selected_name != "":
 		slot["bot_name"] = selected_name
 		slot.erase("bot_name_key")
@@ -373,6 +419,7 @@ func _add_bot(slot_index: int, source_slot: int = -1) -> void:
 		slot["bot_custom"] = false
 	slot["state"] = "bot"
 	slot["slot_status"] = "bot"
+	_save_lobby_state()
 	_sync_online_bot_slots()
 
 func _sync_online_bot_slots() -> void:
@@ -400,12 +447,21 @@ func _sync_online_bot_slots() -> void:
 
 func _on_manage_bot(slot_index: int) -> void:
 	var slot = slot_data[slot_index]
+	var game_state = get_node_or_null("/root/GameState")
 	if slot_index == 0:
+		if game_state != null:
+			game_state.managed_character_slot = -1
 		get_tree().change_scene_to_file("res://scenes/Character/CharacterSelect.tscn")
 		return
 	if not slot["bot_custom"]:
 		print("Este bot es prediseñado y no puede modificarse.")
 		return
+	var source_slot := int(slot.get("bot_source_slot", -1))
+	if source_slot < 0:
+		push_error("No se puede administrar el bot '%s': no tiene perfil asociado." % slot.get("bot_name", ""))
+		return
+	if game_state != null:
+		game_state.managed_character_slot = source_slot
 	print("Administrar personaje del bot: %s" % slot["bot_name"])
 	get_tree().change_scene_to_file("res://scenes/Character/CharacterSheet.tscn")
 
@@ -416,9 +472,9 @@ func _on_remove_bot(slot_index: int) -> void:
 	if _is_online_room() and not room_manager.is_host:
 		return
 	var game_state = get_node_or_null("/root/GameState")
-	var lobby_slot_index = slot_index - 1
-	if game_state != null and lobby_slot_index >= 0 and lobby_slot_index < game_state.lobby_bot_slots.size():
-		game_state.lobby_bot_slots[lobby_slot_index] = -1
+	if game_state != null and not _is_online_room():
+		game_state.set_lobby_bot_source(slot_index, -1)
+		game_state.set_lobby_slot_closed(slot_index, false)
 	slot_data[slot_index] = {
 		"state": "empty",
 		"slot_status": "open",
@@ -428,10 +484,14 @@ func _on_remove_bot(slot_index: int) -> void:
 		"bot_custom": false,
 		"is_room_creator": false,
 	}
+	_save_lobby_state()
 	_sync_online_bot_slots()
 	_refresh_slots()
 
 func _on_character_pressed() -> void:
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state != null:
+		game_state.managed_character_slot = -1
 	get_tree().change_scene_to_file("res://scenes/Character/CharacterSheet.tscn")
 
 func _on_inventory_pressed() -> void:

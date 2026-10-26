@@ -26,7 +26,7 @@ var selected_talent_id: String = ""
 var respec_dialog: ConfirmationDialog
 
 func _ready() -> void:
-	character = RpgScreenStyle.get_selected_character()
+	character = RpgScreenStyle.get_managed_character()
 	if character.is_empty():
 		push_error("TalentTree: no hay personaje seleccionado.")
 		get_tree().change_scene_to_file("res://scenes/Character/CharacterSelect.tscn")
@@ -73,8 +73,9 @@ func _apply_language_labels() -> void:
 	shared_title.text = tr("UI_TALENT_SHARED_TITLE")
 	unlock_button.text = tr("UI_TALENT_UNLOCK")
 	back_button.text = tr("UI_TALENT_BACK")
-	back_button.disabled = not TalentCatalogSystem.has_root(character)
-	if back_button.disabled:
+	var requires_root := _requires_root_talent()
+	back_button.disabled = requires_root
+	if requires_root:
 		status_label.text = tr("UI_TALENT_ROOT_HINT")
 	elif status_label.text.is_empty():
 		status_label.text = ""
@@ -207,7 +208,7 @@ func _grant_starting_kit(definition: TalentDefinition) -> void:
 		return
 	# Activar antes de fijar la ruta: si el controlador crea el inventario con
 	# starting_kit_path ya escrito, el kit se aplicaría dos veces.
-	if not controller.activate_character(int(game_state.selected_character_slot)):
+	if not controller.activate_character(RpgScreenStyle.get_managed_character_slot()):
 		push_error("TalentTree: no se pudo activar el inventario del personaje.")
 		return
 	character["starting_kit_path"] = definition.starting_kit.resource_path
@@ -253,10 +254,15 @@ func _on_respec_confirmed() -> void:
 	_refresh()
 
 func _on_back_pressed() -> void:
-	if not TalentCatalogSystem.has_root(character):
+	if _requires_root_talent():
 		status_label.text = tr("UI_TALENT_ROOT_HINT")
 		return
 	get_tree().change_scene_to_file("res://scenes/Campaign/Lobby.tscn")
+
+## La raíz es obligatoria para el personaje jugable, pero un bot administrado
+## desde el lobby puede salir sin elegirla.
+func _requires_root_talent() -> bool:
+	return not TalentCatalogSystem.has_root(character) and not RpgScreenStyle.is_managing_other_character()
 
 func _focus_first_node() -> void:
 	call_deferred("_focus_first_node_deferred")

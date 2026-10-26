@@ -8,3 +8,4 @@ id = &"last_bastion"
 name_key = "UI_CAMPAIGN_LAST_BASTION"
 description_key = "UI_CAMPAIGN_LAST_BASTION_DESCRIPTION"
 missions = Array[StringName]([&"bastion", &"gharok", &"temple"])
+completion_reward_gold = 100

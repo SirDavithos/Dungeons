@@ -89,44 +89,55 @@ func _on_apply_pressed() -> void:
 
 	var selected_mode = WINDOW_MODE_VALUES[window_mode_button.selected]
 	game_state.window_mode = selected_mode
-	# El modo se aplica antes que la resolución: cambiar el tamaño mientras la
-	# ventana sigue en pantalla completa deja el viewport con un tamaño que no
-	# coincide con la ventana al volver al modo ventana.
-	_apply_window_mode(selected_mode)
-	if selected_mode != "Pantalla completa":
-		_apply_resolution(selected_resolution)
-	_apply_quality(selected_quality)
+	apply_settings(selected_quality, selected_resolution, selected_mode)
+	game_state.save_settings()
 
 	print("Configuración gráfica aplicada: %s | %s | %s" % [selected_quality, selected_resolution, selected_mode])
 
-func _apply_quality(selected_quality: String) -> void:
-	var viewport = get_viewport()
-	if viewport != null:
-		match selected_quality:
-			"Bajo":
-				RenderingServer.viewport_set_use_debanding(viewport, false)
-				Engine.max_fps = 60
-			"Medio":
-				RenderingServer.viewport_set_use_debanding(viewport, false)
-				Engine.max_fps = 75
-			"Alto":
-				RenderingServer.viewport_set_use_debanding(viewport, true)
-				Engine.max_fps = 120
-			_:
-				RenderingServer.viewport_set_use_debanding(viewport, false)
-				Engine.max_fps = 60
-	else:
-		match selected_quality:
-			"Bajo":
-				Engine.max_fps = 60
-			"Medio":
-				Engine.max_fps = 75
-			"Alto":
-				Engine.max_fps = 120
-			_:
-				Engine.max_fps = 60
+## Aplica una combinación completa. El orden importa: cambiar el tamaño mientras
+## la ventana sigue en pantalla completa deja el viewport con un tamaño que no
+## coincide con la ventana al volver al modo ventana.
+static func apply_settings(quality: String, resolution: String, mode: String) -> void:
+	apply_window_mode(mode)
+	if mode != "Pantalla completa":
+		apply_resolution(resolution)
+	apply_quality(quality)
 
-func _apply_resolution(resolution_text: String) -> void:
+## Reaplica los ajustes guardados al arrancar el juego.
+static func apply_saved_settings() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var game_state = tree.root.get_node_or_null("GameState") if tree != null and tree.root != null else null
+	if game_state == null:
+		return
+	apply_settings(
+		str(game_state.graphics_quality),
+		str(game_state.window_resolution),
+		str(game_state.window_mode)
+	)
+
+static func apply_quality(selected_quality: String) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var root_viewport: Viewport = tree.root if tree != null else null
+	match selected_quality:
+		"Bajo":
+			_set_debanding(root_viewport, false)
+			Engine.max_fps = 60
+		"Medio":
+			_set_debanding(root_viewport, false)
+			Engine.max_fps = 75
+		"Alto":
+			_set_debanding(root_viewport, true)
+			Engine.max_fps = 120
+		_:
+			_set_debanding(root_viewport, false)
+			Engine.max_fps = 60
+
+static func _set_debanding(viewport: Viewport, enabled: bool) -> void:
+	if viewport == null:
+		return
+	RenderingServer.viewport_set_use_debanding(viewport.get_viewport_rid(), enabled)
+
+static func apply_resolution(resolution_text: String) -> void:
 	var parts = resolution_text.split("x")
 	if parts.size() != 2:
 		return
@@ -146,7 +157,7 @@ func _apply_resolution(resolution_text: String) -> void:
 	var centered = usable.position + (usable.size - window_size) / 2
 	DisplayServer.window_set_position(Vector2i(maxi(centered.x, usable.position.x), maxi(centered.y, usable.position.y)))
 
-func _apply_window_mode(mode_name: String) -> void:
+static func apply_window_mode(mode_name: String) -> void:
 	match mode_name:
 		"Ventana":
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)

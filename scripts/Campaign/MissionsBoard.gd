@@ -31,6 +31,7 @@ const ROMAN_SYMBOLS: Array[String] = ["M", "CM", "D", "CD", "C", "XC", "L", "XL"
 @onready var parchment: PanelContainer = %Parchment
 @onready var campaign_title_label: Label = %CampaignTitle
 @onready var campaign_description_label: Label = %CampaignDescription
+@onready var reward_label: Label = %RewardLabel
 @onready var levels_title_label: Label = %LevelsTitle
 @onready var levels_row: HBoxContainer = %LevelsRow
 @onready var level_name_label: Label = %LevelName
@@ -186,6 +187,8 @@ func _refresh_detail() -> void:
 		return
 	campaign_title_label.text = CampaignCatalogSystem.campaign_name(_selected_campaign)
 	campaign_description_label.text = CampaignCatalogSystem.campaign_description(_selected_campaign)
+	reward_label.text = tr("UI_CAMPAIGN_REWARD") % _selected_campaign.completion_reward_gold
+	reward_label.visible = _selected_campaign.completion_reward_gold > 0
 	_rebuild_levels()
 	_rebuild_difficulties()
 

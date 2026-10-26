@@ -37,7 +37,9 @@ var microphone_status_key: String = "UI_MIC_STATUS_READY"
 var microphone_status_value: int = 0
 
 func _ready() -> void:
-	_ensure_audio_buses()
+	var audio_manager = get_node_or_null("/root/AudioManager")
+	if audio_manager != null:
+		audio_manager.ensure_buses()
 	_populate_microphone_devices()
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null:
@@ -96,20 +98,25 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		_on_back_pressed()
 
-func _ensure_audio_buses() -> void:
-	var required_buses = ["Master", "Music", "SFX", "Microphone"]
-	for bus_name in required_buses:
-		if AudioServer.get_bus_index(bus_name) == -1:
-			AudioServer.add_bus()
-			AudioServer.set_bus_name(AudioServer.get_bus_count() - 1, bus_name)
-			if bus_name == "Master":
-				AudioServer.set_bus_volume_db(AudioServer.get_bus_count() - 1, 0.0)
-			if bus_name == "Music":
-				AudioServer.set_bus_volume_db(AudioServer.get_bus_count() - 1, -3.0)
-			if bus_name == "SFX":
-				AudioServer.set_bus_volume_db(AudioServer.get_bus_count() - 1, 0.0)
-			if bus_name == "Microphone":
-				AudioServer.set_bus_volume_db(AudioServer.get_bus_count() - 1, -6.0)
+func _apply_microphone_state() -> void:
+	var audio_manager = get_node_or_null("/root/AudioManager")
+	if audio_manager == null:
+		return
+	audio_manager.set_microphone_enabled(microphone_enabled_check.button_pressed)
+	if microphone_enabled_check.button_pressed:
+		audio_manager.set_bus_volume_percent("Microphone", microphone_slider.value)
+
+func _apply_bus_volume(bus_name: String, value: float) -> void:
+	var audio_manager = get_node_or_null("/root/AudioManager")
+	if audio_manager == null:
+		return
+	audio_manager.set_bus_volume_percent(bus_name, value)
+
+func _on_back_pressed() -> void:
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state != null:
+		game_state.save_settings()
+	get_tree().change_scene_to_file("res://scenes/Settings/Settings.tscn")
 
 func _populate_microphone_devices() -> void:
 	var selected_device = "Predeterminado"
@@ -202,25 +209,3 @@ func _refresh_microphone_status() -> void:
 		_:
 			microphone_status_label.text = tr(microphone_status_key)
 
-func _apply_microphone_state() -> void:
-	var bus_index = AudioServer.get_bus_index("Microphone")
-	if bus_index == -1:
-		return
-	var enabled = microphone_enabled_check.button_pressed
-	AudioServer.set_bus_mute(bus_index, not enabled)
-	if enabled:
-		_apply_bus_volume("Microphone", microphone_slider.value)
-	else:
-		AudioServer.set_bus_volume_db(bus_index, -80.0)
-
-func _apply_bus_volume(bus_name: String, value: float) -> void:
-	var bus_index = AudioServer.get_bus_index(bus_name)
-	if bus_index == -1:
-		return
-	var normalized = clamp(value / 100.0, 0.0, 1.0)
-	var volume_db = linear_to_db(normalized)
-	AudioServer.set_bus_volume_db(bus_index, volume_db)
-	AudioServer.set_bus_mute(bus_index, normalized <= 0.0)
-
-func _on_back_pressed() -> void:
-	get_tree().change_scene_to_file("res://scenes/Settings/Settings.tscn")
