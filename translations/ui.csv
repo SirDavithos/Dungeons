@@ -566,18 +566,13 @@ UI_TALENT_PICARO_SIGILO,Stealth,Sigilo
 UI_TALENT_PICARO_SIGILO_DESC,Increases movement speed by 8%.,Aumenta la velocidad de movimiento un 8%.
 UI_TALENT_PICARO_OPORTUNISTA,Opportunist,Oportunista
 UI_TALENT_PICARO_OPORTUNISTA_DESC,Increases damage dealt from behind by 15%.,Aumenta un 15% el daño al atacar por la espalda.
-UI_TALENT_TREE_TITLE,Talent tree,Árbol de talentos
-UI_TALENT_LEVEL,Level %d,Nivel %d
-UI_TALENT_POINTS,Talent points: %d,Puntos de talento: %d
-UI_TALENT_UNLOCK,Learn talent,Aprender talento
 UI_TALENT_SELECT_HINT,Select a talent to see its details.,Selecciona un talento para ver sus detalles.
 UI_TALENT_SHARED_TITLE,Common talents,Talentos comunes
-UI_TALENT_TREE_HEADER,Tree: %s,Rama: %s
 UI_TALENT_ROOT_KIT,Starting equipment:,Equipo inicial:
 UI_TALENT_ROOT_HINT,Choose your root talent to receive your starting equipment.,Elige tu talento raíz para recibir tu equipo inicial.
 UI_TALENT_UNKNOWN,Unknown talent.,Talento desconocido.
 UI_TALENT_ALREADY_OWNED,Already learned.,Ya aprendido.
-UI_TALENT_WRONG_TREE,Belongs to another tree.,Pertenece a otra rama.
+UI_TALENT_ROOT_ALREADY_CHOSEN,You already chose your class root.,Ya elegiste la raíz de tu clase.
 UI_TALENT_LEVEL_REQUIRED,Requires level %d.,Requiere nivel %d.
 UI_TALENT_REQUIRES,Requires %s.,Requiere %s.
 UI_NO_TALENT_POINTS,No talent points available.,No hay puntos de talento disponibles.
@@ -595,15 +590,24 @@ UI_TALENT_LABEL_RANGED,ranged damage,daño a distancia
 UI_TALENT_LABEL_MAGIC,magic damage,daño mágico
 UI_TALENT_LABEL_BACKSTAB,backstab damage,daño por la espalda
 UI_TALENT_LABEL_SPEED,movement speed,velocidad de movimiento
-UI_TALENT_OWNED,Learned,Aprendido
 UI_TALENT_COST,Cost: 1 point,Coste: 1 punto
-UI_TALENT_RESPEC,Reset talents (%d gold),Reiniciar talentos (%d oro)
-UI_TALENT_RESPEC_CONFIRM,Refund every talent except the root for %d gold? The root and its equipment stay.,¿Devolver todos los talentos excepto la raíz por %d oro? La raíz y su equipo se conservan.
-UI_TALENT_RESPEC_NONE,There is nothing to reset.,No hay nada que reiniciar.
-UI_TALENT_RESPEC_GOLD,Not enough gold (needs %d).,No hay oro suficiente (faltan %d).
-UI_TALENT_BACK,Continue,Continuar
-UI_TALENTS_OPEN,Talents,Talentos
-UI_TALENT_STEP_HINT,Your branch defines your talent tree. At level 1 you choose its root talent and receive your starting equipment.,Tu rama define el árbol de talentos. En el nivel 1 eliges su talento raíz y recibes tu equipo inicial.
+UI_TALENT_NOT_OWNED,Not learned.,No aprendido.
+UI_TALENT_ROOT_PERMANENT,The root cannot be refunded.,La raíz no se puede devolver.
+UI_TALENT_REQUIRED_BY,Required by %s.,Lo requiere %s.
+UI_TALENT_CHOOSE_ROOT,Choose a root to define your class.,Elige una raíz para definir tu clase.
+UI_TALENT_DRAFT_HINT,Changes are applied when you save.,Los cambios se aplican al guardar.
+UI_TALENT_INPUT_HINT,Left-click: assign. Right-click: refund.,Clic izquierdo: asignar. Clic derecho: devolver.
+UI_TALENT_RESTORE,Restore,Restaurar
+UI_TALENT_RESET,Reset,Reiniciar
+UI_TALENT_RESET_CONFIRM,Discard unsaved talent changes?,¿Descartar los cambios de talentos sin guardar?
+UI_TALENT_SAVE,Save,Guardar
+UI_TALENT_SAVED,Talents saved.,Talentos guardados.
+UI_TALENT_DRAFT_DIRTY,Unsaved changes.,Cambios sin guardar.
+UI_TALENT_NO_CHANGES,There are no unsaved changes.,No hay cambios sin guardar.
+UI_TALENT_DISCARDED,Changes discarded.,Cambios descartados.
+UI_TALENT_RESTORE_DONE,Talents refunded: %d. Save to apply.,Talentos devueltos: %d. Guarda para aplicarlo.
+UI_TALENT_RESTORE_NONE,There are no talents to refund.,No hay talentos que devolver.
+UI_TALENT_SAVE_FIRST,Save or reset your changes before leaving.,Guarda o reinicia los cambios antes de salir.
 UI_NO_TALENTS,No talents learned.,Sin talentos aprendidos.
 UI_DAMAGE_TYPE_SLASHING,Slashing,Cortante
 UI_DAMAGE_TYPE_PIERCING,Piercing,Perforante

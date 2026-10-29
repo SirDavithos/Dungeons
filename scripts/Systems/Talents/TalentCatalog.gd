@@ -7,7 +7,6 @@ extends RefCounted
 
 const TALENTS_ROOT := "res://resources/talents"
 const TREES_ROOT := "res://resources/talents/trees"
-const RESPEC_GOLD_PER_POINT := 20
 
 const _STAT_LABEL_KEYS := {
 	"max_health": "UI_STAT_HEALTH_NAME",
@@ -135,8 +134,10 @@ static func get_unlock_block_reason(character: Dictionary, talent_id: String) ->
 	var unlocked := _unlocked_ids(character)
 	if talent_id in unlocked:
 		return _t("UI_TALENT_ALREADY_OWNED")
-	if not definition.is_shared() and definition.tree_id != str(character.get("talent_tree_id", "")):
-		return _t("UI_TALENT_WRONG_TREE")
+	# La raíz fija la clase y el kit, pero no oculta las demás ramas: sus nodos
+	# se bloquean solos si no se cumple `requires`. Solo la raíz de clase es única.
+	if definition.is_root() and has_root(character) and definition.tree_id != str(character.get("talent_tree_id", "")):
+		return _t("UI_TALENT_ROOT_ALREADY_CHOSEN")
 	if not has_root(character) and not definition.is_root():
 		return _t("UI_TALENT_ROOT_REQUIRED")
 	if int(character.get("level", 1)) < definition.min_level:
@@ -161,8 +162,88 @@ static func get_refundable_talents(character: Dictionary) -> Array[String]:
 			refundable.append(str(talent_id))
 	return refundable
 
-static func get_respec_cost(character: Dictionary) -> int:
-	return get_refundable_talents(character).size() * RESPEC_GOLD_PER_POINT
+## Motivo por el que un punto no puede devolverse. La raíz es permanente y un
+## talento del que cuelgan otros no se puede quitar sin romper la rama.
+static func get_refund_block_reason(character: Dictionary, talent_id: String) -> String:
+	var definition := get_definition(talent_id)
+	if definition == null:
+		return _t("UI_TALENT_UNKNOWN")
+	if not talent_id in _unlocked_ids(character):
+		return _t("UI_TALENT_NOT_OWNED")
+	if definition.is_root():
+		return _t("UI_TALENT_ROOT_PERMANENT")
+	for other_id in _unlocked_ids(character):
+		var other := get_definition(str(other_id))
+		if other != null and talent_id in other.requires:
+			return _t("UI_TALENT_REQUIRED_BY") % _t(other.name_key)
+	return ""
+
+static func sync_talent_points(character: Dictionary) -> void:
+	character["talent_points"] = maxi(0, int(character.get("level", 1)) - _unlocked_ids(character).size())
+
+static func unlock_talent(character: Dictionary, talent_id: String) -> bool:
+	if not can_unlock(character, talent_id):
+		return false
+	var definition := get_definition(talent_id)
+	var unlocked := _unlocked_ids(character)
+	unlocked.append(talent_id)
+	character["unlocked_talents"] = unlocked
+	if definition != null and definition.is_root():
+		character["talent_tree_id"] = definition.tree_id
+	sync_talent_points(character)
+	return true
+
+static func refund_talent(character: Dictionary, talent_id: String) -> bool:
+	if not get_refund_block_reason(character, talent_id).is_empty():
+		return false
+	var unlocked := _unlocked_ids(character)
+	unlocked.erase(talent_id)
+	character["unlocked_talents"] = unlocked
+	sync_talent_points(character)
+	return true
+
+## Devuelve todos los talentos no raíz del borrador. Devuelve cuántos quitó.
+static func respec_non_root(character: Dictionary) -> int:
+	var kept: Array = []
+	for talent_id in _unlocked_ids(character):
+		var definition := get_definition(str(talent_id))
+		if definition != null and definition.is_root():
+			kept.append(str(talent_id))
+	var removed := _unlocked_ids(character).size() - kept.size()
+	character["unlocked_talents"] = kept
+	sync_talent_points(character)
+	return removed
+
+## Texto de detalle compartido por la creación y la ficha.
+static func describe_talent(character: Dictionary, talent_id: String) -> String:
+	var definition := get_definition(talent_id)
+	if definition == null:
+		return _t("UI_TALENT_UNKNOWN")
+	var lines: PackedStringArray = [_t(definition.description_key)]
+	var bonus_text := describe_bonuses(definition.bonuses)
+	if not bonus_text.is_empty():
+		lines.append("")
+		lines.append(bonus_text)
+	if definition.is_root() and definition.starting_kit != null:
+		lines.append("")
+		lines.append(_t("UI_TALENT_ROOT_KIT"))
+		lines.append(_kit_description(definition.starting_kit))
+	lines.append("")
+	var reason := get_unlock_block_reason(character, talent_id)
+	lines.append(reason if not reason.is_empty() else _t("UI_TALENT_COST"))
+	return "\n".join(lines)
+
+static func _kit_description(starting_kit: StartingKit) -> String:
+	var names: PackedStringArray = []
+	for item_id in starting_kit.item_ids:
+		names.append(_item_name(str(item_id)))
+	for slot_name in starting_kit.equipped:
+		names.append(_item_name(str(starting_kit.equipped[slot_name])))
+	return ", ".join(names)
+
+static func _item_name(item_id: String) -> String:
+	var definition := ItemCatalog.get_definition(item_id)
+	return definition.get_display_name() if definition != null else item_id
 
 static func describe_bonuses(bonuses: Dictionary) -> String:
 	var lines: PackedStringArray = []

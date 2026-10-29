@@ -522,7 +522,7 @@ func _on_campaign_pressed() -> void:
 func _require_root_talent() -> bool:
 	if TalentCatalog.has_root(RpgScreenStyle.get_selected_character()):
 		return false
-	get_tree().change_scene_to_file("res://scenes/Character/TalentTree.tscn")
+	get_tree().change_scene_to_file("res://scenes/Character/CharacterSheet.tscn")
 	return true
 
 func _unhandled_input(event: InputEvent) -> void:

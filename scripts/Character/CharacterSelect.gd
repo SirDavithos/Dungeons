@@ -183,7 +183,7 @@ func _on_slot_selected(slot_index: int) -> void:
 		if game_state.current_mode == "multiplayer" and room_manager != null:
 			room_manager.update_local_player(slot_index, game_state.selected_character_name, data)
 		if not TalentCatalog.has_root(data):
-			get_tree().change_scene_to_file("res://scenes/Character/TalentTree.tscn")
+			get_tree().change_scene_to_file("res://scenes/Character/CharacterSheet.tscn")
 			return
 	else:
 		print("Seleccionado el personaje del slot %d" % (slot_index + 1))

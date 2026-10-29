@@ -57,12 +57,15 @@ var appearance_labels: Dictionary = {
 var current_step: int = 0
 var current_character: CharacterData = CharacterData.new()
 var uses_default_name: bool = true
+var talent_draft: Dictionary = {}
+var talent_tree_view: TalentTreeView
 
 func _ready() -> void:
 	current_character.name = tr("UI_NEW_ADVENTURER")
 	current_character.sex = "hombre"
 	current_character.set_race("humano")
 	current_character.set_archetype("físico")
+	_reset_talent_draft()
 
 	name_edit.text = current_character.name
 	name_edit.text_changed.connect(_on_name_changed)
@@ -116,6 +119,9 @@ func _on_previous_pressed() -> void:
 		update_step()
 
 func _on_next_pressed() -> void:
+	if current_step == 2 and not TalentCatalog.has_root(talent_draft):
+		description_label.text = tr("UI_TALENT_ROOT_HINT")
+		return
 	if current_step < 3:
 		current_step += 1
 		update_step()
@@ -132,6 +138,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func update_step() -> void:
 	previous_button.disabled = current_step == 0
 	next_button.visible = current_step < 3
+	next_button.disabled = false
 	save_button.visible = current_step == 3
 	name_edit.visible = current_step == 3
 	sex_option.visible = current_step == 3
@@ -152,6 +159,7 @@ func update_step() -> void:
 	_focus_first_option()
 
 func clear_options() -> void:
+	talent_tree_view = null
 	for child in options_box.get_children():
 		child.queue_free()
 
@@ -202,21 +210,27 @@ func build_archetype_step() -> void:
 
 func build_talent_step() -> void:
 	clear_options()
-	var tree_ids = current_character.get_available_talent_trees()
-	for tree_id in tree_ids:
-		var button = create_button(_talent_tree_name(tree_id), Color(0.32, 0.5, 0.7, 1.0), func(): _select_talent_tree(tree_id))
-		button.add_theme_font_size_override("font_size", 20)
-		if tree_id == current_character.talent_tree_id:
-			button.modulate = Color(0.55, 0.9, 0.55, 1.0)
-		options_box.add_child(button)
-
-	var tree_name = _talent_tree_name(current_character.talent_tree_id)
-	description_label.text = "%s\n\n%s\n\n%s" % [
-		tree_name,
-		_talent_tree_description(current_character.talent_tree_id),
-		tr("UI_TALENT_STEP_HINT"),
-	]
-	set_preview(tr("UI_TALENT_TREE_PREVIEW") % tree_name)
+	if str(talent_draft.get("archetype", "")) != current_character.archetype or str(talent_draft.get("race", "")) != current_character.race:
+		_reset_talent_draft()
+	var tree_ids: Array[String] = []
+	for tree_id in current_character.get_available_talent_trees():
+		tree_ids.append(str(tree_id))
+	talent_tree_view = TalentTreeView.new()
+	talent_tree_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	talent_tree_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	talent_tree_view.setup(talent_draft, tree_ids, true)
+	talent_tree_view.talent_focused.connect(_on_talent_focused)
+	talent_tree_view.draft_changed.connect(_on_talent_draft_changed)
+	talent_tree_view.status_message.connect(_on_talent_status)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.add_child(talent_tree_view)
+	options_box.add_child(scroll)
+	_update_talent_step_labels()
+	next_button.disabled = not TalentCatalog.has_root(talent_draft)
 
 func build_appearance_step() -> void:
 	clear_options()
@@ -299,24 +313,55 @@ func _change_appearance_value(key: String, delta: int) -> void:
 	build_appearance_step()
 
 func _select_race(race_key: String) -> void:
+	var previous_race := current_character.race
+	var previous_archetype := current_character.archetype
 	current_character.set_race(race_key)
+	if current_character.race != previous_race or current_character.archetype != previous_archetype:
+		_reset_talent_draft()
 	build_race_step()
 
 func _select_archetype(archetype_key: String) -> void:
+	var previous_archetype := current_character.archetype
 	current_character.set_archetype(archetype_key)
+	if current_character.archetype != previous_archetype:
+		_reset_talent_draft()
 	build_archetype_step()
 
-func _select_talent_tree(tree_id: String) -> void:
-	current_character.set_talent_tree(tree_id)
-	build_talent_step()
+func _reset_talent_draft() -> void:
+	talent_draft = current_character.to_dictionary()
+	TalentCatalog.sync_talent_points(talent_draft)
+	talent_draft["unlocked_talents"] = []
+	talent_draft["starting_kit_path"] = ""
+	talent_draft["starting_kit_applied"] = false
 
-func _talent_tree_name(tree_id: String) -> String:
-	return TalentCatalog.get_tree_name(tree_id)
+func _update_talent_step_labels() -> void:
+	var tree_id := str(talent_draft.get("talent_tree_id", ""))
+	var tree_name := TalentCatalog.get_tree_name(tree_id) if not tree_id.is_empty() else tr("UI_NO_TALENT_TREE")
+	var points := int(talent_draft.get("talent_points", 0))
+	var hint := tr("UI_TALENT_CHOOSE_ROOT") if not TalentCatalog.has_root(talent_draft) else tr("UI_TALENT_DRAFT_HINT")
+	description_label.text = "%s\n\n%s\n\n%s" % [
+		tree_name,
+		tr("UI_AVAILABLE_TALENT_POINTS") % points,
+		hint,
+	]
+	set_preview(tr("UI_TALENT_TREE_PREVIEW") % tree_name)
 
-func _talent_tree_description(tree_id: String) -> String:
-	return TalentCatalog.get_tree_description(tree_id)
+func _on_talent_focused(talent_id: String) -> void:
+	description_label.text = TalentCatalog.describe_talent(talent_draft, talent_id)
+
+func _on_talent_draft_changed() -> void:
+	next_button.disabled = not TalentCatalog.has_root(talent_draft)
+	_update_talent_step_labels()
+
+func _on_talent_status(message: String) -> void:
+	description_label.text = message
 
 func _on_save_pressed() -> void:
+	if not TalentCatalog.has_root(talent_draft):
+		current_step = 2
+		update_step()
+		description_label.text = tr("UI_TALENT_ROOT_HINT")
+		return
 	current_character.face = appearance_index["rostro"] + 1
 	current_character.skin_tone = appearance_index["piel"] + 1
 	current_character.hairstyle = appearance_index["peinado"] + 1
@@ -336,6 +381,13 @@ func _on_save_pressed() -> void:
 		slot_index = 0
 
 	var data = current_character.to_dictionary()
+	data["unlocked_talents"] = talent_draft.get("unlocked_talents", []).duplicate()
+	data["talent_points"] = int(talent_draft.get("talent_points", 0))
+	data["talent_tree_id"] = str(talent_draft.get("talent_tree_id", ""))
+	var root := TalentCatalog.get_root(str(data["talent_tree_id"]))
+	if root != null and root.starting_kit != null:
+		data["starting_kit_path"] = root.starting_kit.resource_path
+		data["starting_kit_applied"] = true
 	character_manager.add_character(slot_index, data)
 	get_tree().change_scene_to_file("res://scenes/Character/CharacterSelect.tscn")
 

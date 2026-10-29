@@ -641,14 +641,15 @@ El coste y la regeneración exactos, así como el efecto numérico de la falta d
 
 ### Talentos activos y pasivos
 
-El modelo implementado es data-driven. `TalentTreeDefinition` (un `.tres` por rama en `resources/talents/trees/`) declara su arquetipo dueño (`físico` o `mágico`), `id`, `name_key` y `description_key`. `TalentDefinition` (un `.tres` por nodo bajo `resources/talents/<rama>/` o `resources/talents/comun/`) declara `id`, `tree_id`, `tier` (0 = raíz), `min_level`, `requires`, `starting_kit` (solo la raíz) y `bonuses`. `TalentCatalog.gd` escanea y valida ambas carpetas; no hay ningún `match` por talento ni por rama.
+El modelo implementado es data-driven. `TalentTreeDefinition` (un `.tres` por rama en `resources/talents/trees/`) declara su arquetipo dueño (`físico` o `mágico`), `id`, `name_key` y `description_key`. `TalentDefinition` (un `.tres` por nodo bajo `resources/talents/<rama>/` o `resources/talents/comun/`) declara `id`, `tree_id`, `tier` (0 = raíz), `min_level`, `requires`, `starting_kit` (solo la raíz) y `bonuses`. `TalentCatalog.gd` escanea y valida ambas carpetas; no hay ningún `match` por talento ni por rama. La UI reutiliza `TalentTreeView.gd`: el paso 3 de creación y la ficha muestran las tres ramas del arquetipo en columnas; los comunes se dibujan como nodos sueltos en una columna aparte.
 
 Reglas actuales:
 
-- Seis ramas: arcano, elemental y sacerdote para mágico; arquero/cazador, pícaro y caballero para físico. Un personaje solo puede gastar puntos en la rama que eligió al crearse.
-- Un punto por nivel desde el nivel 1 (máximo 10). El primer punto solo puede ir a la raíz de la rama elegida; sin raíz, Lobby y Campaña redirigen a `TalentTree.tscn`.
-- La raíz es permanente y entrega el kit de clase una única vez (`starting_kit`). El kit no cambia; los personajes antiguos conservan su equipo. El respec devuelve los talentos no raíz a cambio de 20 oro por punto y nunca retira la raíz ni el kit.
-- Los talentos comunes (`tree_id` vacío) no tienen requisitos y solo piden un nivel mínimo; valen para cualquier rama.
+- Seis ramas: arcano, elemental y sacerdote para mágico; arquero/cazador, pícaro y caballero para físico. Dentro del arquetipo se ven las tres ramas, pero solo se puede aprender una raíz de clase; las raíces de las otras ramas quedan bloqueadas.
+- Un punto por nivel desde el nivel 1 (máximo 10). El primer punto solo puede ir a una raíz de clase, que fija `talent_tree_id`; sin raíz, Lobby y Campaña redirigen a `CharacterSheet.tscn`.
+- Las demás ramas no se ocultan: sus nodos se bloquean por sus propios `requires` (normalmente la raíz de esa rama). Los nodos sueltos sin `requires`, como los comunes, sí se pueden elegir una vez existe la raíz.
+- La raíz es permanente y entrega el kit de clase una única vez (`starting_kit`). El kit no cambia; los personajes antiguos conservan su equipo. El respec (`Restaurar`) devuelve gratis todos los talentos no raíz del borrador y nunca retira la raíz ni el kit. La ficha solo persiste al pulsar `Guardar`; `Reiniciar` descarta el borrador y vuelve al último estado guardado.
+- Los talentos comunes (`tree_id` vacío) no tienen requisitos y solo piden un nivel mínimo; valen para cualquier rama y se pueden elegir tras la raíz.
 - Los pasivos usan las claves de `TalentDefinition.BONUS_KEYS`: atributos planos (`max_health`, `max_mana`, `max_energy`, `resistance`, `power`, `agility`) y porcentajes sobre el valor base (`melee_damage_pct`, `ranged_damage_pct`, `magic_damage_pct`, `backstab_damage_pct`, `move_speed_pct`). Se aplican al calcular los stats efectivos, no mutando el guardado.
 - Para añadir un talento: crear su `.tres` con `id`, `name_key`, `description_key`, `tree_id`, `tier`, `min_level`, `requires` y `bonuses`; añadir las filas de texto a `translations/ui.csv` y regenerar con `--import`. Para añadir una rama: crear además su `TalentTreeDefinition` y una raíz con `starting_kit`. No hay que tocar código.
 

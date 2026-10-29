@@ -49,13 +49,13 @@ size_flags_vertical = 3
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 2.0
+size_flags_stretch_ratio = 3.0
 alignment = 1
 
 [node name="InfoPanel" type="Panel" parent="Content/VBox/MainRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(320, 0)
+custom_minimum_size = Vector2(220, 0)
 
 [node name="InfoVBox" type="VBoxContainer" parent="Content/VBox/MainRow/InfoPanel"]
 layout_mode = 1
