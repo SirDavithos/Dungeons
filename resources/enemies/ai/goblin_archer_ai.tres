@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="EnemyAIProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/Enemies/EnemyAIProfile.gd" id="1_ai"]
+
+[resource]
+script = ExtResource("1_ai")
+preferred_distance = 8.0
+retreat_distance = 5.0
+reposition_interval = 1.5
+reposition_speed_factor = 0.6

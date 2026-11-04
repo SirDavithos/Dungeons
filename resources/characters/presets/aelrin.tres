@@ -1,7 +1,6 @@
-[gd_resource type="Resource" script_class="CharacterPreset" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="CharacterPreset" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/Character/CharacterPreset.gd" id="1_preset"]
-[ext_resource type="Resource" path="res://resources/characters/kits/default_kit.tres" id="2_kit"]
 
 [resource]
 script = ExtResource("1_preset")
@@ -27,8 +26,3 @@ energy = 110
 resistance = 0
 power = 12
 agility = 18
-loadout = {
-"weapon_1_1": "weapon_staff_arcane",
-"weapon_2_1": "weapon_sword_short"
-}
-starting_kit = ExtResource("2_kit")

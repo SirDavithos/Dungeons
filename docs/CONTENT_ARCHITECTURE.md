@@ -255,7 +255,7 @@ El tablero de campañas (`scenes/Campaign/MissionsBoard.tscn`) se genera desde `
 
 ### Eventos reutilizables de nivel
 
-Una misión compone eventos configurados por datos (`event_id`, tipo, activador, fase, perfil de spawns, objetivo y condición de finalización). El controlador común administra transiciones entre fases y delega el spawn/resolución al runtime existente.
+Una misión compone eventos configurados por datos. Cada evento es un `LevelEventDefinition` (`.tres` en `resources/level_events/`) con su tipo, ids de enemigo, tamaño de oleada, tope de vivos y cadencia. Se coloca en la escena con un nodo `LevelEventTrigger`, que declara su `definition`, su `trigger_radius` y si arranca solo (`auto_start`). El trigger es de un solo uso y solo actúa en el anfitrión: volver a pasar no respawnea. El runtime común es `GoblinForestLevel.gd`: un `crescendo` spawnea `waves` oleadas y se apaga; un `gauntlet` no termina solo, pero nunca supera `max_alive` enemigos vivos y termina al ganar la misión. Los enemigos aparecen fuera del frustum de la cámara o tapados por geometría, nunca a la vista del equipo.
 
 #### Regla de clasificación del contenido
 
@@ -306,7 +306,7 @@ Esta separación permite combinar distintos eventos dentro de una misión y acti
 
 ### Primera campaña: “Rescate en el bosque goblin”
 
-La primera campaña será la vertical slice desarrollada como la campaña base, y no tendrá giro. Su regla es clara: “rescatar prisioneras atrapadas en un bosque lleno de goblins”.
+La primera campaña es la vertical slice desarrollada como la campaña base, y no tiene giro. Su regla es clara: “rescatar prisioneras atrapadas en un bosque lleno de goblins”. Los trasgos secuestraron a las mujeres del valle para un culto a un dragón antiguo: roban huevos de dragón y corrompen crías y adultos con un ritual. Ese contexto pertenece a la facción y al nivel, no a un giro: la campaña no añade una regla global ni un sistema aparte.
 
 #### Misiones
 
@@ -315,27 +315,38 @@ La primera campaña será la vertical slice desarrollada como la campaña base, 
   - Introducción al mapa y primeras oleadas.
   - Objetivo: abrir el camino y llegar al punto de entrada del bosque.
   - Ritmo: avance lento, presión baja, tutorial de combate y movimiento.
+  - Esqueleto actual: `scenes/Gameplay/GoblinForest/ArrivalToTheForest.tscn`, una oleada de 3 trasgos comunes.
 
-2. `entry_to_the_cave`
-  - Se entra a la cueva y aumenta la densidad de enemigos.
-  - Se añaden eventos tipo L4D: sostener oleadas, buscar una zona segura, avanzar a un punto de bloqueo.
+2. `occupied_ruins`
+  - Se cruzan unas ruinas antiguas ocupadas por el culto.
+  - Aparecen trasgos guerreros con escudo y sube la densidad de enemigos.
   - Se introducen los primeros objetos de búsqueda y pequeños payloads/recogida.
+  - Ritmo: dos oleadas de comunes y guerreros.
+  - Esqueleto actual: `scenes/Gameplay/GoblinForest/OccupiedRuins.tscn`.
 
-3. `ambush_deep_in_the_cave`
-  - El mapa se vuelve más cerrado y más tenso.
-  - Se mezclan oleadas infinitas hasta un punto de control con pequeños descansos a intervalos.
+3. `goblin_cave`
+  - Se entra a la cueva; el mapa se vuelve más cerrado y más tenso.
+  - Se mezclan guerreros y arqueros, y llegan los eventos tipo L4D: sostener oleadas, buscar una zona segura y avanzar a un punto de bloqueo.
   - Se añaden puzles de apertura, bloqueo de caminos y parkour corto para llegar a un punto clave.
-  - Los enemigos tienen más armadura y más coordinación.
+  - Ritmo: dos oleadas con las tres variantes comunes.
+  - Esqueleto actual: `scenes/Gameplay/GoblinForest/GoblinCave.tscn`.
 
 4. `prisoner_rescue`
   - Final de la campaña: se rescatan a las prisioneras y se evacúa por un segundo camino de salida.
   - El nivel final se desarrolla en una carreta de evacuación.
   - El objetivo central es traer a las prisioneras a la salida sin perder la carga ni romper el avance.
   - El rescate culmina en un evento `Climax / Escape`; los enemigos pesados de la secuencia se configuran como roles de amenaza de la facción goblin.
+  - Esqueleto actual: `scenes/Gameplay/GoblinForest/PrisonerRescue.tscn`, tres oleadas con las tres variantes.
+
+Las cuatro escenas comparten `scripts/Gameplay/GoblinForestLevel.gd` y usan una base plana de Terrain3D como suelo: los datos viven en `scenes/Gameplay/GoblinForest/terrain/<mission_id>/` y el recurso compartido en `resources/terrain/goblin_terrain_assets.tres`. Cada escena coloca sus `LevelEventTrigger` con los eventos de `resources/level_events/`; la geometría, los objetivos y el cierre de cada nivel se diseñan en la escena.
 
 ### Composición de misión
 
 La campaña coloca instancias de eventos reutilizables junto con segmentos de exploración, puzles, parkour, cobertura y secuencias de climax/holdout/gauntlet. Una misión puede encadenar, por ejemplo, un Scavenge con un Crescendo, sin convertir esa combinación en un giro de campaña.
+
+El recorrido de cada misión es de A a B, como en L4D: el nivel declara una entrada y una salida, y la victoria es llegar a la salida (o completar la evacuación), no limpiar una arena. Las oleadas, el Crescendo y el Gauntlet presionan o frenan el avance; solo el holdout detiene al equipo en una posición concreta.
+
+La salida funciona como refugio de L4D: es un `Area3D` con una caja editable (`MissionExit/Shape`) y la misión solo termina cuando el jugador (si sigue vivo) y todos los aliados no muertos están dentro. Un aliado derribado que ya está dentro cuenta como dentro; uno derribado fuera bloquea hasta que lo metan o muera. La comprobación es por posición, no por `overlaps_body`, porque el derribado lleva el colisionador desactivado. Un aliado derribado pierde 240 puntos de sangrado a 2 por segundo (dos minutos): los golpes que recibe también consumen ese depósito y, al llegar a 0, muere.
 
 Los “descansos” representan el cierre de un nivel o la transición final de la misión: permiten cambiar equipo, reparar armas, revisar inventario y preparar el siguiente tramo, pero no son una mecánica de juego activa dentro del segmento principal. La estructura del nivel se entiende como secuencia de segmentos y cierre del capítulo, no como giro global.
 
@@ -579,28 +590,24 @@ En el prototipo actual, los aliados pueden perseguir al enemigo vivo más cercan
 
 ### Ataques del prototipo
 
-El ataque principal usa `attack_range` y `attack_mode` del arma equipada. El alcance melee no es una constante: cada arma lo declara en su `.tres` y `Game._perform_attack()` elige el enemigo vivo más cercano dentro de ese valor (`_nearest_enemy(attack_range)`); si no hay ninguno, pero sí enemigos más lejos, el HUD muestra fuera de alcance. Los ataques a distancia eligen un objetivo vivo dentro del alcance y alineado con la dirección apuntada, aplican daño al impacto y muestran un proyectil breve. El coste solo se consume cuando existe un objetivo válido; el HUD muestra la munición del arco o el maná disponible del foco.
+El ataque principal usa `attack_range`, `attack_arc`, `max_targets` y `attack_mode` del arma equipada. La cara del jugador sigue la posición del ratón, no la dirección de movimiento, y el ataque no fija objetivo: el melee lanza un cono horizontal de radio `attack_range` y apertura `attack_arc`, y daña hasta `max_targets` cuerpos del más cercano al más lejano. Los aliados también entran en el cono y reciben fuego amigo: es el castigo por mal posicionamiento, no una selección de objetivo. Los ataques a distancia son fuego libre hacia el ratón: siempre disparan y consumen munición o maná aunque no haya enemigo, y el proyectil resuelve el daño al impactar al primer cuerpo. El multiplicador por dirección (frontal 1,0; lateral 1,2; trasero 1,6) se aplica por objetivo en melee y al impactar en proyectiles, y se mide contra la **cara de quien recibe el golpe**, no la del atacante: golpear la espalda de un enemigo duele más, y por eso el bloqueo y el parry solo cubren lo que llega de frente. El talento `backstab_damage_pct` del pícaro suma un porcentaje extra en esos golpes por la espalda. El HUD muestra la munición del arco o el maná disponible del foco.
 
-| Arma | `id` | `attack_range` |
-| --- | --- | --- |
-| Espada corta | `weapon_sword_short` | 2,4 |
-| Hacha de mano | `weapon_axe_hand` | 2,3 |
-| Espada ancha | `weapon_sword_broad` | 2,7 |
-| Espada larga | `weapon_sword_long` | 3,1 |
-| Hacha a dos manos | `weapon_axe_great` | 3,8 |
-| Mandoble | `weapon_sword_great` | 4,3 |
+| Arma | `id` | `attack_range` | `attack_arc` | `max_targets` |
+| --- | --- | --- | --- | --- |
+| Espada corta | `weapon_sword_short` | 2,4 | 90° | 1 |
+| Hacha de mano | `weapon_axe_hand` | 2,3 | 90° | 1 |
+| Espada ancha | `weapon_sword_broad` | 2,7 | 90° | 1 |
+| Espada larga | `weapon_sword_long` | 3,1 | 110° | 2 |
+| Hacha a dos manos | `weapon_axe_great` | 3,8 | 150° | 3 |
+| Mandoble | `weapon_sword_great` | 4,3 | 140° | 3 |
 
-El mandoble alcanza casi el doble que la espada corta; el hacha a dos manos tiene algo menos de alcance que el mandoble, pero más daño. Son valores provisionales de prototipo y se ajustan editando el `.tres`, no una tabla de código.
+El mandoble alcanza casi el doble que la espada corta; el hacha a dos manos tiene algo menos de alcance que el mandoble, pero más daño y un barrido más ancho. Son valores provisionales de prototipo y se ajustan editando el `.tres`, no una tabla de código.
 
-Los personajes de prueba usan estos loadouts iniciales, declarados en sus recursos `resources/characters/presets/*.tres`:
+Los personajes de prueba no declaran equipo propio: cada preset solo indica su `talent_tree_id`, y su equipo inicial sale del `starting_kit` de la raíz de esa rama. Aelrin usa el kit elemental y Darian/Torgrim el de caballero, con el mismo equipo y distintos atributos y apariencia. Cambiar el kit de una raíz cambia también el equipo de sus presets y de los personajes nuevos que eligen esa raíz.
 
-- Aelrin: bastón arcano en slot 1 y espada corta en slot 2.
-- Darian: arco largo en slot 1 y mandoble en slot 2.
-- Torgrim: hacha de mano y escudo en slot 1, y una segunda hacha de mano en slot 2.
+Las armas con `slot_type = weapon` pueden ocupar cualquiera de los grupos (`weapon_1` o `weapon_2`) respetando la cantidad de slots ocupados.
 
-Las armas con `slot_type = weapon` pueden ocupar cualquiera de los grupos (`weapon_1` o `weapon_2`) respetando la cantidad de slots ocupados. Esto permite equipar la espada corta de Aelrin en el slot 2 sin tratarla como otra clase de arma.
-
-Los bots leen el loadout del perfil que el lobby les asigna. Si disponen de un arco o foco compatible y tienen munición/maná, pueden disparar desde su alcance configurado sin entrar a distancia melee; se reposicionan a unos 5 m del objetivo y respetan el leash de seguimiento del jugador. Al quedarse sin recurso usan el comportamiento melee disponible. También levantan la guardia cuando tienen un enemigo vivo a menos de 3 m: el bloqueo pasa por el mismo `DamageResolver`, gasta energía por golpe, se desactiva sin energía o con la guardia rota, frena su movimiento mientras bloquean y arriesga un parry cada 3 s. Las decisiones de selección de objetivo, dificultad y prioridades de IA siguen pendientes de pruebas más amplias.
+Los bots leen el equipo guardado del perfil que el lobby les asigna y, si aún no tiene inventario, el kit de su raíz. Si disponen de un arco o foco compatible y tienen munición/maná, pueden disparar desde su alcance configurado sin entrar a distancia melee; se reposicionan a unos 5 m del objetivo y respetan el leash de seguimiento del jugador. Al quedarse sin recurso usan el comportamiento melee disponible. También levantan la guardia cuando tienen un enemigo vivo a menos de 3 m: el bloqueo pasa por el mismo `DamageResolver`, gasta energía por golpe, se desactiva sin energía o con la guardia rota, frena su movimiento mientras bloquean y arriesga un parry cada 3 s. Las decisiones de selección de objetivo, dificultad y prioridades de IA siguen pendientes de pruebas más amplias.
 
 - `weapon_bow_long`: arma para arquetipos físicos, con 18 flechas por instancia y 15 m de alcance. Cada disparo válido consume una flecha; el agotamiento impide disparar. La recarga y las fuentes adicionales de flechas todavía no están definidas.
 - `weapon_wand_arcane` y `weapon_staff_arcane`: varita y bastón funcionan como focos de ataque a distancia para el arquetipo mágico, con alcances iniciales de 14 m y 17 m, y costes de 8 y 12 de maná por impacto válido, respectivamente. El maná se lee del personaje, se descuenta durante la misión y se regenera tras 2 s sin gastar a 10/s hasta llenar la barra (valores provisionales).
@@ -670,7 +677,7 @@ Los efectos de habilidades y del entorno reutilizan las mismas definiciones (`St
 
 ### Estado implementado
 
-El catálogo ya no es un `match` en GDScript. `ItemCatalog.create_instance(id)` escanea `res://resources/items/**/*.tres` la primera vez y registra cada `ItemDefinition` por su `id`; los ids duplicados o los datos inválidos se reportan en consola. El catálogo actual tiene 36 definiciones (34 anteriores + faltiquera de vendas y faltiquera de pociones/pergaminos), 7 efectos y 31 ids a la venta en `bastion_stock.tres`. Añadir un objeto consiste en crear su `.tres` y, si debe venderse o aparecer en un kit, añadir su id a `ShopStock`, a `StartingKit` o al loadout de un `CharacterPreset`. Un consumible que reutiliza `heal`, `mana`, `energy`, `power` o `agility` no requiere código; un campo de efecto nuevo sí exige extender el consumidor de `Game.gd`.
+El catálogo ya no es un `match` en GDScript. `ItemCatalog.create_instance(id)` escanea `res://resources/items/**/*.tres` la primera vez y registra cada `ItemDefinition` por su `id`; los ids duplicados o los datos inválidos se reportan en consola. El catálogo actual tiene 41 definiciones, 7 efectos y 31 ids a la venta en `bastion_stock.tres`. Añadir un objeto consiste en crear su `.tres` y, si debe venderse o aparecer en un kit, añadir su id a `ShopStock` o a un `StartingKit`; los presets heredan el kit de la raíz de su rama. Un consumible que reutiliza `heal`, `mana`, `energy`, `power` o `agility` no requiere código; un campo de efecto nuevo sí exige extender el consumidor de `Game.gd`.
 
 ### Definición
 
@@ -678,7 +685,7 @@ Cada objeto tiene una definición de datos, por ejemplo `resources/items/weapons
 
 - `id`, `name_key` (clave de `translations/ui.csv`) y `item_type` (`weapon`, `shield`, `armor`, `focus`, `bandage`, `potion`, `scroll`, `jewelry`, `pouch`).
 - `slot_type`, `occupied_slots`, `weight` e `icon_color`. Las faltiqueras usan `slot_type = "belt"` y `pouch_category` (`bandage` o `potion_scroll`).
-- `damage`, `attack_speed`, `attack_range` (unidades de mundo; cada arma melee declara el suyo), `attack_mode` (`melee`, `bow`, `arcane_focus`), `ammo_capacity`, `mana_cost`, `armor`, `damage_type_id`, `protection` y `block_cost_factor`.
+- `damage`, `attack_speed`, `attack_range` (unidades de mundo; cada arma melee declara el suyo), `attack_arc` (apertura del cono en grados) y `max_targets` (cuerpos que alcanza el golpe), `attack_mode` (`melee`, `bow`, `arcane_focus`), `ammo_capacity`, `mana_cost`, `armor`, `damage_type_id`, `protection` y `block_cost_factor`.
 - `damage` es el daño total base del arma; el poder del personaje solo añade una fracción pequeña (`power × 0,2`). Las armas sin golpe (escudos, focos) lo dejan en 0.
 - `damage_type_id` debe coincidir con un `DamageTypeDefinition` de `resources/combat/damage_types/` (`slashing`, `piercing`, `bludgeoning`, `fire`, `arcane`).
 - `protection` es un diccionario por tipo (`{"slashing": 5.0, "piercing": 1.0, "bludgeoning": -5.0}`) que se suma a la resistencia del portador. `block_cost_factor` solo lo usan los escudos (0,4-0,7).
@@ -700,7 +707,7 @@ Los ids nuevos llevan prefijo de categoría y coinciden con el nombre del archiv
 | Accesorios | `accessory_` | `accessory_ring_ruby` |
 | Efectos | `effect_` | `effect_heal_35`, `effect_heal_40`, `effect_mana_40`, `effect_energy_50`, `effect_power_add_08`, `effect_agility_add_06`, `effect_power_add_12` |
 
-`ItemCatalog.LEGACY_ALIASES` traduce los ids antiguos al cargar partidas o loadouts (`short_sword` → `weapon_sword_short`, `greatsword` → `weapon_sword_great`, `longbow` → `weapon_bow_long`, `wand` → `weapon_wand_arcane`, `staff` → `weapon_staff_arcane`, `hatchet` → `weapon_axe_hand`, `shield_wood` → `shield_wooden`, `helmet_iron` → `armor_helmet_iron`, `armor_leather` → `armor_chest_leather`, `bandage` → `consumable_bandage`, `potion_strength` → `consumable_potion_strength`, `potion_swiftness` → `consumable_potion_swiftness`, `scroll_fire` → `consumable_scroll_fire`, `ring_ruby` → `accessory_ring_ruby`). El contenido nuevo debe usar solo los ids nuevos.
+`ItemCatalog.LEGACY_ALIASES` traduce los ids antiguos al cargar partidas (`short_sword` → `weapon_sword_short`, `greatsword` → `weapon_sword_great`, `longbow` → `weapon_bow_long`, `wand` → `weapon_wand_arcane`, `staff` → `weapon_staff_arcane`, `hatchet` → `weapon_axe_hand`, `shield_wood` → `shield_wooden`, `helmet_iron` → `armor_helmet_iron`, `armor_leather` → `armor_chest_leather`, `bandage` → `consumable_bandage`, `potion_strength` → `consumable_potion_strength`, `potion_swiftness` → `consumable_potion_swiftness`, `scroll_fire` → `consumable_scroll_fire`, `ring_ruby` → `accessory_ring_ruby`). El contenido nuevo debe usar solo los ids nuevos.
 
 ### Familias actuales
 
@@ -711,18 +718,18 @@ Los ids nuevos llevan prefijo de categoría y coinciden con el nombre del archiv
 | Dagas | `weapon_dagger` | `weapon` | 1 | Rápida y de alcance corto |
 | Arcos y focos | `weapon_bow_long`, `weapon_wand_arcane`, `weapon_staff_arcane`, `weapon_book_holy` | `weapon` | 1 / 1 / 2 / 1 | Arco físico; varita, bastón y libro sagrado mágicos; el bastón ocupa dos huecos |
 | Escudos | `shield_buckler`, `shield_round`, `shield_wooden`, `shield_heater`, `shield_kite` | `weapon_1` | 1 | Rodela, redondo, madera, heater y cometa; solo cintura |
-| Armadura de cuerpo | `armor_chest_clothing`, `armor_chest_cloth`, `armor_chest_leather`, `armor_chest_plate`, `armor_chest_robe` | `body` | 1 | Ropa, tela, cuero, placas y túnica |
+| Armadura de cuerpo | `armor_chest_clothing`, `armor_chest_cloth`, `armor_chest_leather`, `armor_chest_chainmail`, `armor_chest_plate`, `armor_chest_robe` | `body` | 1 | Ropa, tela, cuero, cota de malla, placas y túnica |
 | Armadura de cabeza | `armor_helmet_cloth`, `armor_helmet_leather`, `armor_helmet_iron`, `armor_helmet_plate` | `head` | 1 | Capucha, casco de cuero, casco de hierro y yelmo de placas |
 
-“Ropa”, “tela”, “cuero” y “placas” no son ramas de código: se distinguen por `armor`, `weight`, `max_durability`, `price_gold` e `icon_color` en cada `.tres`. La misma lógica sirve para añadir brazos (`arms`), botas (`boots`) u otra ranura disponible.
+“Ropa”, “tela”, “cuero”, “malla” y “placas” no son ramas de código: se distinguen por `armor`, `weight`, `max_durability`, `price_gold` e `icon_color` en cada `.tres`. La misma lógica sirve para añadir brazos (`arms`), botas (`boots`) u otra ranura disponible.
 
 ### Cómo añadir un objeto
 
 1. Elegir la carpeta según el tipo: `resources/items/weapons/{melee,ranged,focus}/`, `resources/items/shields/`, `resources/items/armor/{head,torso,arms,legs}/`, `resources/items/consumables/` o `resources/items/pouches/`.
 2. Crear un `.tres` con el script `ItemDefinition.gd`. El nombre del archivo y el `id` deben coincidir y llevar el prefijo de su categoría.
-3. Rellenar los datos inmutables: `name_key`, `item_type`, `slot_type`, `occupied_slots`, peso, combate/armadura (`attack_range` propio si es un arma melee), `damage_type_id` si golpea, `protection` y `block_cost_factor` si es armadura/escudo, durabilidad, precio, color y efecto opcional. Si es una faltiquera, usar `slot_type = "belt"`, `pouch_category` (`bandage` o `potion_scroll`) y `occupied_slots = 1`.
+3. Rellenar los datos inmutables: `name_key`, `item_type`, `slot_type`, `occupied_slots`, peso, combate/armadura (`attack_range`, `attack_arc` y `max_targets` propios si es un arma melee), `damage_type_id` si golpea, `protection` y `block_cost_factor` si es armadura/escudo, durabilidad, precio, color y efecto opcional. Si es una faltiquera, usar `slot_type = "belt"`, `pouch_category` (`bandage` o `potion_scroll`) y `occupied_slots = 1`.
 4. Añadir `name_key` a `translations/ui.csv` con columnas `en` y `es`, y ejecutar `--headless --path . --import`.
-5. Si debe venderse, añadir el id a `resources/shop/bastion_stock.tres`. Si debe aparecer en el equipo inicial, añadirlo a `resources/characters/kits/default_kit.tres`, al kit de una clase en `resources/characters/kits/` o al `loadout` de un preset.
+5. Si debe venderse, añadir el id a `resources/shop/bastion_stock.tres`. Si debe aparecer en el equipo inicial, añadirlo a `resources/characters/kits/default_kit.tres` o al kit de una clase en `resources/characters/kits/`; los presets lo heredan de la raíz de su rama.
 6. Arrancar en headless: el catálogo valida el recurso al cargarlo y reporta ids duplicados, campos inválidos o referencias inexistentes.
 
 No hace falta crear un `match`, una entrada en `InventorySystem` ni una rama en la tienda o el HUD.
@@ -733,13 +740,13 @@ No hace falta crear un `match`, una entrada en `InventorySystem` ni una rama en 
 
 El guardado por perfil usa `format = 2` y serializa cada instancia como `{definition_id, durability, ammo, quantity}`; una faltiquera añade `contained_item` de forma anidada y el peso de la instancia incluye ese contenido. `InventorySystem.load_save_data()` acepta también el formato antiguo (diccionario completo con `id`) y lo migra mediante los alias. Un objeto de dos huecos se guarda en sus dos ranuras y, al cargar, ambas comparten la misma instancia para que el desgaste y el desequipado sigan siendo coherentes.
 
-El cofre es el único contenedor de objetos del personaje, con `chest_weight_limit` (80 kg por defecto). No hay un inventario de personaje separado ni `bag_weight_limit`: `InventorySystem` mantiene solo `chest`, `to_save_data()` guarda únicamente esa lista y `load_save_data()` fusiona el antiguo campo `inventory` con `chest` para migrar guardados anteriores. En el lobby, la pantalla de inventario muestra el equipo y la lista del cofre; el doble clic equipa desde el cofre y arrastrar un objeto equipado al área de desequipar lo devuelve al cofre, con comprobación de capacidad. La misma pantalla muestra una sección de faltiqueras por cada ranura de cinturón: un consumible se carga arrastrándolo desde el cofre o con doble clic, y el botón de vaciado lo devuelve al cofre. En una misión, `Game` abre la misma pantalla como superposición pausada en lugar de cambiar de escena, pero oculta el cofre y deja solo las ranuras de equipo para reorganizar lo que el personaje lleva puesto. El inventario rápido del HUD lee solo los consumibles cargados en faltiqueras equipadas; nunca el cofre. Los cambios de equipo refrescan el inventario rápido y los visuales mediante `InventoryController.inventory_changed`.
+El cofre es el único contenedor de objetos del personaje, con `chest_weight_limit` (80 kg por defecto). No hay un inventario de personaje separado ni `bag_weight_limit`: `InventorySystem` mantiene solo `chest`, `to_save_data()` guarda únicamente esa lista y `load_save_data()` fusiona el antiguo campo `inventory` con `chest` para migrar guardados anteriores. Un personaje que empieza con un kit de clase no recibe equipo en el cofre: todo su equipo va equipado y sus consumibles, cargados en las faltiqueras del cinturón. En el lobby, la pantalla de inventario muestra el equipo y la lista del cofre; el doble clic equipa desde el cofre y arrastrar un objeto equipado al área de desequipar lo devuelve al cofre, con comprobación de capacidad. La misma pantalla muestra una sección de faltiqueras por cada ranura de cinturón: un consumible se carga arrastrándolo desde el cofre o con doble clic, y el botón de vaciado lo devuelve al cofre. En una misión, `Game` abre la misma pantalla como superposición pausada en lugar de cambiar de escena, pero oculta el cofre y deja solo las ranuras de equipo para reorganizar lo que el personaje lleva puesto. El inventario rápido del HUD lee solo los consumibles cargados en faltiqueras equipadas; nunca el cofre. Los cambios de equipo refrescan el inventario rápido y los visuales mediante `InventoryController.inventory_changed`.
 
 ### Contenido derivado
 
-- `StartingKit` (`resources/characters/kits/default_kit.tres`): ids del cofre inicial y equipo por ranura. `InventoryController` lo aplica cuando un perfil todavía no tiene `inventory_state`; en esa misma inicialización aplica el loadout del preset reutilizando instancias del kit y devolviendo al cofre el equipo reemplazado. El loadout no se reaplica al entrar en misión. Los kits de clase (`arcano_kit.tres`, `elemental_kit.tres`, `sacerdote_kit.tres`, `arquero_kit.tres`, `picaro_kit.tres`, `caballero_kit.tres`) son los que entrega la raíz del árbol; el kit inicial compartido de los presets se aplica antes y no se reemplaza al aprender la raíz.
+- `StartingKit` (`resources/characters/kits/default_kit.tres`): ids del cofre inicial, equipo por ranura y `pouch_contents` (faltiquera equipada -> consumible cargado). `InventoryController` lo aplica cuando un perfil todavía no tiene `inventory_state`, y no se reaplica al entrar en misión. Los kits de clase (`arcano_kit.tres`, `elemental_kit.tres`, `sacerdote_kit.tres`, `arquero_kit.tres`, `picaro_kit.tres`, `caballero_kit.tres`) son los que entrega la raíz del árbol y los que usan los presets: equipan todo su equipo y cargan sus vendas/pociones en faltiqueras, sin dejar objetos en el cofre. El kit compartido solo queda como respaldo de guardados antiguos sin `starting_kit_path`.
 - `ShopStock` (`resources/shop/bastion_stock.tres`): lista ordenada de los 31 ids que vende la tienda. Los precios y las estadísticas viven en cada `ItemDefinition`; la compra crea una instancia nueva.
-- `CharacterPreset` (`resources/characters/presets/*.tres`): identidad, apariencia, estadísticas, loadout y kit inicial de los tres perfiles de prueba. `CharacterManager` los convierte al diccionario que ya consumen las pantallas y normaliza loadouts antiguos con los alias.
+- `CharacterPreset` (`resources/characters/presets/*.tres`): identidad, apariencia, estadísticas y `talent_tree_id` de los tres perfiles de prueba. `CharacterManager` los convierte al diccionario que ya consumen las pantallas y resuelve `starting_kit_path` desde la raíz de esa rama; el equipo no se declara en el preset.
 
 Un catálogo indexa definiciones por ID. La tienda, inventario, HUD y reglas de equipamiento consultan la misma definición; no mantienen copias independientes ni ramas `match` por cada ID.
 
@@ -747,9 +754,9 @@ La pantalla de tienda agrupa el surtido en pestañas derivadas de la definición
 
 ### Consumibles y recuperación de recursos
 
-Las pociones de vida, maná y energía son consumibles de uso instantáneo (`use_time = 0.0`) que se activan desde el inventario rápido. La poción de vida restaura 35 de salud, la de maná 40 y la de energía 50; son valores provisionales de prototipo. La poción de vida reutiliza la curación autoritativa de la party, de modo que en red la valida el anfitrión. Cada consumible se gasta solo si al menos uno de sus efectos se aplica: usar una poción del recurso equivocado, con la barra llena o estando derribado no consume el objeto y muestra `UI_CONSUMABLE_NO_EFFECT`. Las tres están en el surtido de la tienda y en el kit inicial compartido de prueba.
+Las pociones de vida, maná y energía son consumibles de uso instantáneo (`use_time = 0.0`) que se activan desde el inventario rápido. La poción de vida restaura 35 de salud, la de maná 40 y la de energía 50; son valores provisionales de prototipo. La poción de vida reutiliza la curación autoritativa de la party, de modo que en red la valida el anfitrión. Cada consumible se gasta solo si al menos uno de sus efectos se aplica: usar una poción del recurso equivocado, con la barra llena o estando derribado no consume el objeto y muestra `UI_CONSUMABLE_NO_EFFECT`. Las tres están en el surtido de la tienda y en los kits de clase.
 
-El inventario rápido no lee el cofre: usa solo consumibles cargados en faltiqueras de cinturón equipadas. Hay tres ranuras de cinturón (`belt_1` a `belt_3`); cada faltiquera declara qué categoría acepta (vendas o pociones/pergaminos) y permite llevar un consumible usable. Por tanto, una faltiquera de vendas permite una venda usable y dos faltiqueras de vendas permiten dos; el loadout general de referencia es dos faltiqueras de pociones/pergaminos y una de vendas. Los consumibles se compran, se guardan en el cofre y se eligen/cargan antes de iniciar misión. `ItemDefinition` declara `item_type = "pouch"`, `slot_type = "belt"` y `pouch_category`; `ItemInstance.contained_item` guarda el consumible y se serializa de forma anidada. `InventorySystem` expone `get_quick_consumables()`, `load_pouch()`, `unload_pouch()` y `consume_pouch_item()`, y `Inventory.tscn` permite cargar arrastrando desde el cofre o con doble clic y vaciar con un botón. El HUD conserva cuatro accesos rápidos: dos armas, vendas y pociones/pergaminos; las dos categorías de consumibles agregan el contenido de las tres faltiqueras y muestran `xN` cuando hay varias vendas. Evidencia headless: `POUCH_CHECK_OK definitions=36 pouches=3 shop_ids=31`; falta la revisión visual manual.
+El inventario rápido no lee el cofre: usa solo consumibles cargados en faltiqueras de cinturón equipadas. Hay tres ranuras de cinturón (`belt_1` a `belt_3`); cada faltiquera declara qué categoría acepta (vendas o pociones/pergaminos) y permite llevar un consumible usable. Por tanto, una faltiquera de vendas permite una venda usable y dos faltiqueras de vendas permiten dos; el loadout general de referencia es dos faltiqueras de pociones/pergaminos y una de vendas. Los kits de clase ya cargan sus faltiqueras con lo declarado en `pouch_contents`, así que un personaje nuevo empieza con el inventario rápido listo. Los consumibles se compran, se guardan en el cofre y se eligen/cargan antes de iniciar misión. `ItemDefinition` declara `item_type = "pouch"`, `slot_type = "belt"` y `pouch_category`; `ItemInstance.contained_item` guarda el consumible y se serializa de forma anidada. `InventorySystem` expone `get_quick_consumables()`, `load_pouch()`, `unload_pouch()` y `consume_pouch_item()`, y `Inventory.tscn` permite cargar arrastrando desde el cofre o con doble clic y vaciar con un botón. El HUD conserva cuatro accesos rápidos: dos armas, vendas y pociones/pergaminos; las dos categorías de consumibles agregan el contenido de las tres faltiqueras y muestran `xN` cuando hay varias vendas. Evidencia headless: `POUCH_CHECK_OK definitions=41 pouches=3 shop_ids=31`; falta la revisión visual manual.
 
 Además de las pociones, el recurso del arquetipo se recupera de forma acotada: tras gastar maná o energía hay un retardo de 2 s y después se regeneran 10 de maná o 10 de energía por segundo hasta llenar la barra. La regeneración se detiene al alcanzar el máximo y mientras el actor está derribado, crítico o muerto. Jugador y bots usan las mismas constantes `RESOURCE_REGEN_DELAY`, `MANA_REGEN_PER_SECOND` y `ENERGY_REGEN_PER_SECOND` en `Game.gd`; los bots avisan del gasto de maná desde `GameEnemySystem.gd`. Estos valores son provisionales y deben ajustarse con pruebas de combate.
 
@@ -1708,6 +1715,65 @@ Para ello se propone:
 
 El sistema de modificaciones o *mods* constituye una línea futura del proyecto. La compatibilidad, la sincronización de recursos y la distribución de contenido en multijugador deben diseñarse por separado, sin asumir que el gestor de mods ya está implementado.
 
+### 7.7. Detección, ruido y estado de consciencia (fase 0 implementada)
+
+Esta fase ya está en el código: cada enemigo percibe por su cuenta y el estado de cada jugador se deriva de cuántos enemigos lo conocen. No hay indicador en el HUD; la información se obtiene del comportamiento enemigo y, para depurar, del comando `status` de la consola de desarrollo.
+
+**Sentidos por enemigo (`EnemySenses.gd`)**
+
+- Cada enemigo creado por `GameEnemySystem` recibe su propia instancia de sentidos, con `sight_range`, `sight_angle_deg`, `hearing_acuity`, `shout_radius` y `forget_time`. Los valores provisionales salen de `SENSES_BY_TYPE` en `GameEnemySystem.gd` y migrarán a `EnemyDefinition`.
+- La visión es un cono horizontal con oclusión por raycast: la pared corta la línea de visión. El oído no necesita línea de visión.
+- El conocimiento es memoria, no posición: guarda a qué actores conoce el enemigo y durante cuánto tiempo. Volver a verlo refresca la memoria; al agotarse `forget_time` lo olvida. La posición se sigue en vivo desde el actor.
+- Cuando un enemigo percibe a alguien, avisa a los enemigos vivos dentro de su `shout_radius`, que pasan a conocerlo también. Así un avistamiento escala el encuentro sin que todos los enemigos del nivel se enteren.
+- El jefe (`_boss_ai`) sigue sin usar sentidos: está siempre al tanto. No se añadió un campo `always_aware` porque todavía no hay datos de enemigo donde declararlo.
+
+**Ruido (`NoiseSystem.gd`)**
+
+- Las fuentes emiten eventos con posición y radio a una cola que se vacía cada tick; los sentidos deciden quién oye cada evento (`radio × hearing_acuity`). El ruido no es un estado persistente.
+- Ruido provisional del grupo, emitido 4 veces por segundo: parado 1,5 m; andando `3.0 + peso_de_armadura × 0.4`; ataque 12 m. Un pícaro con ropa se oye a pocos metros y un caballero con placas se oye antes de ser visto.
+- El peso es la suma de `weight` de las piezas de armadura equipadas; sigue sin afectar a movimiento, salto, caída ni colisión.
+- Solo emite el anfitrión o el modo local, donde se simulan los enemigos.
+
+**Estado por jugador (`GameEnemySystem.get_actor_awareness()`)**
+
+- `oculto`: ningún enemigo vivo lo conoce.
+- `encontrado`: lo conocen entre 1 y `min(3, enemigos vivos) - 1`.
+- `buscado`: lo conocen al menos `min(3, enemigos vivos)`. Al cruzar el umbral, todos los enemigos vivos lo conocen una vez (de flanco); después el conocimiento vuelve a decaer, así que romper el contacto permite huir y volver a `oculto`/`encontrado`.
+- El estado es por jugador, no por grupo: cada actor tiene su propio recuento.
+- Las oleadas y los spawns de depuración nacen con `knows_party = true` para no atascar las misiones actuales; las patrullas futuras pasarán `false` y solo conocerán a quien detecten.
+
+Pendiente en esta línea: pasar los valores a `EnemyDefinition`, sospecha/investigación intermedia, ruido de puertas, hechizos y objetos, y sincronizar el conocimiento en red si el cliente necesita representarlo.
+
+### 7.8. Contrato de `EnemyDefinition`, equipo, botín y patrullas
+
+`EnemyDefinition`, su catálogo, el equipo real y el botín de cadáver ya existen para los tres comunes del primer roster; el resto del contrato (patrullas, perfiles de IA) sigue escrito para no rehacer la fase 0. El orden acordado es: 0 sentidos y ruido (hecho) → 1 `EnemyDefinition` y roster (hecho) → 2 esqueleto del Director → 3 equipo y botín (hecho) → 4 patrullas y encuentros → 5 especiales y versus.
+
+**`EnemyDefinition` (`.tres` en `resources/enemies/`, catálogo `EnemyCatalog.gd`)**
+
+- Implementado: `id`, `category` (`common`, `elite`, `boss`, `special`), stats (`max_health`, `power`, `resistance`, `move_speed`), `damage_type_id` del ataque natural, aspecto (`body_size`, `body_color`), sentidos y `equipment_profile`. `spawn_enemy()` recibe el id; un id desconocido avisa y cae a `goblin_melee`.
+- El daño total es `power + daño del arma`; la armadura, la protección y el bloqueo salen del equipo. La definición ya no declara `damage`, `armor`, `block_cost_factor` ni `blocks`.
+- `equipment_profile` (`EnemyEquipmentProfile`, `.tres` en `resources/enemies/equipment/`): ranura → `ItemDefinition` (`weapon_1_1`, `weapon_1_2`, `body`, `head`). El spawn crea `ItemInstance` propias con `ItemCatalog.create_instance()`, así que dos enemigos del mismo tipo no comparten durabilidad ni munición. Bloquea quien lleva escudo.
+- Roster inicial: `goblin_melee` (palo), `goblin_warrior` (palo, escudo agrietado y cuero raído) y `goblin_archer` (arco corto y cuero raído). Los objetos son de calidad baja y no entran en tienda.
+- Cooldown y alcance salen del arma: cada enemigo lleva su propio `attack_cooldown` (`1.0 / attack_speed`) y golpea dentro de `attack_range`; no hay temporizador global, así que varios comunes pueden atacar a la vez. Un arma con `attack_mode` distinto de `melee` dispara un `Projectile` real que viaja a `projectile_speed` y resuelve el daño al impactar, así que se puede esquivar y no se puede parar.
+- `special` no es un enemigo de IA: lo controla un jugador, como en el versus de L4D. Su definición describe al actor, no un perfil de Director, y el anfitrión valida sus acciones como las de cualquier jugador.
+- `ai_profile` (`EnemyAIProfile`, `.tres` en `resources/enemies/ai/`): comportamiento de espera de quien ataca a distancia. `preferred_distance`, `retreat_distance`, `reposition_interval` y `reposition_speed_factor` deciden si se acerca, retrocede o rodea; sin perfil se acerca hasta su alcance de arma, como un melee.
+- Pendiente: `name_key`/`description_key` cuando un enemigo muestre nombre, `faction` y los jefes como definición (hoy conservan su propia función de spawn).
+- `loot`: botín que no sea el equipo, expresado como ids de objeto del catálogo. Hoy no existe: el botín sale preferentemente de lo que el enemigo lleva encima, no de una tabla independiente que lo contradiga.
+- `patrol`: si puede aparecer en patrulla, ruta o marcadores del nivel y tamaño de grupo.
+
+**Equipo y botín**
+
+- Implementado: al morir, el enemigo suelta su equipo en un `EnemyCorpse` saqueable (`scripts/Gameplay/Enemies/EnemyCorpse.gd`). El cadáver es un contenedor de objetos, como el cofre: mismas reglas de capacidad, peso y transferencia. Lo que no cabe en el cofre se queda en el cadáver para otro jugador.
+- En red, el anfitrión es el dueño del cadáver y del botín; los clientes solo ven el visual y piden el saqueo con su peso libre. El cofre sigue siendo local por jugador.
+- Un enemigo sin equipo declarado no suelta nada. La calidad del equipo determina el valor del botín, no una tabla de recompensas por tipo.
+- La munición y los consumibles del enemigo salen de su instancia, igual que en el jugador. Los enemigos no consumen munición (shortcut); el botín conserva la munición y la durabilidad con las que murió.
+
+**Patrullas**
+
+- El Director elige composición y punto de entrada entre los declarados por la misión; la ruta vive en el nivel (marcadores), no en el código del Director.
+- Nacen con `knows_party = false`. Si no detectan a nadie, siguen su ruta y se marchan; si detectan, el aviso encadena el encuentro y lo vuelve difícil.
+- La patrulla no debe poder aparecer encima del grupo: los puntos de entrada y las rutas los fija el nivel.
+
 ---
 
 ## 8. Principios generales de diseño y arquitectura
@@ -1741,6 +1807,9 @@ Se proponen los siguientes principios como guía para futuras decisiones:
 - Los especiales podrán aparecer en puntos predefinidos o mediante decisiones dinámicas del Director.
 - El Director analizará el comportamiento del grupo para seleccionar amenazas que contrarresten patrones de juego.
 - La arquitectura debe reutilizar los sistemas existentes y permitir nuevas campañas.
+- La detección es por enemigo (cono de visión con oclusión, oído por radio de ruido y memoria con olvido) y el estado es por jugador: `oculto`, `encontrado` o `buscado` según cuántos enemigos vivos lo conocen, con umbral `min(3, enemigos vivos)`. Sin indicador en el HUD.
+- El ruido de pasos depende del peso de la armadura equipada; el peso sigue sin afectar a la locomoción.
+- El orden de implementación es sentidos/ruido, `EnemyDefinition` y roster, Director, equipo/botín, patrullas/encuentros y especiales/versus.
 
 ### Propuestas pendientes de validación técnica
 

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="LevelEventDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/LevelEvents/LevelEventDefinition.gd" id="1_event"]
+
+[resource]
+script = ExtResource("1_event")
+id = "goblin_gauntlet"
+event_type = "gauntlet"
+enemy_ids = Array[StringName]([&"goblin_melee", &"goblin_warrior"])
+wave_size = 3
+waves = 0
+max_alive = 6
+spawn_interval = 4.0

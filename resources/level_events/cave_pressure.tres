@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="LevelEventDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/LevelEvents/LevelEventDefinition.gd" id="1_event"]
+
+[resource]
+script = ExtResource("1_event")
+id = "cave_pressure"
+event_type = "crescendo"
+enemy_ids = Array[StringName]([&"goblin_warrior", &"goblin_archer", &"goblin_melee"])
+wave_size = 5
+waves = 2
+max_alive = 8
+spawn_interval = 3.0

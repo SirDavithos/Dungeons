@@ -3,13 +3,13 @@ extends RefCounted
 
 ## Registro de objetos. Escanea `res://resources/items/` y traduce un id a su
 ## `ItemDefinition`. Añadir un objeto consiste en crear su `.tres` y, si aplica,
-## sus entradas de tienda, kit o loadout; no hay que editar ningún `match`.
+## sus entradas de tienda o kit; no hay que editar ningún `match`.
 
 const ITEMS_ROOT := "res://resources/items"
 const SAVE_FORMAT_VERSION := 2
 
-## Ids del catálogo anterior. Solo se usan al cargar partidas o loadouts
-## antiguos; el contenido nuevo debe referenciar los ids nuevos.
+## Ids del catálogo anterior. Solo se usan al cargar partidas antiguas;
+## el contenido nuevo debe referenciar los ids nuevos.
 const LEGACY_ALIASES := {
 	"short_sword": "weapon_sword_short",
 	"greatsword": "weapon_sword_great",

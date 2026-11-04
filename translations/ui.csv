@@ -146,6 +146,15 @@ UI_CAMPAIGN_LAST_BASTION_DESCRIPTION,"The bastion has fallen and the guard retre
 UI_MISSION_BASTION,The Fall of the Bastion,La caída del bastión
 UI_MISSION_GHAROK,Gharok Mines,Minas de Gharok
 UI_MISSION_TEMPLE,The Forgotten Temple,El templo olvidado
+UI_CAMPAIGN_GOBLIN_FOREST,Rescue in the Goblin Forest,Rescate en el bosque goblin
+UI_CAMPAIGN_GOBLIN_FOREST_DESCRIPTION,"Goblins have raided the villages and taken their women. Follow their trail through the forest, the ruins and the cave, and rescue the prisoners before their dragon cult completes the ritual.","Los goblins han saqueado las aldeas y se han llevado a sus mujeres. Sigue su rastro por el bosque, las ruinas y la cueva, y rescata a las prisioneras antes de que su culto draconiano complete el ritual."
+UI_MISSION_GOBLIN_ARRIVAL,Forest Entrance,Entrada al bosque
+UI_MISSION_GOBLIN_RUINS,Occupied Ruins,Ruinas ocupadas
+UI_MISSION_GOBLIN_CAVE,Goblin Cave,Cueva de los goblins
+UI_MISSION_GOBLIN_RESCUE,Cave Rescue,Rescate de la cueva
+UI_MISSION_GOBLIN_REACH_EXIT,Reach the exit,Llegar a la salida
+UI_SAFEROOM_WAITING_ALLIES,Allies outside: %d,Aliados fuera: %d
+UI_SAFEROOM_ALLY_DOWNED_OUTSIDE,One of them is downed,Uno de ellos está derribado
 UI_DIFFICULTY_TITLE,Difficulty,Dificultad
 UI_DIFFICULTY_EASY,Easy,Fácil
 UI_DIFFICULTY_NORMAL,Normal,Normal
@@ -175,23 +184,24 @@ UI_WAVE_ENEMIES_COUNT,Wave %d - %d enemies,Oleada %d - %d enemigos
 UI_ACTION_USING_BANDAGE,Using bandage,Usando venda
 UI_ACTION_REVIVING_ALLY,Reviving %s,Reanimando a %s
 UI_ACTION_INTERACTING,Interacting,Interactuando
+UI_ACTION_LOOTING,Looting,Saqueando
+UI_LOOT_RECEIVED,Loot: %d item(s),Botín: %d objeto(s)
 UI_BANDAGE_COMPLETED,Bandage complete,Vendaje completado
 UI_ALLY_REVIVED,%s is back in the fight,%s vuelve al combate
 UI_MISSION_FAILED,Mission failed,Misión fallida
 UI_WAVE_COMPLETED,Wave %d completed,Oleada %d completada
 UI_NO_EQUIPPED_WEAPON,No weapon equipped,No tienes un arma equipada
 UI_BOW_REQUIRES_PHYSICAL,The bow requires a physical archetype,El arco requiere un arquetipo físico
-UI_AIM_ENEMY_IN_RANGE,Aim at an enemy within range,Apunta a un enemigo dentro del alcance
-UI_NO_TARGETS,No targets,Sin objetivos
-UI_OUT_OF_RANGE,Out of range,Fuera de alcance
 UI_NO_ARROWS,No arrows,Sin flechas
 UI_NOT_ENOUGH_MANA,Not enough mana,No tienes maná suficiente
 UI_HIT_DIRECTION_FRONT,Front,Frontal
 UI_HIT_DIRECTION_BACK,Rear,Trasero
 UI_HIT_DIRECTION_SIDE,Side,Lateral
-UI_ARROW_ATTACK_STATUS,Arrow %s | %d/%d,Flecha %s | %d/%d
-UI_SPELL_ATTACK_STATUS,Spell %s | %.0f mana,Hechizo %s | %.0f maná
+UI_ARROW_ATTACK_STATUS,Arrow | %d/%d,Flecha | %d/%d
+UI_SPELL_ATTACK_STATUS,Spell | %.0f mana,Hechizo | %.0f maná
 UI_MELEE_HIT_STATUS,Strike %s,Golpe %s
+UI_MELEE_MISS,Missed swing,Golpe al aire
+UI_MELEE_HIT_MULTI,Strike hits %d enemies,Golpe alcanza a %d enemigos
 UI_ENEMY_FALLEN,Enemy down,Invasor caído
 UI_PERFECT_PARRY,Perfect parry,Parry perfecto
 UI_GHAROK_CHARGE_ATTACK,Gharok charges with a rush,Gharok carga con un embate
@@ -366,6 +376,10 @@ UI_ITEM_HATCHET,Hand axe,Hacha de mano
 UI_ITEM_WOODEN_SHIELD,Wooden shield,Escudo de madera
 UI_ITEM_IRON_HELMET,Iron helmet,Casco de hierro
 UI_ITEM_LEATHER_ARMOR,Leather armor,Armadura de cuero
+UI_ITEM_WOODEN_CLUB,Wooden club,Palo de madera
+UI_ITEM_GOBLIN_SHORTBOW,Goblin shortbow,Arco corto goblin
+UI_ITEM_CRACKED_SHIELD,Cracked shield,Escudo agrietado
+UI_ITEM_RAGGED_LEATHER,Ragged leather armor,Armadura de cuero raída
 UI_ITEM_BANDAGE,Bandage,Venda
 UI_ITEM_POUCH_BANDAGE,Bandage pouch,Faltiquera de vendas
 UI_ITEM_POUCH_POTION_SCROLL,Potion/scroll pouch,Faltiquera de pociones/pergaminos
@@ -386,6 +400,7 @@ UI_ITEM_KITE_SHIELD,Kite shield,Escudo cometa
 UI_ITEM_COMMON_CLOTHING,Common clothing,Ropa común
 UI_ITEM_PADDED_GAMBESON,Padded gambeson,Jubón acolchado
 UI_ITEM_PLATE_CUIRASS,Plate cuirass,Coraza de placas
+UI_ITEM_CHAINMAIL,Chainmail,Cota de malla
 UI_ITEM_PADDED_HOOD,Padded hood,Capucha acolchada
 UI_ITEM_LEATHER_CAP,Leather cap,Casco de cuero
 UI_ITEM_PLATE_HELM,Plate helm,Yelmo de placas

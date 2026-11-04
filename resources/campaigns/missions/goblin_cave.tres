@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="MissionDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/Campaign/Data/MissionDefinition.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/Gameplay/GoblinForest/GoblinCave.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"goblin_cave"
+name_key = "UI_MISSION_GOBLIN_CAVE"
+scene = ExtResource("2")

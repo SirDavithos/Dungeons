@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="EnemyEquipmentProfile" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/Enemies/EnemyEquipmentProfile.gd" id="1_profile"]
+[ext_resource type="Resource" path="res://resources/items/weapons/ranged/weapon_bow_short_goblin.tres" id="2_weapon"]
+[ext_resource type="Resource" path="res://resources/items/armor/torso/armor_chest_leather_ragged.tres" id="3_body"]
+
+[resource]
+script = ExtResource("1_profile")
+weapon = ExtResource("2_weapon")
+body = ExtResource("3_body")

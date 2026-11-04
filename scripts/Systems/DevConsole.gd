@@ -2,11 +2,13 @@ extends CanvasLayer
 
 const CampaignCatalogScript = preload("res://scripts/Campaign/CampaignCatalog.gd")
 const ItemCatalogScript = preload("res://scripts/Systems/Items/ItemCatalog.gd")
+const EnemyCatalogScript = preload("res://scripts/Gameplay/Enemies/EnemyCatalog.gd")
 
 const MAX_OUTPUT_LINES: int = 300
 const MAX_SPAWN_COUNT: int = 20
 const MAX_GIVE_COUNT: int = 99
-const ENEMY_KINDS: Array = ["raider", "brute", "blocker", "boss", "ritual_boss"]
+## Los jefes aún no son `EnemyDefinition`: tienen su propia función de spawn.
+const BOSS_KINDS: Array = ["boss", "ritual_boss"]
 const COMMAND_ORDER: Array = ["help", "clear", "map", "give", "spawn", "killall", "heal", "status", "list"]
 const COMMAND_ALIASES: Dictionary = {
 	"load": "map",
@@ -269,8 +271,8 @@ func _command_spawn(args: PackedStringArray) -> void:
 		return
 	var kind := str(args[0]).to_lower()
 	if kind == "enemy":
-		kind = "raider"
-	if not (kind in ENEMY_KINDS):
+		kind = "goblin_melee"
+	if not (kind in BOSS_KINDS) and not EnemyCatalogScript.has_definition(kind):
 		_append_line(tr("UI_DEV_CONSOLE_ENEMY_NOT_FOUND") % kind)
 		return
 	var count := 1
@@ -334,6 +336,10 @@ func _command_status() -> void:
 			if enemy != null and is_instance_valid(enemy) and bool(enemy.get_meta("alive", false)):
 				alive += 1
 	_append_line(tr("UI_DEV_CONSOLE_STATUS") % [mission, wave, wave_total, alive, role, players])
+	if game.has_method("debug_awareness_summary"):
+		var awareness := str(game.call("debug_awareness_summary"))
+		if not awareness.is_empty():
+			_append_line(awareness)
 
 func _command_list(args: PackedStringArray) -> void:
 	if args.is_empty():
@@ -358,7 +364,9 @@ func _command_list(args: PackedStringArray) -> void:
 		"items":
 			_append_line(_join_strings(ItemCatalogScript.get_item_ids()))
 		"enemies":
-			_append_line(_join_strings(ENEMY_KINDS))
+			var ids: Array = EnemyCatalogScript.get_enemy_ids()
+			ids.append_array(BOSS_KINDS)
+			_append_line(_join_strings(ids))
 		_:
 			_append_line(tr("UI_DEV_CONSOLE_LIST_UNKNOWN") % str(args[0]))
 

@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="EnemyEquipmentProfile" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/Enemies/EnemyEquipmentProfile.gd" id="1_profile"]
+[ext_resource type="Resource" path="res://resources/items/weapons/melee/weapon_club_wood.tres" id="2_weapon"]
+
+[resource]
+script = ExtResource("1_profile")
+weapon = ExtResource("2_weapon")

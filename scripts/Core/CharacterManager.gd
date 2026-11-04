@@ -14,17 +14,19 @@ var characters: Array = []
 var _save_check_timer: float = 0.0
 var _saved_snapshot: Array = []
 var _suspend_saves: bool = false
-var _save_enabled: bool = true
 
 func _ready() -> void:
 	if FileAccess.file_exists(SAVE_PATH):
 		if not _load_characters():
-			push_error("Character data could not be loaded; using initial data without replacing the save.")
-			_save_enabled = false
+			# El guardado inválido se conserva como .invalid y se reconstruye,
+			# para no repetir el error en cada arranque.
+			push_warning("Character save was invalid; rebuilding it from initial data.")
+			_move_invalid_save_aside()
 			characters = [null, null, null, null]
 			_suspend_saves = true
 			_seed_default_characters()
 			_suspend_saves = false
+			save_now()
 	else:
 		characters = [null, null, null, null]
 		_suspend_saves = true
@@ -55,17 +57,15 @@ func _notification(what: int) -> void:
 
 func _load_characters() -> bool:
 	var save_data := ConfigFile.new()
-	var load_error := save_data.load(SAVE_PATH)
-	if load_error != OK:
-		push_error("Could not load character data from '%s': %s" % [SAVE_PATH, error_string(load_error)])
+	if save_data.load(SAVE_PATH) != OK:
+		return false
+	if not save_data.has_section_key("characters", "slots"):
 		return false
 	var stored_characters = save_data.get_value("characters", "slots", null)
 	if not stored_characters is Array or stored_characters.size() != MAX_SLOTS:
-		push_error("Character save must contain exactly %d slots." % MAX_SLOTS)
 		return false
 	for character in stored_characters:
 		if character != null and not character is Dictionary:
-			push_error("Character save contains a slot that is not a Dictionary.")
 			return false
 	characters = stored_characters.duplicate(true)
 	for character in characters:
@@ -73,15 +73,17 @@ func _load_characters() -> bool:
 			_normalize_character_data(character)
 	return true
 
-func save_now() -> void:
-	if not _save_enabled:
+## Mueve el guardado inválido en vez de borrarlo: son datos descartables, pero
+## conservarlo deja rastro para depurar la causa.
+func _move_invalid_save_aside() -> void:
+	var dir := DirAccess.open("user://")
+	if dir == null:
 		return
+	dir.remove("characters.cfg.invalid")
+	dir.rename("characters.cfg", "characters.cfg.invalid")
+
+func save_now() -> void:
 	var save_data := ConfigFile.new()
-	if FileAccess.file_exists(SAVE_PATH):
-		var load_error := save_data.load(SAVE_PATH)
-		if load_error != OK:
-			push_error("Could not update character save '%s': %s" % [SAVE_PATH, error_string(load_error)])
-			return
 	save_data.set_value("characters", "slots", characters)
 	var save_error := save_data.save(SAVE_PATH)
 	if save_error != OK:
@@ -90,7 +92,6 @@ func save_now() -> void:
 	_saved_snapshot = characters.duplicate(true)
 
 func restore_initial_data() -> void:
-	_save_enabled = true
 	characters = [null, null, null, null]
 	_suspend_saves = true
 	_seed_default_characters()
@@ -142,13 +143,6 @@ func _normalize_character_data(character: Dictionary) -> void:
 	if tree_id.is_empty() or TalentCatalog.get_tree(tree_id) == null:
 		var available := TalentCatalog.get_tree_ids_for_archetype(str(character.get("archetype", "físico")))
 		character["talent_tree_id"] = available[0] if not available.is_empty() else ""
-	var loadout = character.get("loadout", {})
-	if loadout is Dictionary:
-		var normalized_loadout: Dictionary = {}
-		for slot_name in loadout:
-			normalized_loadout[slot_name] = ItemCatalog.resolve_id(str(loadout[slot_name]))
-		character["loadout"] = normalized_loadout
-
 func get_character(slot_index: int):
 	if slot_index < 0 or slot_index >= MAX_SLOTS:
 		return null

@@ -42,69 +42,16 @@ func apply_starting_kit(starting_kit: StartingKit) -> void:
 			continue
 		if not equip_item(item, str(slot_name)):
 			push_warning("InventorySystem: no se pudo equipar '%s' en '%s'." % [item.definition_id, str(slot_name)])
-
-## Aplica el loadout de un perfil nuevo reutilizando las instancias que ya
-## existan en el cofre o en el equipo. El equipo reemplazado vuelve al cofre.
-## Debe llamarse solo al crear el inventario inicial, nunca al entrar en misión.
-func apply_initial_loadout(loadout: Dictionary) -> void:
-	if loadout.is_empty():
-		return
-	var cleared_groups: Dictionary = {}
-	for raw_slot in loadout:
-		var slot_name := str(raw_slot)
-		if not slot_name in EQUIPMENT_SLOTS:
-			push_warning("InventorySystem: el loadout usa una ranura desconocida '%s'." % slot_name)
-			continue
-		var group := get_slot_group(slot_name)
-		if not cleared_groups.has(group):
-			cleared_groups[group] = _clear_group_to_chest(group)
-	for raw_slot in loadout:
-		var slot_name := str(raw_slot)
-		if not slot_name in EQUIPMENT_SLOTS:
-			continue
-		var group := get_slot_group(slot_name)
-		if not bool(cleared_groups.get(group, false)):
-			push_warning("InventorySystem: no hay espacio en el cofre para liberar el grupo '%s'; se omite esa parte del loadout." % group)
-			continue
-		var item_id := ItemCatalog.resolve_id(str(loadout[raw_slot]))
-		var item := _take_from_chest_by_definition(item_id)
-		var created := false
+	for slot_name in starting_kit.pouch_contents:
+		var item := ItemCatalog.create_instance(str(starting_kit.pouch_contents[slot_name]))
 		if item == null:
-			item = ItemCatalog.create_instance(item_id)
-			created = true
-		if item == null:
+			push_error("InventorySystem: el kit '%s' carga un objeto desconocido en la faltiquera '%s'." % [starting_kit.id, str(slot_name)])
 			continue
-		if not can_equip(item, slot_name):
-			if not created and not add_to_chest(item):
-				push_error("InventorySystem: no se pudo devolver '%s' al cofre tras rechazar el loadout." % item_id)
-			push_warning("InventorySystem: no se pudo equipar '%s' en '%s'." % [item_id, slot_name])
+		if not add_to_chest(item):
+			push_error("InventorySystem: no hay espacio para cargar '%s' en la faltiquera '%s'." % [item.definition_id, str(slot_name)])
 			continue
-		equip_item(item, slot_name)
-
-func _clear_group_to_chest(group: String) -> bool:
-	var group_items: Array[ItemInstance] = []
-	for slot_name in _get_slot_group_list(group):
-		var item := equipped.get(slot_name) as ItemInstance
-		if item != null and not group_items.has(item):
-			group_items.append(item)
-	if group_items.is_empty():
-		return true
-	if get_chest_weight() + get_total_weight(group_items) > chest_weight_limit:
-		return false
-	for slot_name in _get_slot_group_list(group):
-		equipped[slot_name] = null
-	for item in group_items:
-		chest.append(item)
-	return true
-
-func _take_from_chest_by_definition(item_id: String) -> ItemInstance:
-	var normalized_id := ItemCatalog.resolve_id(item_id)
-	for index in range(chest.size()):
-		var item := chest[index]
-		if item != null and item.definition_id == normalized_id:
-			chest.remove_at(index)
-			return item
-	return null
+		if not load_pouch(str(slot_name), item):
+			push_warning("InventorySystem: '%s' queda en el cofre; la faltiquera '%s' no lo acepta." % [item.definition_id, str(slot_name)])
 
 func get_total_weight(items: Array) -> float:
 	var total := 0.0

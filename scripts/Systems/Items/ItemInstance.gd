@@ -87,6 +87,15 @@ func get_attack_speed() -> float:
 func get_attack_range() -> float:
 	return definition.attack_range if definition != null else 2.8
 
+func get_attack_arc() -> float:
+	return definition.attack_arc if definition != null else 90.0
+
+func get_max_targets() -> int:
+	return definition.max_targets if definition != null else 1
+
+func get_projectile_speed() -> float:
+	return definition.projectile_speed if definition != null else 22.0
+
 func get_mana_cost() -> float:
 	return definition.mana_cost if definition != null else 0.0
 

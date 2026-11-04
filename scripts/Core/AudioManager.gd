@@ -66,7 +66,17 @@ func set_microphone_enabled(enabled: bool) -> void:
 	if not enabled:
 		AudioServer.set_bus_volume_db(bus_index, -80.0)
 
+func _exit_tree() -> void:
+	# Libera la reproducción y el stream de música para no dejarlos vivos al
+	# cerrar la aplicación.
+	stop()
+	stream = null
+
 func play_music(path: String) -> void:
+	# Sin servidor de audio real (headless) no se reproduce música: el mezclador
+	# no llega a liberar la reproducción al cerrar.
+	if DisplayServer.get_name() == "headless":
+		return
 	if stream != null and stream.resource_path == path:
 		if not playing:
 			play()

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/Enemies/EnemyDefinition.gd" id="1_enemy"]
+[ext_resource type="Resource" path="res://resources/enemies/equipment/goblin_warrior_kit.tres" id="2_kit"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = "goblin_warrior"
+category = "common"
+max_health = 70.0
+power = 40.0
+resistance = 5.0
+move_speed = 1.2
+damage_type_id = "bludgeoning"
+equipment_profile = ExtResource("2_kit")
+body_size = Vector3(1.2, 1.8, 1.2)
+body_color = Color(0.6, 0.2, 0.9, 1)
+sight_range = 12.0
+sight_angle_deg = 120.0
+hearing_acuity = 0.9
+shout_radius = 12.0
+forget_time = 6.0

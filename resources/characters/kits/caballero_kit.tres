@@ -5,10 +5,18 @@
 [resource]
 script = ExtResource("1_kit")
 id = "caballero_kit"
-item_ids = Array[String](["consumable_bandage", "consumable_potion_energy", "consumable_potion_health"])
+item_ids = Array[String]([])
 equipped = {
-"body": "armor_chest_plate",
+"belt_1": "pouch_potion_scroll",
+"belt_2": "pouch_potion_scroll",
+"belt_3": "pouch_bandage",
+"body": "armor_chest_chainmail",
 "weapon_1_1": "weapon_sword_broad",
 "weapon_1_2": "shield_heater",
 "weapon_2_1": "weapon_sword_long"
+}
+pouch_contents = {
+"belt_1": "consumable_potion_health",
+"belt_2": "consumable_potion_energy",
+"belt_3": "consumable_bandage"
 }

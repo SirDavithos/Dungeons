@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="CampaignDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Campaign/Data/CampaignDefinition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"goblin_forest_rescue"
+name_key = "UI_CAMPAIGN_GOBLIN_FOREST"
+description_key = "UI_CAMPAIGN_GOBLIN_FOREST_DESCRIPTION"
+missions = Array[StringName]([&"arrival_to_the_forest", &"occupied_ruins", &"goblin_cave", &"prisoner_rescue"])
+completion_reward_gold = 100

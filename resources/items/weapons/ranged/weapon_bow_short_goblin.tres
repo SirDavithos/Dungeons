@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Items/ItemDefinition.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = "weapon_bow_short_goblin"
+name_key = "UI_ITEM_GOBLIN_SHORTBOW"
+item_type = "weapon"
+slot_type = "weapon"
+weight = 1.5
+occupied_slots = 1
+icon_color = Color(0.42, 0.3, 0.14, 1)
+damage = 12.0
+attack_speed = 0.9
+attack_range = 12.0
+attack_mode = "bow"
+ammo_capacity = 12
+mana_cost = 0.0
+armor = 0.0
+damage_type_id = "piercing"
+protection = {}
+block_cost_factor = 0.8
+max_durability = 50
+price_gold = 15

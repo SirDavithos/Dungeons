@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="LevelEventDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/LevelEvents/LevelEventDefinition.gd" id="1_event"]
+
+[resource]
+script = ExtResource("1_event")
+id = "forest_arrival"
+event_type = "crescendo"
+enemy_ids = Array[StringName]([&"goblin_melee"])
+wave_size = 3
+waves = 1
+max_alive = 3
+spawn_interval = 2.0

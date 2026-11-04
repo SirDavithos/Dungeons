@@ -32,13 +32,11 @@ extends Resource
 @export var power: int = 10
 @export var agility: int = 10
 
-@export_group("Equipo inicial")
-## slot de equipo -> id de objeto.
-@export var loadout: Dictionary = {}
-@export var starting_kit: StartingKit = null
-
 func to_character_dict() -> Dictionary:
-	var kit_path := starting_kit.resource_path if starting_kit != null else StartingKit.DEFAULT_PATH
+	var root := TalentCatalog.get_root(talent_tree_id)
+	var kit_path := StartingKit.DEFAULT_PATH
+	if root != null and root.starting_kit != null:
+		kit_path = root.starting_kit.resource_path
 	return {
 		"name": display_name,
 		"sex": sex,
@@ -59,7 +57,6 @@ func to_character_dict() -> Dictionary:
 		"resistance": resistance,
 		"power": power,
 		"agility": agility,
-		"loadout": loadout.duplicate(true),
 		"starting_kit_path": kit_path,
 		"color": visual_color,
 		"scale": visual_scale,
@@ -71,10 +68,9 @@ func validate() -> PackedStringArray:
 		errors.append("el id del preset está vacío")
 	if display_name.strip_edges().is_empty():
 		errors.append("display_name está vacío")
-	for slot_name in loadout:
-		var item_id := str(loadout[slot_name])
-		if ItemCatalog.get_definition(item_id) == null:
-			errors.append("loadout('%s') referencia '%s', que no existe en el catálogo" % [slot_name, item_id])
-	if starting_kit == null:
-		errors.append("starting_kit no está asignado")
+	var root := TalentCatalog.get_root(talent_tree_id)
+	if root == null:
+		errors.append("talent_tree_id '%s' no tiene raíz" % talent_tree_id)
+	elif root.starting_kit == null:
+		errors.append("la raíz de '%s' no declara starting_kit" % talent_tree_id)
 	return errors

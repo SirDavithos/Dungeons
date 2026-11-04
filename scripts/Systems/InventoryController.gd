@@ -27,16 +27,9 @@ func activate_character(slot_index: int) -> bool:
 	var next_inventory_system := _create_initial_inventory(character)
 	var saved_inventory = character.get("inventory_state", {})
 	var has_saved_inventory: bool = saved_inventory is Dictionary and not saved_inventory.is_empty()
-	if has_saved_inventory:
-		if not next_inventory_system.load_save_data(saved_inventory):
-			push_error("Could not load inventory for character slot %d." % slot_index)
-			return false
-	else:
-		# El loadout del preset es el equipo inicial: se aplica solo cuando el
-		# perfil aún no tiene un inventario guardado, no en cada misión.
-		var loadout = character.get("loadout", {})
-		if loadout is Dictionary:
-			next_inventory_system.apply_initial_loadout(loadout)
+	if has_saved_inventory and not next_inventory_system.load_save_data(saved_inventory):
+		push_error("Could not load inventory for character slot %d." % slot_index)
+		return false
 	inventory_system = next_inventory_system
 	active_character_slot = slot_index
 	_store_active_inventory()

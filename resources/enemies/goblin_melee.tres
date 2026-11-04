@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/Enemies/EnemyDefinition.gd" id="1_enemy"]
+[ext_resource type="Resource" path="res://resources/enemies/equipment/goblin_melee_kit.tres" id="2_kit"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = "goblin_melee"
+category = "common"
+max_health = 40.0
+power = 35.0
+resistance = 0.0
+move_speed = 2.0
+damage_type_id = "bludgeoning"
+equipment_profile = ExtResource("2_kit")
+body_size = Vector3(1, 1.6, 1)
+body_color = Color(0.9, 0.22, 0.22, 1)
+sight_range = 14.0
+sight_angle_deg = 110.0
+hearing_acuity = 1.0
+shout_radius = 12.0
+forget_time = 6.0

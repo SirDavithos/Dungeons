@@ -44,8 +44,8 @@ func _spawn_initial_guardians() -> void:
 	wave_kills = 0
 	
 	for index in range(guardian_positions.size()):
-		# Usamos el generador de la clase padre: _spawn_enemy(es_brute, id, es_blocker)
-		var guardian = _spawn_enemy(index == 0, index, false) # El primero será un Bruto (rojo)
+		# Usamos el generador de la clase padre: _spawn_enemy(id, index)
+		var guardian = _spawn_enemy("goblin_warrior" if index == 0 else "goblin_melee", index) # El primero será un guerrero (rojo)
 		guardian.position = guardian_positions[index]
 		enemies.append(guardian)
 
@@ -125,7 +125,10 @@ func _start_wave() -> void:
 	if current_wave == 1:
 		wave_total = 6
 		for index in range(wave_total):
-			var enemy = _spawn_enemy(index % 3 == 0, index, index % 4 == 0)
+			var enemy = _spawn_enemy(
+				"goblin_archer" if index % 5 == 4 else ("goblin_warrior" if index % 3 == 0 else "goblin_melee"),
+				index
+			)
 			enemy.position = Vector3(
 				cos(deg_to_rad(index * 50.0)) * (5.0 + (index % 3) * 1.5),
 				1.2 + (index % 2),
@@ -135,9 +138,10 @@ func _start_wave() -> void:
 	elif current_wave == 2:
 		wave_total = 8
 		for index in range(wave_total):
-			var is_brute = index % 2 == 0
-			var is_blocker = index % 3 == 2
-			var enemy = _spawn_enemy(is_brute, index, is_blocker)
+			var enemy = _spawn_enemy(
+				"goblin_archer" if index % 4 == 3 else ("goblin_warrior" if index % 2 == 0 else "goblin_melee"),
+				index
+			)
 			enemy.position = Vector3(
 				cos(deg_to_rad(index * 40.0)) * (6.0 + (index % 2) * 2.0),
 				1.2 + (index % 3) * 0.8,
@@ -147,9 +151,10 @@ func _start_wave() -> void:
 	elif current_wave == 3:
 		wave_total = 10
 		for index in range(wave_total):
-			var is_brute = index % 3 == 0
-			var is_blocker = index % 4 == 1
-			var enemy = _spawn_enemy(is_brute, index, is_blocker)
+			var enemy = _spawn_enemy(
+				"goblin_archer" if index % 4 == 3 else ("goblin_warrior" if index % 3 == 0 else "goblin_melee"),
+				index
+			)
 			enemy.position = Vector3(
 				cos(deg_to_rad(index * 34.0)) * (7.0 + (index % 3) * 2.0),
 				1.2 + (index % 4) * 0.8,

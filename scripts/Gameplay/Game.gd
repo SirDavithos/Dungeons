@@ -5,6 +5,8 @@ const GameplayHUDSystem = preload("res://scripts/Gameplay/HUD/GameplayHUD.gd")
 const CampaignRouterSystem = preload("res://scripts/Campaign/CampaignRouter.gd")
 const CampaignCatalogSystem = preload("res://scripts/Campaign/CampaignCatalog.gd")
 const GameEnemySystemScript = preload("res://scripts/Gameplay/Enemies/GameEnemySystem.gd")
+const EnemyCatalogScript = preload("res://scripts/Gameplay/Enemies/EnemyCatalog.gd")
+const EnemyCorpseScript = preload("res://scripts/Gameplay/Enemies/EnemyCorpse.gd")
 const MissionFlowScript = preload("res://scripts/Gameplay/Missions/MissionFlow.gd")
 const GameVisualsScript = preload("res://scripts/Gameplay/Systems/GameVisuals.gd")
 const DamageTypeCatalog = preload("res://scripts/Gameplay/Combat/DamageTypeCatalog.gd")
@@ -12,8 +14,10 @@ const ActorCombatProfile = preload("res://scripts/Gameplay/Combat/ActorCombatPro
 const DamageContext = preload("res://scripts/Gameplay/Combat/DamageContext.gd")
 const CurrencySystem = preload("res://scripts/Systems/CurrencySystem.gd")
 const DamageResolver = preload("res://scripts/Gameplay/Combat/DamageResolver.gd")
+const ProjectileScript = preload("res://scripts/Gameplay/Combat/Projectile.gd")
 const DamageResult = preload("res://scripts/Gameplay/Combat/DamageResult.gd")
 const FireHazard = preload("res://scripts/Gameplay/Systems/FireHazard.gd")
+const NoiseSystemScript = preload("res://scripts/Gameplay/Systems/NoiseSystem.gd")
 
 @onready var camera_3d: Camera3D = $Camera3D
 
@@ -33,7 +37,15 @@ const NETWORK_MIN_ATTACK_INTERVAL_MSEC: int = 100
 const MAX_LOBBY_ALLIES: int = 3
 const PARTY_MEMBER_REVIVE_HEALTH_RATIO: float = 0.35
 const PARTY_MEMBER_MAX_FALLS: int = 3
+# Un derribado pierde 240 puntos de sangrado a 2 por segundo: dos minutos antes
+# de morir si nadie lo levanta. Los golpes que le llegan también lo consumen.
+const PARTY_MEMBER_BLEED_HEALTH: float = 240.0
+const PARTY_MEMBER_BLEED_PER_SECOND: float = 2.0
 const VOID_FALL_THRESHOLD: float = -10.0
+# La cámara de muerte sube y se aleja en un segundo; después sigue al aliado
+# espectado con ese mismo encuadre amplio.
+const DEATH_CAM_OFFSET: Vector3 = Vector3(5.0, 12.0, 5.0)
+const DEATH_CAM_RISE_TIME: float = 1.0
 # Valores provisionales de recuperación de recurso: la regeneración espera un
 # margen tras gastar y se detiene al llenar la barra. Ajustar con pruebas.
 const RESOURCE_REGEN_DELAY: float = 2.0
@@ -44,6 +56,13 @@ const NO_SHIELD_BLOCK_COST_FACTOR: float = 0.5
 const GUARD_BREAK_DURATION: float = 0.0
 const ON_FIRE_TICK_INTERVAL: float = 1.0
 const ON_FIRE_LINGER_DURATION: float = 4.0
+# Ruido provisional: el peso de la armadura separa a un pícaro de un caballero.
+# Los valores se ajustan con pruebas y el módulo admitirá más fuentes.
+const NOISE_EMIT_INTERVAL: float = 0.25
+const MOVE_NOISE_BASE: float = 3.0
+const MOVE_NOISE_PER_WEIGHT: float = 0.4
+const IDLE_NOISE_RADIUS: float = 1.5
+const ATTACK_NOISE_RADIUS: float = 12.0
 # El MTU de ENet es de 1392 bytes: los paquetes mayores se fragmentan y pierden
 # información, así que las instantáneas (enemigos y party) van por trozos.
 const NETWORK_SNAPSHOT_CHUNK_BYTES: int = 1000
@@ -54,7 +73,7 @@ const INVENTORY_SCENE_PATH: String = "res://scenes/Gameplay/Inventory.tscn"
 # inventario en el mismo fotograma al reanudarse.
 const INVENTORY_REOPEN_GUARD_MS: int = 250
 
-@onready var world_label: Label3D = $Label3D
+@onready var world_label: Label3D = get_node_or_null("Label3D")
 
 var player: CharacterBody3D
 var enemies: Array[CharacterBody3D] = []
@@ -92,7 +111,6 @@ var player_attack_power: float = 5.0
 var player_move_speed: float = 5.5
 var player_talent_bonuses: Dictionary = {}
 var player_attack_cooldown: float = 0.0
-var enemy_attack_timer: float = 0.0
 var boss_attack_timer: float = 0.0
 var player_parry_timer: float = 0.0
 var enemy_stagger_timer: float = 0.0
@@ -102,6 +120,10 @@ var player_block_cost_factor: float = NO_SHIELD_BLOCK_COST_FACTOR
 var _active_statuses: Dictionary = {}
 var victory: bool = false
 var defeat: bool = false
+# Refugio: aliados vivos que aún no han entrado en la salida. Lo rellena el
+# nivel para que el HUD explique por qué no se cierra la misión.
+var saferoom_waiting: int = 0
+var saferoom_downed_outside: bool = false
 var enemies_killed: int = 0
 var current_wave: int = 1
 var wave_total: int = FIRST_WAVE_SIZE
@@ -120,6 +142,8 @@ var boss_spawner_active: bool = false
 var boss_defeated: bool = false
 var gameplay_hud
 var enemy_system
+var noise_system
+var noise_emit_timer: float = 0.0
 var mission_flow
 var game_visuals = GameVisualsScript.new()
 
@@ -140,10 +164,15 @@ var bandage_target: CharacterBody3D
 var interaction_target: Node3D
 var interaction_progress: float = 0.0
 var interaction_wait_for_release: bool = false
+var corpse_sequence: int = 0
 var temporary_power_bonus: float = 0.0
 var temporary_speed_bonus: float = 0.0
 var temporary_buff_time: float = 0.0
 var game_camera: GameCamera = GameCamera.new()
+var death_cam_active: bool = false
+var death_cam_timer: float = 0.0
+var death_cam_origin: Vector3 = Vector3.ZERO
+var death_cam_target: CharacterBody3D
 var wall_occlusion: GameWallOcclusion = GameWallOcclusion.new()
 var health_orb_system: GameHealthOrbs = GameHealthOrbs.new()
 var inventory_overlay: CanvasLayer
@@ -162,7 +191,7 @@ func _ready() -> void:
 	elif scene_name == "TempleLevel":
 		current_mission_id = "temple"
 		_play_level_music("res://extras/music/th06_12.wav")
-	elif game_state != null:
+	elif game_state != null and current_mission_id == "bastion":
 		current_mission_id = game_state.selected_mission_id if game_state.selected_mission_id != "" else current_mission_id
 		current_mission_name = game_state.selected_mission_name
 	current_mission_name = _resolve_mission_name(current_mission_id, current_mission_name)
@@ -187,7 +216,7 @@ func _ready() -> void:
 			push_error("Cannot start mission: selected character inventory could not be activated.")
 		else:
 			# Mantiene el HUD y los visuales sincronizados con el inventario
-			# activo; el loadout ya no se reaplica aquí.
+			# activo; el equipo ya no se reaplica aquí.
 			inventory_controller.notify_inventory_changed()
 	_spawn_player()
 	_spawn_lobby_bots()
@@ -196,8 +225,9 @@ func _ready() -> void:
 	if _is_network_game():
 		if not room_manager.room_players_changed.is_connected(_sync_network_party_players):
 			room_manager.room_players_changed.connect(_sync_network_party_players)
+	noise_system = NoiseSystemScript.new()
 	enemy_system = GameEnemySystemScript.new()
-	enemy_system.setup(self)
+	enemy_system.setup(self, noise_system)
 	if current_mission_id != "temple" and _simulates_enemies():
 		_start_wave()
 	game_camera.setup(self, camera_3d)
@@ -276,7 +306,6 @@ func _process(delta: float) -> void:
 	_update_all_status_effects(delta)
 	player_attack_cooldown = max(0.0, player_attack_cooldown - delta)
 	player_parry_timer = max(0.0, player_parry_timer - delta)
-	enemy_attack_timer = max(0.0, enemy_attack_timer - delta)
 	enemy_stagger_timer = max(0.0, enemy_stagger_timer - delta)
 	for ally in allied_bots:
 		if ally != null and is_instance_valid(ally):
@@ -287,6 +316,8 @@ func _process(delta: float) -> void:
 			if ally.has_meta("blocking"):
 				ally.set_meta("blocking", bool(ally.get_meta("blocking", false)))
 
+	if _simulates_enemies():
+		_update_party_bleed(delta)
 	_update_party_safe_positions()
 	if _simulates_enemies() and current_mission_id == "gharok":
 		_update_gharok_objective()
@@ -312,10 +343,13 @@ func _process(delta: float) -> void:
 
 	if not victory and not defeat:
 		_handle_player_input(delta)
+		if death_cam_active:
+			_handle_death_cam_input()
 		if _simulates_enemies():
 			_handle_allied_ai(delta)
 		_update_player_visual_state()
 		if _simulates_enemies():
+			_emit_party_noise(delta)
 			_handle_enemy_ai(delta)
 			_check_mission_end()
 	else:
@@ -375,7 +409,71 @@ func _notify_actor_resource_spent(actor: CharacterBody3D, resource_kind: String)
 	actor.set_meta("%s_regen_delay" % resource_kind, RESOURCE_REGEN_DELAY)
 
 func _follow_camera() -> void:
-	game_camera.follow(player)
+	if not death_cam_active:
+		game_camera.follow(player)
+		return
+	if not _can_spectate(death_cam_target):
+		death_cam_target = _nearest_spectate_target(death_cam_origin)
+	death_cam_timer = minf(death_cam_timer + get_process_delta_time(), DEATH_CAM_RISE_TIME)
+	var focus := death_cam_origin
+	if death_cam_timer >= DEATH_CAM_RISE_TIME and death_cam_target != null:
+		focus = death_cam_target.position
+	var blend := smoothstep(0.0, 1.0, death_cam_timer / DEATH_CAM_RISE_TIME)
+	game_camera.frame_at(focus, CAMERA_OFFSET.lerp(DEATH_CAM_OFFSET, blend))
+
+## Al morir el jugador local, la cámara se aleja desde arriba sobre el cuerpo y
+## queda libre para espectar aliados vivos. En solo la derrota llega a la vez.
+func _start_death_camera(origin: Vector3) -> void:
+	death_cam_active = true
+	death_cam_timer = 0.0
+	death_cam_origin = origin
+	death_cam_target = _nearest_spectate_target(origin)
+
+func _handle_death_cam_input() -> void:
+	if _is_dev_console_open():
+		return
+	if Input.is_action_just_pressed("attack_primary"):
+		_cycle_spectate_target(1)
+	elif Input.is_action_just_pressed("defend_parry"):
+		_cycle_spectate_target(-1)
+
+func _can_spectate(actor: CharacterBody3D) -> bool:
+	return (
+		actor != null
+		and is_instance_valid(actor)
+		and actor.is_inside_tree()
+		and actor.get_meta("alive", false)
+		and not actor.get_meta("downed", false)
+		and not actor.get_meta("dead", false)
+	)
+
+func _nearest_spectate_target(origin: Vector3) -> CharacterBody3D:
+	var nearest: CharacterBody3D
+	var nearest_distance := INF
+	for ally in allied_bots:
+		if not _can_spectate(ally):
+			continue
+		var distance := ally.position.distance_to(origin)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = ally
+	return nearest
+
+## Clic izquierdo avanza y clic derecho retrocede en la lista de aliados vivos.
+func _cycle_spectate_target(direction: int) -> void:
+	var previous := death_cam_target
+	var candidates: Array[CharacterBody3D] = []
+	for ally in allied_bots:
+		if _can_spectate(ally):
+			candidates.append(ally)
+	if candidates.is_empty():
+		death_cam_target = null
+		return
+	var current_index := candidates.find(previous)
+	if current_index < 0:
+		death_cam_target = candidates[0]
+		return
+	death_cam_target = candidates[posmod(current_index + direction, candidates.size())]
 
 func _get_selected_character_data() -> Dictionary:
 	if not is_inside_tree():
@@ -446,6 +544,7 @@ func _handle_player_input(delta: float) -> void:
 			player.velocity.y = 0.0
 		player.move_and_slide()
 		return
+	_update_player_facing()
 	_handle_quick_inventory_input()
 	if inventory_open:
 		return
@@ -479,7 +578,6 @@ func _handle_player_input(delta: float) -> void:
 	if direction.length() > 0.01:
 		player.velocity.x = direction.x * active_speed
 		player.velocity.z = direction.z * active_speed
-		player.look_at(player.global_position + direction, Vector3.UP)
 	else:
 		player.velocity.x = move_toward(player.velocity.x, 0.0, 10.0)
 		player.velocity.z = move_toward(player.velocity.z, 0.0, 10.0)
@@ -855,8 +953,20 @@ func _cycle_consumable_slot(direction: int) -> void:
 	quick_category_changed_at = Time.get_ticks_msec()
 	_update_quick_inventory_hud()
 
+## La cara sigue al ratón, no a la dirección de movimiento: se puede retroceder
+## o rodear mirando al objetivo.
+func _update_player_facing() -> void:
+	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
+		return
+	var aim_direction := _get_mouse_world_direction()
+	if aim_direction.length_squared() < 0.0001:
+		return
+	player.look_at(player.global_position + aim_direction, Vector3.UP)
+
 func _get_mouse_world_direction() -> Vector3:
 	var viewport = get_viewport()
+	if viewport == null:
+		return Vector3.FORWARD
 	var mouse_position = viewport.get_mouse_position()
 	var camera = camera_3d
 	if camera == null:
@@ -873,49 +983,85 @@ func _get_mouse_world_direction() -> Vector3:
 		return Vector3.FORWARD
 	return aim_direction.normalized()
 
-func _nearest_enemy(max_distance: float = INF) -> CharacterBody3D:
-	var closest_enemy: CharacterBody3D = null
-	var closest_distance: float = INF
-	for enemy in enemies:
-		if enemy == null or not is_instance_valid(enemy):
+## Cuerpos que un golpe melee puede alcanzar: enemigos vivos y aliados (bots,
+## jugadores remotos y el jugador local). El atacante nunca se incluye.
+func _party_actors(source: CharacterBody3D) -> Array[CharacterBody3D]:
+	var actors: Array[CharacterBody3D] = []
+	var candidates: Array = []
+	candidates.append_array(enemies)
+	candidates.append_array(allied_bots)
+	candidates.append_array(remote_players.values())
+	if player != null:
+		candidates.append(player)
+	for candidate in candidates:
+		var actor := candidate as CharacterBody3D
+		if actor == null or actor == source or not is_instance_valid(actor) or not actor.is_inside_tree():
 			continue
-		if not enemy.has_meta("alive") or not enemy.get_meta("alive", false):
+		if actor.get_meta("downed", false) or actor.get_meta("dead", false):
 			continue
-		var distance = player.global_position.distance_to(enemy.global_position)
-		if distance > max_distance:
+		if not actor.get_meta("alive", false) and not actor.get_meta("ally", false):
 			continue
-		if distance < closest_distance:
-			closest_distance = distance
-			closest_enemy = enemy
-	return closest_enemy
+		actors.append(actor)
+	return actors
 
-func _nearest_aimed_enemy(max_distance: float, aim_direction: Vector3) -> CharacterBody3D:
-	var closest_enemy: CharacterBody3D = null
-	var closest_distance: float = INF
-	for enemy in enemies:
-		if enemy == null or not is_instance_valid(enemy) or not enemy.get_meta("alive", false):
-			continue
-		var to_enemy = enemy.global_position - player.global_position
-		to_enemy.y = 0.0
-		var distance = to_enemy.length()
-		if distance > max_distance or distance <= 0.001:
-			continue
-		if aim_direction.dot(to_enemy / distance) < 0.75:
-			continue
-		if distance < closest_distance:
-			closest_distance = distance
-			closest_enemy = enemy
-	return closest_enemy
+## Cono horizontal del golpe: radio `attack_range` y apertura `attack_arc`.
+func _is_in_melee_cone(origin: Vector3, target: Vector3, aim_direction: Vector3, attack_range: float, attack_arc: float) -> bool:
+	var to_target := target - origin
+	to_target.y = 0.0
+	var distance := to_target.length()
+	if distance > attack_range:
+		return false
+	if distance < 0.05:
+		return true
+	return aim_direction.angle_to(to_target / distance) <= deg_to_rad(attack_arc) * 0.5
 
+## Cuerpos alcanzados por el cono, del más cercano al más lejano y limitados
+## por `max_targets`. No aplica daño: el cliente solo predice el mensaje.
+func _melee_targets(source: CharacterBody3D, aim_direction: Vector3, attack_range: float, attack_arc: float, max_targets: int) -> Array[CharacterBody3D]:
+	var origin := source.global_position
+	var hits: Array[CharacterBody3D] = []
+	for actor in _party_actors(source):
+		if _is_in_melee_cone(origin, actor.global_position, aim_direction, attack_range, attack_arc):
+			hits.append(actor)
+	hits.sort_custom(func(a: CharacterBody3D, b: CharacterBody3D) -> bool:
+		return origin.distance_squared_to(a.global_position) < origin.distance_squared_to(b.global_position)
+	)
+	if max_targets > 0 and hits.size() > max_targets:
+		hits.resize(max_targets)
+	return hits
+
+## Aplica el golpe a todo lo que alcance el cono. Los aliados reciben fuego
+## amigo: es el castigo por mal posicionamiento, no un objetivo elegido.
+func _apply_melee_swing(source: CharacterBody3D, aim_direction: Vector3, damage: float, damage_type_id: String, attack_range: float, attack_arc: float, max_targets: int) -> Array[CharacterBody3D]:
+	var hits := _melee_targets(source, aim_direction, attack_range, attack_arc, max_targets)
+	for target in hits:
+		var direction := _relative_hit_direction(source, target)
+		if target.get_meta("ally", false):
+			_apply_friendly_fire(source, target, damage * _damage_multiplier_for_direction(direction), damage_type_id, direction, false)
+			continue
+		var final_damage := maxf(0.0, _apply_player_damage_to_enemy(target, damage, damage_type_id, direction, false, source))
+		_show_hit_indicator(target, direction, final_damage)
+		if _is_network_game() and _is_network_server():
+			_sync_attack_visual.rpc(_ensure_network_enemy_id(target), direction, final_damage)
+		if final_damage > 0.0 and float(target.get_meta("health", 12.0)) <= 0.0:
+			_kill_enemy(target, true)
+	return hits
+
+## Dirección desde la que llega el golpe, medida contra la cara de quien lo
+## recibe: "Trasero" es un golpe por la espalda. No sirve la cara del atacante,
+## porque el ratón la fija en el objetivo y todo saldría frontal.
 func _relative_hit_direction(attacker: CharacterBody3D, target: CharacterBody3D) -> String:
 	if attacker == null or target == null:
 		return "Frontal"
-	var to_target = target.global_position - attacker.global_position
-	if to_target.length_squared() < 0.0001:
+	var to_attacker := attacker.global_position - target.global_position
+	to_attacker.y = 0.0
+	if to_attacker.length_squared() < 0.0001:
 		return "Frontal"
-	var forward = -attacker.global_transform.basis.z.normalized()
-	var direction = to_target.normalized()
-	var dot = forward.dot(direction)
+	var forward := -target.global_transform.basis.z
+	forward.y = 0.0
+	if forward.length_squared() < 0.0001:
+		return "Frontal"
+	var dot := forward.normalized().dot(to_attacker.normalized())
 	if dot > 0.35:
 		return "Frontal"
 	if dot < -0.25:
@@ -969,22 +1115,10 @@ func _perform_attack() -> void:
 	var is_ranged = is_bow or is_magic_ranged
 	var attack_range := active_weapon.get_attack_range()
 	var aim_direction := _get_mouse_world_direction()
-	var target: CharacterBody3D = null
-	if is_ranged:
-		target = _nearest_aimed_enemy(attack_range, aim_direction)
-	else:
-		target = _nearest_enemy(attack_range)
-	if target == null:
-		if is_ranged:
-			status_label.text = tr("UI_AIM_ENEMY_IN_RANGE")
-		elif _nearest_enemy() != null:
-			status_label.text = tr("UI_OUT_OF_RANGE")
-		else:
-			status_label.text = tr("UI_NO_TARGETS")
-		return
-	if player.global_position.distance_to(target.global_position) > attack_range:
-		status_label.text = tr("UI_OUT_OF_RANGE")
-		return
+	if aim_direction.length_squared() < 0.0001:
+		aim_direction = -player.global_transform.basis.z
+		aim_direction.y = 0.0
+		aim_direction = aim_direction.normalized()
 	if is_bow and active_weapon.ammo <= 0:
 		status_label.text = tr("UI_NO_ARROWS")
 		return
@@ -993,26 +1127,18 @@ func _perform_attack() -> void:
 		status_label.text = tr("UI_NOT_ENOUGH_MANA")
 		return
 
-	var aim_to_target = (target.global_position - player.global_position)
-	aim_to_target.y = 0.0
-	var dot = aim_direction.dot(aim_to_target.normalized())
-	var hit_direction = "Frontal"
-	if dot > 0.35:
-		hit_direction = "Frontal"
-	elif dot < -0.25:
-		hit_direction = "Trasero"
-	else:
-		hit_direction = "Lateral"
 	var weapon_damage := active_weapon.get_damage()
-	var damage = (player_attack_power + temporary_power_bonus + weapon_damage) * _damage_multiplier_for_direction(hit_direction)
+	# El multiplicador por dirección se aplica al impactar el proyectil o por
+	# objetivo en melee: con fuego libre no se sabe a quién se va a dar.
+	# `backstab_damage_pct` se suma por objetivo cuando el golpe entra por la
+	# espalda (`_apply_player_damage_to_enemy()`).
+	var damage = player_attack_power + temporary_power_bonus + weapon_damage
 	var damage_pct := 0.0
 	if is_ranged:
 		damage_pct = float(player_talent_bonuses.get("ranged_damage_pct" if is_bow else "magic_damage_pct", 0.0))
 	else:
 		damage_pct = float(player_talent_bonuses.get("melee_damage_pct", 0.0))
 	damage *= 1.0 + damage_pct / 100.0
-	if hit_direction == "Trasero":
-		damage *= 1.0 + float(player_talent_bonuses.get("backstab_damage_pct", 0.0)) / 100.0
 	var attack_speed := active_weapon.get_attack_speed()
 	if is_bow:
 		active_weapon.consume_ammo()
@@ -1030,64 +1156,322 @@ func _perform_attack() -> void:
 			weapon_type_id = "piercing"
 		else:
 			weapon_type_id = "slashing"
-	var final_damage := _apply_player_damage_to_enemy(target, damage, weapon_type_id, hit_direction, is_ranged)
-	if final_damage < 0.0:
-		final_damage = 0.0
-	if _simulates_enemies() and _is_network_game():
-		var api := _network_api()
-		if api != null:
-			var target_network_id := _ensure_network_enemy_id(target)
-			_sync_attack_visual.rpc(api.get_unique_id(), target_network_id, hit_direction, final_damage, is_ranged, attack_color)
-	elif not _simulates_enemies():
-		# El cliente no aplica daño: lo solicita al anfitrión, dueño de los enemigos.
-		var target_network_id := int(target.get_meta("network_enemy_id", -1))
-		if target_network_id >= 0:
-			_request_enemy_damage.rpc_id(1, target_network_id, damage, hit_direction, is_ranged, attack_color, attack_range)
-	_show_hit_indicator(target, hit_direction, final_damage)
 	if is_ranged:
-		_show_ranged_projectile(target, attack_color)
+		# El daño viaja con el proyectil y se aplica al impactar: se puede fallar.
+		var projectile_speed := active_weapon.get_projectile_speed()
+		var endpoint := player.global_position + aim_direction * attack_range
+		if _simulates_enemies():
+			var on_hit := _on_party_projectile_hit.bind(damage, weapon_type_id, true, true, player)
+			_spawn_projectile(player, endpoint, attack_color, projectile_speed, attack_range, on_hit)
+			_broadcast_projectile_visual(player.global_position, endpoint, attack_color, projectile_speed, attack_range)
+		else:
+			# El cliente ve su proyectil al instante; el anfitrión simula el real.
+			_spawn_projectile(player, endpoint, attack_color, projectile_speed, attack_range)
+			_request_ranged_shot.rpc_id(1, aim_direction, damage, projectile_speed, attack_range, attack_color, weapon_type_id)
+	else:
+		var attack_arc := active_weapon.get_attack_arc()
+		var max_targets := active_weapon.get_max_targets()
+		var hits: Array[CharacterBody3D] = []
+		if _simulates_enemies():
+			hits = _apply_melee_swing(player, aim_direction, damage, weapon_type_id, attack_range, attack_arc, max_targets)
+		else:
+			# El cliente solo predice a quién alcanza para el mensaje; el daño
+			# lo aplica el anfitrión, dueño de los enemigos y de la party.
+			hits = _melee_targets(player, aim_direction, attack_range, attack_arc, max_targets)
+			_request_melee_swing.rpc_id(1, aim_direction, damage, attack_range, attack_arc, max_targets, weapon_type_id)
+		if hits.is_empty():
+			status_label.text = tr("UI_MELEE_MISS")
+		elif hits.size() == 1:
+			var hit_direction := _relative_hit_direction(player, hits[0])
+			status_label.text = tr("UI_MELEE_HIT_STATUS") % tr(_hit_direction_key(hit_direction))
+		else:
+			status_label.text = tr("UI_MELEE_HIT_MULTI") % hits.size()
+	if noise_system != null:
+		noise_system.emit(player.global_position, ATTACK_NOISE_RADIUS, player)
 	player_attack_cooldown = 0.45 / max(0.25, attack_speed)
 	if is_bow:
 		status_label.text = tr("UI_ARROW_ATTACK_STATUS") % [
-			tr(_hit_direction_key(hit_direction)),
 			active_weapon.ammo,
 			active_weapon.get_max_ammo(),
 		]
 	elif is_magic_ranged:
-		status_label.text = tr("UI_SPELL_ATTACK_STATUS") % [tr(_hit_direction_key(hit_direction)), mana_cost]
-	else:
-		status_label.text = tr("UI_MELEE_HIT_STATUS") % tr(_hit_direction_key(hit_direction))
-	if _simulates_enemies() and float(target.get_meta("health", 12.0)) <= 0.0:
-		target.set_meta("alive", false)
-		target.visible = false
-		target.position.y = -100.0
-		enemies_killed += 1
-		wave_kills += 1
-		status_label.text = tr("UI_ENEMY_FALLEN")
-		if boss_enemy == target:
-			# El jefe queda derrotado de forma permanente, incluso si luego
-			# su cuerpo cae al vacío o lo remata un aliado.
-			_mark_boss_defeated(target)
+		status_label.text = tr("UI_SPELL_ATTACK_STATUS") % mana_cost
 	_update_hud()
 
-func _show_ranged_projectile(target: CharacterBody3D, color: Color, source: CharacterBody3D = null) -> void:
-	var projectile = MeshInstance3D.new()
-	var orb = SphereMesh.new()
-	orb.radius = 0.14
-	orb.height = 0.28
-	projectile.mesh = orb
-	var material = StandardMaterial3D.new()
-	material.albedo_color = color
-	material.emission_enabled = true
-	material.emission = color
-	projectile.material_override = material
+## Crea el proyectil en la posición del tirador. Sin callback es solo visual
+## (clientes); con callback, el anfitrión aplica el daño al impactar.
+func _spawn_projectile(source: CharacterBody3D, target_position: Vector3, color: Color, speed: float, max_distance: float, on_hit: Callable = Callable()) -> ProjectileScript:
+	var projectile := ProjectileScript.new()
 	add_child(projectile)
-	var projectile_source = source if source != null else player
-	projectile.global_position = projectile_source.global_position + Vector3(0.0, 1.0, 0.0)
-	var target_position = target.global_position + Vector3(0.0, 1.0, 0.0)
-	var tween = create_tween()
-	tween.tween_property(projectile, "global_position", target_position, 0.18)
-	tween.tween_callback(projectile.queue_free)
+	# El origen y el objetivo ya son centros de cuerpo: no se les suma altura o
+	# el proyectil pasa por encima de la cabeza del enemigo.
+	var origin := source.global_position
+	var direction := target_position - origin
+	if direction.is_zero_approx():
+		direction = -source.global_transform.basis.z
+	projectile.setup(origin, direction, speed, max_distance, color, on_hit, [source.get_rid()])
+	return projectile
+
+func _broadcast_projectile_visual(from_position: Vector3, to_position: Vector3, color: Color, speed: float, max_distance: float, shooter_peer_id: int = 0) -> void:
+	if not _is_network_game() or not _is_network_server():
+		return
+	var origin := from_position
+	var direction := to_position - origin
+	_sync_projectile_visual.rpc(origin, direction, color, speed, max_distance, shooter_peer_id)
+
+@rpc("authority", "call_remote", "unreliable")
+func _sync_projectile_visual(origin: Vector3, direction: Vector3, color: Color, speed: float, max_distance: float, shooter_peer_id: int) -> void:
+	var api := _network_api()
+	if api == null or api.is_server():
+		return
+	if shooter_peer_id > 0 and shooter_peer_id == api.get_unique_id():
+		# El tirador ya dibujó su proyectil al disparar.
+		return
+	var projectile := ProjectileScript.new()
+	add_child(projectile)
+	projectile.setup(origin, direction, speed, max_distance, color)
+
+## Impacto de un proyectil del grupo. Golpea al primer cuerpo: enemigos reciben
+## daño normal y aliados fuego amigo; el resto de cuerpos solo detiene la flecha.
+func _on_party_projectile_hit(collider: Object, damage: float, damage_type_id: String, is_ranged: bool, by_player: bool, source: CharacterBody3D) -> void:
+	var target := collider as CharacterBody3D
+	if target == null or not is_instance_valid(target) or source == null or not is_instance_valid(source):
+		return
+	if target.get_meta("downed", false) or target.get_meta("dead", false):
+		return
+	var direction := _relative_hit_direction(source, target)
+	if target == player or target.get_meta("ally", false):
+		_apply_friendly_fire(source, target, damage * _damage_multiplier_for_direction(direction), damage_type_id, direction, is_ranged)
+		return
+	if not target.get_meta("alive", false):
+		return
+	var final_damage := maxf(0.0, _apply_player_damage_to_enemy(target, damage, damage_type_id, direction, is_ranged, source))
+	_show_hit_indicator(target, direction, final_damage)
+	if _is_network_game() and _is_network_server():
+		_sync_attack_visual.rpc(_ensure_network_enemy_id(target), direction, final_damage)
+	if final_damage > 0.0 and float(target.get_meta("health", 12.0)) <= 0.0:
+		_kill_enemy(target, by_player)
+
+## Impacto de un proyectil enemigo. Puede acertar a otro enemigo: es fuego amigo.
+func _on_enemy_projectile_hit(collider: Object, enemy: CharacterBody3D, raw_damage: float, damage_type_id: String) -> void:
+	var target := collider as CharacterBody3D
+	if target == null or not is_instance_valid(target) or enemy == null or not is_instance_valid(enemy) or target == enemy:
+		return
+	if target.get_meta("downed", false) or target.get_meta("dead", false):
+		return
+	if target == player or target.get_meta("ally", false):
+		var direction := _relative_hit_direction(enemy, target)
+		_apply_enemy_damage_to_player(enemy, target, raw_damage * _damage_multiplier_for_direction(direction), direction)
+		return
+	if not target.get_meta("alive", false):
+		return
+	var direction := _relative_hit_direction(enemy, target)
+	var final_damage := maxf(0.0, _apply_player_damage_to_enemy(target, raw_damage, damage_type_id, direction, true, enemy))
+	_show_hit_indicator(target, direction, final_damage)
+	if _is_network_game() and _is_network_server():
+		_sync_attack_visual.rpc(_ensure_network_enemy_id(target), direction, final_damage)
+	if final_damage > 0.0 and float(target.get_meta("health", 12.0)) <= 0.0:
+		_kill_enemy(target, false)
+
+func _apply_friendly_fire(source: CharacterBody3D, target: CharacterBody3D, raw_damage: float, damage_type_id: String, direction: String, is_ranged: bool = true) -> void:
+	var context := DamageContext.new()
+	context.source = source
+	context.target = target
+	context.raw_damage = raw_damage
+	context.damage_type_id = damage_type_id
+	context.direction = direction
+	context.is_ranged = is_ranged
+	_apply_damage_result(target, _apply_damage_context(context))
+
+## Único cierre de un enemigo derrotado: oculta el cuerpo, cuenta la baja y
+## suelta su equipo como cadáver saqueable.
+func _kill_enemy(target: CharacterBody3D, defeated_by_player: bool) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	# Dos impactos en el mismo tick no deben contar la baja dos veces.
+	if not target.get_meta("alive", true):
+		return
+	var corpse_position := target.global_position
+	var corpse_color: Color = target.get_meta("body_color", Color(0.4, 0.5, 0.3))
+	var corpse_items: Array[ItemInstance] = []
+	var equipped_value = target.get_meta("enemy_equipped", {})
+	if equipped_value is Dictionary:
+		for item in equipped_value.values():
+			if item is ItemInstance:
+				corpse_items.append(item as ItemInstance)
+	target.set_meta("alive", false)
+	target.visible = false
+	target.position.y = -100.0
+	enemies_killed += 1
+	wave_kills += 1
+	if status_label != null:
+		status_label.text = tr("UI_ENEMY_FALLEN")
+	if defeated_by_player:
+		target.set_meta("defeated_by_player", true)
+	if boss_enemy == target:
+		# El jefe queda derrotado de forma permanente, incluso si luego
+		# su cuerpo cae al vacío o lo remata un aliado.
+		_mark_boss_defeated(target)
+	if not corpse_items.is_empty():
+		_spawn_corpse(corpse_position, corpse_color, corpse_items)
+
+## Crea el cadáver en el anfitrión y replica solo el visual a los clientes.
+func _spawn_corpse(spawn_position: Vector3, color: Color, items: Array[ItemInstance]) -> void:
+	corpse_sequence += 1
+	var corpse := EnemyCorpseScript.new()
+	corpse.corpse_id = corpse_sequence
+	corpse.items = items
+	corpse.setup(color)
+	corpse.position = Vector3(spawn_position.x, maxf(0.2, spawn_position.y - 1.0), spawn_position.z)
+	add_child(corpse)
+	if _is_network_game() and _is_network_server():
+		_spawn_corpse_visual.rpc(corpse.corpse_id, corpse.global_position, color)
+
+## Saca del cadáver lo que cabe en el peso libre. Los objetos que no caben se
+## quedan en el cadáver para otro jugador o para más adelante.
+func _take_loot(corpse: EnemyCorpse, free_weight: float) -> Array[ItemInstance]:
+	var taken: Array[ItemInstance] = []
+	if corpse == null or not is_instance_valid(corpse):
+		return taken
+	var remaining: Array[ItemInstance] = []
+	var used := 0.0
+	for item in corpse.items:
+		if item != null and used + item.get_weight() <= free_weight:
+			taken.append(item)
+			used += item.get_weight()
+		else:
+			remaining.append(item)
+	corpse.items = remaining
+	return taken
+
+## Saqueo local en el anfitrión o en partida individual; en un cliente solo
+## envía la petición, porque el botín y el cofre viven en máquinas distintas.
+func _loot_corpse(corpse: EnemyCorpse, _actor: CharacterBody3D) -> void:
+	if corpse == null or not is_instance_valid(corpse):
+		return
+	if _is_network_game() and not _is_network_server():
+		_request_loot.rpc_id(1, corpse.corpse_id, maxf(0.0, _local_free_chest_weight() - 0.001))
+		return
+	var system := _local_inventory_system()
+	if system == null:
+		return
+	var taken := _take_loot(corpse, maxf(0.0, system.chest_weight_limit - system.get_chest_weight()))
+	var added := 0
+	for item in taken:
+		if system.add_to_chest(item):
+			added += 1
+		else:
+			# No se pierde nada: lo que no entra vuelve al cadáver.
+			corpse.items.append(item)
+	if added > 0:
+		if status_label != null:
+			status_label.text = tr("UI_LOOT_RECEIVED") % added
+		_notify_inventory_changed()
+	elif status_label != null:
+		status_label.text = tr("UI_CHEST_FULL")
+	if corpse.items.is_empty():
+		_remove_corpse(corpse)
+
+func _remove_corpse(corpse: EnemyCorpse) -> void:
+	if corpse == null or not is_instance_valid(corpse):
+		return
+	var corpse_id := corpse.corpse_id
+	corpse.queue_free()
+	if _is_network_game() and _is_network_server():
+		_remove_corpse_visual.rpc(corpse_id)
+
+func _find_corpse(corpse_id: int) -> EnemyCorpse:
+	for node in get_tree().get_nodes_in_group("enemy_corpses"):
+		if node is EnemyCorpse and (node as EnemyCorpse).corpse_id == corpse_id:
+			return node as EnemyCorpse
+	return null
+
+func _local_inventory_system() -> InventorySystem:
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller == null:
+		return null
+	return controller.get_inventory_system()
+
+func _local_free_chest_weight() -> float:
+	var system := _local_inventory_system()
+	if system == null:
+		return 0.0
+	return maxf(0.0, system.chest_weight_limit - system.get_chest_weight())
+
+func _notify_inventory_changed() -> void:
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller != null:
+		controller.notify_inventory_changed()
+
+@rpc("authority", "call_remote", "reliable")
+func _spawn_corpse_visual(corpse_id: int, spawn_position: Vector3, color: Color) -> void:
+	var api := _network_api()
+	if api == null or api.is_server():
+		return
+	if _find_corpse(corpse_id) != null:
+		return
+	var corpse := EnemyCorpseScript.new()
+	corpse.corpse_id = corpse_id
+	corpse.setup(color)
+	add_child(corpse)
+	corpse.global_position = spawn_position
+
+@rpc("authority", "call_remote", "reliable")
+func _remove_corpse_visual(corpse_id: int) -> void:
+	var api := _network_api()
+	if api == null or api.is_server():
+		return
+	var corpse := _find_corpse(corpse_id)
+	if corpse != null:
+		corpse.queue_free()
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_loot(corpse_id: int, free_weight: float) -> void:
+	var api := _network_api()
+	if api == null or not api.is_server():
+		return
+	var sender_id := api.get_remote_sender_id()
+	if sender_id <= 1:
+		return
+	var sender_actor := remote_players.get(sender_id) as CharacterBody3D
+	if sender_actor == null or not is_instance_valid(sender_actor) or not sender_actor.is_inside_tree():
+		return
+	if not bool(sender_actor.get_meta("alive", false)) or bool(sender_actor.get_meta("downed", false)) or bool(sender_actor.get_meta("dead", false)):
+		return
+	var corpse := _find_corpse(corpse_id)
+	if corpse == null:
+		return
+	if sender_actor.global_position.distance_to(corpse.global_position) > HOLD_INTERACTION_RANGE + 2.0:
+		return
+	var taken := _take_loot(corpse, clampf(free_weight, 0.0, 1000.0))
+	var item_dicts: Array = []
+	for item in taken:
+		item_dicts.append(item.to_save_dict())
+	_receive_loot.rpc_id(sender_id, item_dicts)
+	if corpse.items.is_empty():
+		_remove_corpse(corpse)
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_loot(item_dicts: Array) -> void:
+	var api := _network_api()
+	if api == null or api.is_server():
+		return
+	var system := _local_inventory_system()
+	if system == null:
+		return
+	var added := 0
+	for entry in item_dicts:
+		if not entry is Dictionary:
+			continue
+		var item := ItemCatalog.instance_from_save_dict(entry as Dictionary)
+		if item != null and system.add_to_chest(item):
+			added += 1
+	if added > 0:
+		if status_label != null:
+			status_label.text = tr("UI_LOOT_RECEIVED") % added
+		_notify_inventory_changed()
+	elif status_label != null:
+		status_label.text = tr("UI_CHEST_FULL")
 
 func _get_active_weapon() -> ItemInstance:
 	if not is_inside_tree():
@@ -1201,6 +1585,40 @@ func _handle_enemy_ai(_delta: float) -> void:
 	if enemy_system != null:
 		enemy_system.handle_enemy_ai(_delta)
 
+## Emite el ruido de pasos del grupo. La armadura pesa: un pícaro con ropa se
+## oye a pocos metros y un caballero de placas se oye antes de ser visto.
+func _emit_party_noise(delta: float) -> void:
+	if noise_system == null:
+		return
+	noise_emit_timer -= delta
+	if noise_emit_timer > 0.0:
+		return
+	noise_emit_timer = NOISE_EMIT_INTERVAL
+	_emit_actor_noise(player)
+	for ally in allied_bots:
+		if ally == null or not is_instance_valid(ally):
+			continue
+		if ally.get_meta("network_player", false) or ally.get_meta("bot_replica", false):
+			continue
+		_emit_actor_noise(ally)
+
+func _emit_actor_noise(actor: CharacterBody3D) -> void:
+	if actor == null or not is_instance_valid(actor):
+		return
+	var moving := Vector2(actor.velocity.x, actor.velocity.z).length() > 0.5
+	var radius := IDLE_NOISE_RADIUS
+	if moving:
+		radius = MOVE_NOISE_BASE + _actor_armor_weight(actor) * MOVE_NOISE_PER_WEIGHT
+	noise_system.emit(actor.global_position, radius, actor)
+
+func _actor_armor_weight(actor: CharacterBody3D) -> float:
+	var equipped := _get_bot_equipped_dict(actor) if actor != player else _get_player_equipped_dict()
+	var total := 0.0
+	for item in equipped.values():
+		if item is ItemInstance and item.get_item_type() == ItemDefinition.TYPE_ARMOR:
+			total += item.get_weight()
+	return total
+
 func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> void:
 	if victory or defeat:
 		return
@@ -1208,12 +1626,18 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 		target = player
 	if target == null:
 		return
-	if target.get_meta("downed", false) or target.get_meta("dead", false):
+	if target.get_meta("dead", false):
+		return
+	# El ataque consume el cooldown del enemigo, también si lo paran o lo bloquean.
+	enemy.set_meta("attack_cooldown", 1.0 / maxf(0.25, float(enemy.get_meta("attack_speed", 1.0))))
+	var is_ranged_attack := str(enemy.get_meta("attack_mode", "melee")) != "melee"
+	if is_ranged_attack:
+		_fire_enemy_projectile(enemy, target)
 		return
 
 	if target == player:
 		var attack_direction = _relative_hit_direction(enemy, player)
-		if player_parry_timer > 0.0 and attack_direction == "Frontal":
+		if player_parry_timer > 0.0 and not player.get_meta("downed", false) and attack_direction == "Frontal":
 			var damage_to_enemy = 6.0
 			if enemy.get_meta("boss", false):
 				damage_to_enemy = 20.0
@@ -1224,14 +1648,7 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 			player_parry_timer = 0.0
 			status_label.text = tr("UI_PERFECT_PARRY")
 			if next_health <= 0.0:
-				enemy.set_meta("alive", false)
-				enemy.visible = false
-				enemy.position.y = -100.0
-				enemies_killed += 1
-				wave_kills += 1
-				status_label.text = tr("UI_ENEMY_FALLEN")
-				if boss_enemy == enemy:
-					_mark_boss_defeated(enemy)
+				_kill_enemy(enemy, true)
 			return
 
 		var incoming_damage_to_player: float = float(enemy.get_meta("damage", 8.0)) * _damage_multiplier_for_direction(attack_direction)
@@ -1251,7 +1668,6 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 			incoming_damage_to_player *= 1.4
 		_degrade_equipped_armor()
 		_apply_enemy_damage_to_player(enemy, player, incoming_damage_to_player, attack_direction)
-		enemy_attack_timer = 1.0
 		return
 
 	var target_attack_direction = _relative_hit_direction(enemy, target)
@@ -1265,10 +1681,31 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 			target.set_meta("alive", false)
 			target.visible = false
 			target.position.y = -100.0
-	enemy_attack_timer = 1.0
+
+## Dispara el arma a distancia del enemigo. El daño se resuelve al impactar, así
+## que el jugador puede esquivar la flecha moviéndose.
+func _fire_enemy_projectile(enemy: CharacterBody3D, target: CharacterBody3D) -> void:
+	var color: Color = enemy.get_meta("attack_color", Color.WHITE)
+	var speed := maxf(1.0, float(enemy.get_meta("projectile_speed", 22.0)))
+	var max_distance := maxf(1.0, float(enemy.get_meta("attack_range", 12.0)))
+	var damage := float(enemy.get_meta("damage", 8.0))
+	var damage_type := str(enemy.get_meta("damage_type", "piercing"))
+	var on_hit := _on_enemy_projectile_hit.bind(enemy, damage, damage_type)
+	_spawn_projectile(enemy, target.global_position, color, speed, max_distance, on_hit)
+	_broadcast_projectile_visual(enemy.global_position, target.global_position, color, speed, max_distance)
+
+## Dispara el arma a distancia de un bot aliado; el daño se resuelve al impactar.
+func _fire_ally_projectile(ally: CharacterBody3D, target: CharacterBody3D, damage: float, damage_type_id: String, color: Color, speed: float, max_distance: float) -> void:
+	var on_hit := _on_party_projectile_hit.bind(damage, damage_type_id, true, true, ally)
+	_spawn_projectile(ally, target.global_position, color, maxf(1.0, speed), maxf(1.0, max_distance), on_hit)
+	_broadcast_projectile_visual(ally.global_position, target.global_position, color, speed, max_distance)
 
 func _apply_party_member_damage(member: CharacterBody3D, damage: float) -> void:
-	if member == null or not is_instance_valid(member) or member.get_meta("downed", false) or member.get_meta("dead", false):
+	if member == null or not is_instance_valid(member) or member.get_meta("dead", false):
+		return
+	if member.get_meta("downed", false):
+		# Un derribado sigue siendo golpeable; el daño le consume el sangrado.
+		_damage_downed_member(member, damage)
 		return
 	if damage > 0.0:
 		_interrupt_party_rescue(member)
@@ -1306,23 +1743,15 @@ func _down_party_member(member: CharacterBody3D) -> void:
 	else:
 		member.set_meta("health", 0.0)
 	if fall_count >= PARTY_MEMBER_MAX_FALLS:
-		member.set_meta("downed", false)
-		member.set_meta("critical", false)
-		member.set_meta("alive", false)
-		member.set_meta("dead", true)
-		member.visible = false
-		member.position.y = -100.0
-		var dead_collider = member.get_node_or_null("CollisionShape3D") as CollisionShape3D
-		if dead_collider != null:
-			dead_collider.set_deferred("disabled", true)
-		if _is_party_wiped():
-			_end_mission_in_defeat()
+		_kill_party_member(member)
 		return
 
 	member.set_meta("alive", false)
 	member.set_meta("downed", true)
 	member.set_meta("critical", fall_count == PARTY_MEMBER_MAX_FALLS - 1)
 	member.set_meta("dead", false)
+	member.set_meta("bleed_health", PARTY_MEMBER_BLEED_HEALTH)
+	member.set_meta("blocking", false)
 	member.rotation.z = PI * 0.5
 	member.position.y = maxf(member.position.y, 0.9)
 	var collider = member.get_node_or_null("CollisionShape3D") as CollisionShape3D
@@ -1330,13 +1759,68 @@ func _down_party_member(member: CharacterBody3D) -> void:
 		collider.set_deferred("disabled", true)
 	status_label.text = tr("UI_ALLY_DOWNED_HOLD_INTERACT") % str(member.get_meta("display_name", member.name))
 	_update_ally_health_bar(member)
-	if _is_party_wiped():
+	if _simulates_enemies() and _is_party_wiped():
 		_end_mission_in_defeat()
 
+## Muerte definitiva: la usan la tercera caída y el sangrado agotado.
+func _kill_party_member(member: CharacterBody3D) -> void:
+	if member == null or not is_instance_valid(member):
+		return
+	if member == player:
+		_start_death_camera(member.position)
+	member.set_meta("downed", false)
+	member.set_meta("critical", false)
+	member.set_meta("alive", false)
+	member.set_meta("dead", true)
+	member.visible = false
+	member.position.y = -100.0
+	var collider = member.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collider != null:
+		collider.set_deferred("disabled", true)
+	if _simulates_enemies() and _is_party_wiped():
+		_end_mission_in_defeat()
+
+## El sangrado lleva su propia cuenta porque `health` está a 0 en el suelo.
+func _update_party_bleed(delta: float) -> void:
+	for member in _downed_party_members():
+		_damage_downed_member(member, PARTY_MEMBER_BLEED_PER_SECOND * delta)
+
+func _downed_party_members() -> Array[CharacterBody3D]:
+	var members: Array[CharacterBody3D] = []
+	if player != null and is_instance_valid(player) and player.get_meta("downed", false) and not player.get_meta("dead", false):
+		members.append(player)
+	for ally in allied_bots:
+		if ally != null and is_instance_valid(ally) and ally.get_meta("downed", false) and not ally.get_meta("dead", false):
+			members.append(ally)
+	return members
+
+func _damage_downed_member(member: CharacterBody3D, damage: float) -> void:
+	var bleed := maxf(0.0, float(member.get_meta("bleed_health", PARTY_MEMBER_BLEED_HEALTH)) - maxf(0.0, damage))
+	member.set_meta("bleed_health", bleed)
+	_update_ally_health_bar(member)
+	if bleed <= 0.0:
+		_kill_party_member(member)
+
+## Solo un jugador humano puede cerrar la misión: los bots no llegan al
+## objetivo. La derrota llega cuando ningún humano sigue en pie y ninguno de los
+## caídos puede ser reanimado por un aliado vivo, aunque queden bots sanos.
 func _is_party_wiped() -> bool:
+	var downed_human := false
 	if player != null and is_instance_valid(player):
-		if player.get_meta("alive", false) and not player.get_meta("downed", false) and not player.get_meta("dead", false):
+		if not player.get_meta("dead", false):
+			if not player.get_meta("downed", false):
+				return false
+			downed_human = true
+	for ally in allied_bots:
+		if ally == null or not is_instance_valid(ally) or not ally.get_meta("network_player", false):
+			continue
+		if ally.get_meta("dead", false):
+			continue
+		if not ally.get_meta("downed", false):
 			return false
+		downed_human = true
+	if not downed_human:
+		return true
 	for ally in allied_bots:
 		if ally != null and is_instance_valid(ally):
 			if ally.get_meta("alive", false) and not ally.get_meta("downed", false) and not ally.get_meta("dead", false):
@@ -1535,8 +2019,8 @@ func _mark_boss_defeated(boss: CharacterBody3D) -> void:
 func _get_enemy_spawn_position(index: int) -> Vector3:
 	return enemy_system.get_enemy_spawn_position(index) if enemy_system != null else Vector3.ZERO
 
-func _spawn_enemy(is_brute: bool, index: int, is_blocker: bool = false) -> CharacterBody3D:
-	return enemy_system.spawn_enemy(is_brute, index, is_blocker) if enemy_system != null else null
+func _spawn_enemy(enemy_id: String, index: int, spawn_position: Vector3 = Vector3.INF) -> CharacterBody3D:
+	return enemy_system.spawn_enemy(enemy_id, index, true, spawn_position) if enemy_system != null else null
 
 # Comandos de la consola de desarrollo. Solo se ejecutan donde se simulan los
 # enemigos (anfitrión o partida local); los clientes no pueden invocarlos.
@@ -1544,21 +2028,22 @@ func debug_spawn_enemy(kind: String, count: int = 1) -> int:
 	if not _simulates_enemies() or player == null or enemy_system == null:
 		return 0
 	var normalized := kind.to_lower()
-	if not (normalized in ["raider", "brute", "blocker", "boss", "ritual_boss"]):
+	var is_boss := normalized == "boss" or normalized == "ritual_boss"
+	if not is_boss and not EnemyCatalogScript.has_definition(normalized):
 		return -1
 	var amount := clampi(count, 1, 20)
 	var spawned := 0
 	for index in range(amount):
 		var enemy: CharacterBody3D = null
-		if normalized == "boss" or normalized == "ritual_boss":
+		if is_boss:
 			enemy = enemy_system.spawn_replica(normalized)
 		else:
-			enemy = _spawn_enemy(normalized == "brute", enemies.size() + index, normalized == "blocker")
+			enemy = _spawn_enemy(normalized, enemies.size() + index)
 		if enemy == null:
 			break
 		var angle := randf() * TAU
 		var radius := randf_range(4.0, 7.0)
-		if normalized == "boss" or normalized == "ritual_boss":
+		if is_boss:
 			radius = randf_range(6.0, 9.0)
 		enemy.position = player.global_position + Vector3(cos(angle) * radius, 1.2, sin(angle) * radius)
 		enemies.append(enemy)
@@ -1600,6 +2085,13 @@ func debug_heal_party() -> int:
 	_update_hud()
 	return healed
 
+## Solo consola de desarrollo: no se muestra en el HUD para no revelar
+## información que el jugador debe deducir del comportamiento enemigo.
+func debug_awareness_summary() -> String:
+	if enemy_system == null:
+		return ""
+	return enemy_system.describe_awareness()
+
 func _debug_heal_member(member: CharacterBody3D) -> void:
 	var max_health := float(member.get_meta("max_health", 100.0))
 	member.set_meta("health", max_health)
@@ -1629,7 +2121,7 @@ func _start_wave() -> void:
 	boss_enemy = null
 	var corridor_enemies = [Vector3(0.0, 1.2, 8.0), Vector3(-2.0, 1.2, 3.5), Vector3(2.0, 1.2, -2.0)]
 	for index in range(corridor_enemies.size()):
-		var enemy = _spawn_enemy(false, index, index == 1)
+		var enemy = _spawn_enemy("goblin_warrior" if index == 1 else "goblin_melee", index)
 		enemy.position = corridor_enemies[index]
 		enemies.append(enemy)
 	world_label.text = "%s - %s" % [_localized_mission_title(), tr("UI_GHAROK_ACCESS_CORRIDOR")]
@@ -1924,7 +2416,7 @@ func _spawn_lobby_bots() -> void:
 		allied_bots.append(ally)
 
 ## Prefiere el equipo guardado del perfil (gestionado desde el lobby) y cae al
-## loadout del preset cuando el personaje aún no tiene inventario.
+## kit de la raíz cuando el personaje aún no tiene inventario.
 func _build_bot_equipment(bot_data: Dictionary) -> Dictionary:
 	var saved_inventory = bot_data.get("inventory_state", {})
 	if saved_inventory is Dictionary and not saved_inventory.is_empty():
@@ -1936,12 +2428,19 @@ func _build_bot_equipment(bot_data: Dictionary) -> Dictionary:
 				if item != null:
 					equipped_items[slot_name] = item
 			return equipped_items
-	var fallback: Dictionary = {}
-	for slot_name in bot_data.get("loadout", {}):
-		var bot_item := ItemCatalog.create_instance(str(bot_data["loadout"][slot_name]))
-		if bot_item != null:
-			fallback[str(slot_name)] = bot_item
-	return fallback
+	var kit_path := str(bot_data.get("starting_kit_path", ""))
+	if kit_path.is_empty() or not ResourceLoader.exists(kit_path):
+		return {}
+	var kit := ResourceLoader.load(kit_path) as StartingKit
+	if kit == null:
+		return {}
+	var inventory := InventorySystem.new(kit)
+	var equipped_items: Dictionary = {}
+	for slot_name in InventorySystem.EQUIPMENT_SLOTS:
+		var item := inventory.equipped.get(slot_name) as ItemInstance
+		if item != null:
+			equipped_items[slot_name] = item
+	return equipped_items
 
 func _sync_network_party_players() -> void:
 	var room_manager = get_node_or_null("/root/RoomManager")
@@ -2283,6 +2782,10 @@ func _apply_party_member_state(member: CharacterBody3D, health: float, max_healt
 	member.set_meta("critical", critical)
 	member.set_meta("dead", dead)
 	member.set_meta("alive", alive)
+	# shortcut: el sangrado no viaja en la instantánea; en clientes la barra del
+	# derribado se queda llena hasta que llega el flag dead.
+	if downed:
+		member.set_meta("bleed_health", PARTY_MEMBER_BLEED_HEALTH)
 	var is_local_player := member == player
 	if is_local_player:
 		player_max_health = applied_max
@@ -2300,6 +2803,8 @@ func _apply_party_member_state(member: CharacterBody3D, health: float, max_healt
 			member.velocity = Vector3.ZERO
 			if body_mesh != null:
 				body_mesh.visible = false
+			if not death_cam_active:
+				_start_death_camera(member.position)
 		else:
 			member.visible = false
 			member.position.y = -100.0
@@ -2521,7 +3026,7 @@ func _network_enemy_kind(enemy: CharacterBody3D) -> String:
 		if str(enemy.get_meta("attack_pattern", "")) == "ritual":
 			return "ritual_boss"
 		return "boss"
-	return str(enemy.get_meta("type", "raider"))
+	return str(enemy.get_meta("type", "goblin_melee"))
 
 @rpc("authority", "call_remote", "unreliable")
 func _sync_enemy_snapshot(batch_id: int, chunk_index: int, chunk_count: int, entries: Array) -> void:
@@ -2659,80 +3164,85 @@ func _find_enemy_by_network_id(enemy_id: int) -> CharacterBody3D:
 			return enemy
 	return null
 
-@rpc("any_peer", "call_remote", "reliable")
-func _request_enemy_damage(enemy_id: int, damage: float, direction: String, is_ranged: bool, attack_color: Color, attack_range: float) -> void:
+## Valida al remitente de una petición de ataque y marca su cadencia. Devuelve
+## null si no puede atacar ahora.
+func _validated_attack_sender() -> CharacterBody3D:
 	var api := _network_api()
 	if api == null or not api.is_server():
-		return
+		return null
 	var sender_id := api.get_remote_sender_id()
 	if sender_id <= 1:
-		return
+		return null
 	var sender_actor := remote_players.get(sender_id) as CharacterBody3D
 	if sender_actor == null or not is_instance_valid(sender_actor) or not sender_actor.is_inside_tree():
-		return
+		return null
 	if not bool(sender_actor.get_meta("alive", false)) or bool(sender_actor.get_meta("downed", false)) or bool(sender_actor.get_meta("dead", false)):
-		return
-	var enemy := _find_enemy_by_network_id(enemy_id)
-	if enemy == null or not enemy.get_meta("alive", false):
-		return
-	if not enemy.is_inside_tree():
-		return
+		return null
 	var now := Time.get_ticks_msec()
-	var last_attack := int(network_attack_times.get(sender_id, 0))
-	if now - last_attack < NETWORK_MIN_ATTACK_INTERVAL_MSEC:
+	if now - int(network_attack_times.get(sender_id, 0)) < NETWORK_MIN_ATTACK_INTERVAL_MSEC:
+		return null
+	network_attack_times[sender_id] = now
+	return sender_actor
+
+func _sanitize_aim_direction(direction: Vector3, source: CharacterBody3D) -> Vector3:
+	var flat := Vector3(direction.x, 0.0, direction.z)
+	if flat.length_squared() < 0.0001:
+		flat = -source.global_transform.basis.z
+		flat.y = 0.0
+	if flat.length_squared() < 0.0001:
+		return Vector3.FORWARD
+	return flat.normalized()
+
+## Petición de golpe melee de un cliente. El anfitrión resuelve el cono con su
+## propia simulación: el cliente solo predijo a quién alcanzaba para el mensaje.
+@rpc("any_peer", "call_remote", "reliable")
+func _request_melee_swing(aim_direction: Vector3, damage: float, attack_range: float, attack_arc: float, max_targets: int, damage_type_id: String) -> void:
+	var sender_actor := _validated_attack_sender()
+	if sender_actor == null:
 		return
-	# El cliente envía el alcance de su arma; el anfitrión lo acota y añade un
-	# margen para la latencia. No sustituye una validación por arma, pero evita
-	# peticiones desde el otro extremo del mapa.
-	var allowed_range := clampf(attack_range, 0.0, NETWORK_MAX_ATTACK_RANGE) + 2.0
-	if sender_actor.global_position.distance_to(enemy.global_position) > allowed_range:
-		return
-	var safe_direction := direction
-	if not (safe_direction in ["Frontal", "Trasero", "Lateral"]):
-		safe_direction = "Frontal"
 	var raw_applied := clampf(damage, 0.0, 250.0)
 	if raw_applied <= 0.0:
 		return
-	network_attack_times[sender_id] = now
-	var final_damage := _apply_remote_player_damage_to_enemy(enemy, raw_applied, safe_direction)
-	if final_damage <= 0.0:
-		_show_hit_indicator(enemy, safe_direction, 0.0)
-		_sync_attack_visual.rpc(sender_id, enemy_id, safe_direction, 0.0, is_ranged, attack_color)
-		enemy_attack_timer = max(0.0, enemy_attack_timer)
+	var direction := _sanitize_aim_direction(aim_direction, sender_actor)
+	# El cliente envía su alcance; el anfitrión lo acota y añade margen para la
+	# latencia, igual que hacía la petición de daño anterior.
+	var allowed_range := clampf(attack_range, 0.0, NETWORK_MAX_ATTACK_RANGE) + 2.0
+	var safe_arc := clampf(attack_arc, 10.0, 360.0)
+	var safe_targets := clampi(max_targets, 1, 8)
+	var safe_type := damage_type_id if not damage_type_id.is_empty() else "slashing"
+	_apply_melee_swing(sender_actor, direction, raw_applied, safe_type, allowed_range, safe_arc, safe_targets)
+
+## Petición de disparo de un cliente. Es fuego libre: el anfitrión simula el
+## proyectil real en la dirección pedida y resuelve el daño al impactar.
+@rpc("any_peer", "call_remote", "reliable")
+func _request_ranged_shot(aim_direction: Vector3, damage: float, projectile_speed: float, max_distance: float, attack_color: Color, damage_type_id: String) -> void:
+	var sender_actor := _validated_attack_sender()
+	if sender_actor == null:
 		return
-	var health := float(enemy.get_meta("health", 12.0))
-	_show_hit_indicator(enemy, safe_direction, final_damage)
-	if is_ranged:
-		_show_ranged_projectile(enemy, attack_color, sender_actor)
-	_sync_attack_visual.rpc(sender_id, enemy_id, safe_direction, final_damage, is_ranged, attack_color)
-	if health > 0.0:
+	var raw_applied := clampf(damage, 0.0, 250.0)
+	if raw_applied <= 0.0:
 		return
-	enemy.set_meta("alive", false)
-	enemy.visible = false
-	enemy.position.y = -100.0
-	enemies_killed += 1
-	wave_kills += 1
-	if boss_enemy == enemy:
-		_mark_boss_defeated(enemy)
+	var direction := _sanitize_aim_direction(aim_direction, sender_actor)
+	var allowed_range := clampf(max_distance, 0.0, NETWORK_MAX_ATTACK_RANGE) + 2.0
+	var safe_speed := clampf(projectile_speed, 5.0, 60.0)
+	var safe_type := damage_type_id if not damage_type_id.is_empty() else "piercing"
+	var endpoint := sender_actor.global_position + direction * allowed_range
+	var on_hit := _on_party_projectile_hit.bind(raw_applied, safe_type, true, true, sender_actor)
+	_spawn_projectile(sender_actor, endpoint, attack_color, safe_speed, allowed_range, on_hit)
+	# El tirador ya dibujó su proyectil al disparar: se excluye de la réplica.
+	var api := _network_api()
+	var shooter_id := api.get_remote_sender_id() if api != null else 0
+	_broadcast_projectile_visual(sender_actor.global_position, endpoint, attack_color, safe_speed, allowed_range, shooter_id)
 
 @rpc("authority", "call_remote", "unreliable")
-func _sync_attack_visual(peer_id: int, enemy_id: int, direction: String, damage: float, is_ranged: bool, attack_color: Color) -> void:
+func _sync_attack_visual(enemy_id: int, direction: String, damage: float) -> void:
 	var api := _network_api()
 	if api == null or not _is_network_game() or api.is_server():
-		return
-	if peer_id == api.get_unique_id():
-		# El atacante ya dibujó su propio efecto al ejecutar el ataque.
 		return
 	var enemy := _find_enemy_by_network_id(enemy_id)
 	if enemy == null or not is_instance_valid(enemy) or not enemy.is_inside_tree():
 		return
 	_show_hit_indicator(enemy, direction, damage)
-	if not is_ranged:
-		return
-	var source := remote_players.get(peer_id) as CharacterBody3D
-	if source == null or not is_instance_valid(source) or not source.is_inside_tree():
-		return
-	_show_ranged_projectile(enemy, attack_color, source)
 
 @rpc("any_peer", "call_remote", "unreliable")
 func _submit_player_transform(peer_id: int, new_position: Vector3, yaw: float) -> void:
@@ -2799,6 +3309,10 @@ func _update_ally_health_bar(ally: CharacterBody3D) -> void:
 		return
 	var current_health = float(ally.get_meta("health", 100.0))
 	var max_health = float(ally.get_meta("max_health", 100.0))
+	if ally.get_meta("downed", false) and not ally.get_meta("dead", false):
+		# En el suelo la barra muestra el sangrado restante, no la vida (está a 0).
+		current_health = float(ally.get_meta("bleed_health", PARTY_MEMBER_BLEED_HEALTH))
+		max_health = PARTY_MEMBER_BLEED_HEALTH
 	var ratio = clamp(current_health / maxf(1.0, max_health), 0.0, 1.0)
 	fill.scale.x = ratio
 	var fill_material = fill.material_override as StandardMaterial3D
@@ -3098,16 +3612,14 @@ func _get_actor_combat_profile(actor: CharacterBody3D) -> ActorCombatProfile:
 		return p
 	if actor == player:
 		return _get_player_combat_profile()
-	var equipped = _get_bot_equipped_dict(actor)
+	var equipped := _get_bot_equipped_dict(actor)
+	if equipped.is_empty():
+		var enemy_equipped = actor.get_meta("enemy_equipped", {})
+		if enemy_equipped is Dictionary:
+			equipped = enemy_equipped
 	var profile := ActorCombatProfile.from_actor_metas(actor)
 	if not equipped.is_empty():
 		profile.add_equipment(equipped)
-	elif not actor.get_meta("ally", false):
-		# Los enemigos usan solo metas; ya se han cargado arriba.
-		pass
-	else:
-		# Aliado sin equipamiento conocido: usar solo metas.
-		pass
 	if actor.get_meta("ally", false) and not actor.get_meta("network_player", false):
 		var bot_data = actor.get_meta("character_data", {})
 		if bot_data is Dictionary and not bot_data.is_empty():
@@ -3198,10 +3710,16 @@ func _apply_damage_result(target_actor: CharacterBody3D, result: DamageResult) -
 func _apply_player_damage_to_enemy(target: CharacterBody3D, raw_damage: float, damage_type_id: String, direction: String, is_ranged: bool, source: CharacterBody3D = null) -> float:
 	if target == null or not is_instance_valid(target):
 		return 0.0
+	var attacker := source if source != null else player
+	# Daño posicional: por la espalda duele más. El talento de puñalada solo
+	# suma al jugador local, que es quien tiene sus bonus calculados.
+	var final_raw := raw_damage * _damage_multiplier_for_direction(direction)
+	if direction == "Trasero" and attacker == player:
+		final_raw *= 1.0 + float(player_talent_bonuses.get("backstab_damage_pct", 0.0)) / 100.0
 	var context := DamageContext.new()
-	context.source = source if source != null else player
+	context.source = attacker
 	context.target = target
-	context.raw_damage = raw_damage
+	context.raw_damage = final_raw
 	context.damage_type_id = damage_type_id
 	context.direction = direction
 	context.is_ranged = is_ranged
@@ -3210,21 +3728,6 @@ func _apply_player_damage_to_enemy(target: CharacterBody3D, raw_damage: float, d
 	if direction == "Trasero":
 		tags.append("backstab")
 	context.tags = tags
-	var result := _apply_damage_context(context)
-	_apply_damage_result(target, result)
-	return result.final_damage
-
-## El cliente solo envía daño bruto; el anfitrión resuelve con su perfil.
-## shortcut: no se re-deriva el arma del emisor, así que todo ataque remoto
-## cuenta como cortante; pasar el tipo por el RPC al ampliar la validación.
-func _apply_remote_player_damage_to_enemy(target: CharacterBody3D, raw_damage: float, direction: String) -> float:
-	if target == null or not is_instance_valid(target):
-		return 0.0
-	var context := DamageContext.new()
-	context.target = target
-	context.raw_damage = raw_damage
-	context.damage_type_id = "slashing"
-	context.direction = direction
 	var result := _apply_damage_context(context)
 	_apply_damage_result(target, result)
 	return result.final_damage
@@ -3246,7 +3749,6 @@ func _apply_enemy_damage_to_player(enemy: CharacterBody3D, target: CharacterBody
 	if not result.parried and not result.blocked and result.final_damage > 0.0:
 		if not enemy.get_meta("boss", false) and status_label != null:
 			status_label.text = tr("UI_DAMAGE_RECEIVED_DIRECTION") % tr(_hit_direction_key(direction))
-	enemy_attack_timer = 1.0
 
 func _apply_enemy_damage_to_actor(enemy: CharacterBody3D, target: CharacterBody3D, raw_damage: float, direction: String) -> void:
 	if enemy == null or target == null:
@@ -3259,7 +3761,6 @@ func _apply_enemy_damage_to_actor(enemy: CharacterBody3D, target: CharacterBody3
 	context.direction = direction
 	var result := _apply_damage_context(context)
 	_apply_damage_result(target, result)
-	enemy_attack_timer = 1.0
 
 func apply_on_fire(actor: CharacterBody3D, damage_per_tick: float, tick_interval: float, linger_duration: float) -> void:
 	if actor == null or not is_instance_valid(actor):

@@ -1,7 +1,6 @@
-[gd_resource type="Resource" script_class="CharacterPreset" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="CharacterPreset" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/Character/CharacterPreset.gd" id="1_preset"]
-[ext_resource type="Resource" path="res://resources/characters/kits/default_kit.tres" id="2_kit"]
 
 [resource]
 script = ExtResource("1_preset")
@@ -27,9 +26,3 @@ energy = 80
 resistance = 10
 power = 14
 agility = 4
-loadout = {
-"weapon_1_1": "weapon_axe_hand",
-"weapon_1_2": "shield_wooden",
-"weapon_2_1": "weapon_axe_hand"
-}
-starting_kit = ExtResource("2_kit")

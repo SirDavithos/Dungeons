@@ -45,9 +45,16 @@ const POUCH_CATEGORIES: Array[String] = [POUCH_CATEGORY_BANDAGE, POUCH_CATEGORY_
 @export var damage: float = 0.0
 @export var attack_speed: float = 1.0
 ## Alcance en unidades de mundo. Cada arma melee declara el suyo en su `.tres`;
-## `Game._perform_attack()` lo usa también para seleccionar objetivos.
+## `Game._perform_attack()` lo usa como radio del arco de golpe.
 @export var attack_range: float = 2.8
 @export_enum("melee", "bow", "arcane_focus") var attack_mode: String = "melee"
+## Ángulo del arco del golpe melee, en grados. Solo lo usan las armas melee.
+@export_range(10.0, 360.0, 5.0) var attack_arc: float = 90.0
+## Número máximo de cuerpos que alcanza un golpe melee. 1 = un solo objetivo.
+@export_range(1, 8, 1) var max_targets: int = 1
+## Velocidad del proyectil en unidades por segundo. Solo la usan las armas con
+## `attack_mode` a distancia.
+@export var projectile_speed: float = 22.0
 @export var ammo_capacity: int = 0
 @export var mana_cost: float = 0.0
 @export var armor: float = 0.0

@@ -504,6 +504,10 @@ func _update_status_label() -> void:
 			status_label.text = tr("UI_OBJECTIVE_DEFEAT_FINAL_BOSS")
 		else:
 			status_label.text = tr("UI_OBJECTIVE_SURVIVE_WAVES")
+	elif int(game.get("saferoom_waiting")) > 0:
+		status_label.text = tr("UI_SAFEROOM_WAITING_ALLIES") % int(game.get("saferoom_waiting"))
+		if bool(game.get("saferoom_downed_outside")):
+			status_label.text += "\n" + tr("UI_SAFEROOM_ALLY_DOWNED_OUTSIDE")
 	elif bool(game.get("wave_transition_active")):
 		status_label.text = tr("UI_PREPARING_NEXT_WAVE")
 	elif bool(game.get("player_blocking")):

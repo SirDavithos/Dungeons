@@ -10,10 +10,31 @@ const ALLY_BLOCK_MOVE_FACTOR: float = 0.55
 const ALLY_PARRY_WINDOW: float = 0.18
 const ALLY_PARRY_COOLDOWN: float = 3.0
 
-var game: Node3D
+const EnemySensesScript = preload("res://scripts/Gameplay/Enemies/EnemySenses.gd")
+const EnemyCatalogScript = preload("res://scripts/Gameplay/Enemies/EnemyCatalog.gd")
+const ItemCatalogScript = preload("res://scripts/Systems/Items/ItemCatalog.gd")
 
-func setup(game_owner: Node3D) -> void:
+## Al menos este número de enemigos conociendo a un actor lo vuelve "buscado".
+const SEARCHED_MIN_KNOWERS: int = 3
+const AWARENESS_HIDDEN: int = 0
+const AWARENESS_FOUND: int = 1
+const AWARENESS_SEARCHED: int = 2
+const AWARENESS_LABELS: Array = ["oculto", "encontrado", "buscado"]
+
+const SPAWN_MIN_RADIUS: float = 10.0
+const SPAWN_MAX_RADIUS: float = 16.0
+const SPAWN_ATTEMPTS: int = 24
+const SPAWN_SAFETY_GAP: float = 1.5
+const SPAWN_CHEST_HEIGHT: float = 0.8
+
+var game: Node3D
+var noise_system = null
+var _senses: Dictionary = {}
+var _searched: Dictionary = {}
+
+func setup(game_owner: Node3D, noise = null) -> void:
 	game = game_owner
+	noise_system = noise
 
 func get_enemy_spawn_position(index: int) -> Vector3:
 	var wave_total = int(game.get("wave_total"))
@@ -22,76 +43,133 @@ func get_enemy_spawn_position(index: int) -> Vector3:
 	var radius = 12.0 + (index % 3) * 2.0
 	return Vector3(cos(angle) * radius, 1.2, sin(angle) * radius)
 
-func spawn_enemy(is_brute: bool, index: int, is_blocker: bool = false) -> CharacterBody3D:
+## Punto para aparecer fuera de la vista: ni en el frustum de la cámara ni con
+## línea de visión desde la party, y sin otro enemigo pegado. Si no encuentra
+## nada oculto, cae detrás de la cámara para no delatar el spawn.
+func find_hidden_spawn_position(index: int) -> Vector3:
+	var player := game.get("player") as CharacterBody3D
+	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
+		return get_enemy_spawn_position(index)
+	var origin := player.global_position
+	var camera := game.get("camera_3d") as Camera3D
+	var excluded := _excluded_spawn_rids()
+	var space := game.get_world_3d().direct_space_state
+	for attempt in range(SPAWN_ATTEMPTS):
+		var angle := TAU * float(attempt) / float(SPAWN_ATTEMPTS) + randf_range(-0.2, 0.2)
+		var radius := randf_range(SPAWN_MIN_RADIUS, SPAWN_MAX_RADIUS)
+		var candidate := origin + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+		if _is_spawn_occupied(candidate) or _is_point_inside_body(space, candidate, excluded):
+			continue
+		if not _is_point_visible(space, origin, candidate, camera, excluded):
+			return candidate
+	return origin + Vector3.BACK * SPAWN_MAX_RADIUS
+
+func _excluded_spawn_rids() -> Array[RID]:
+	var rids: Array[RID] = []
+	var player := game.get("player") as CharacterBody3D
+	if player != null and is_instance_valid(player):
+		rids.append(player.get_rid())
+	var allies: Array = game.get("allied_bots")
+	for ally in allies:
+		if ally != null and is_instance_valid(ally):
+			rids.append(ally.get_rid())
+	var enemies: Array = game.get("enemies")
+	for enemy in enemies:
+		if enemy != null and is_instance_valid(enemy):
+			rids.append(enemy.get_rid())
+	return rids
+
+func _is_spawn_occupied(point: Vector3) -> bool:
+	var enemies: Array = game.get("enemies")
+	for enemy in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if not enemy.get_meta("alive", false):
+			continue
+		if enemy.global_position.distance_to(point) < SPAWN_SAFETY_GAP:
+			return true
+	return false
+
+func _is_point_inside_body(space: PhysicsDirectSpaceState3D, point: Vector3, excluded: Array[RID]) -> bool:
+	var query := PhysicsPointQueryParameters3D.new()
+	query.position = point + Vector3.UP * SPAWN_CHEST_HEIGHT
+	query.collide_with_areas = false
+	query.exclude = excluded
+	return not space.intersect_point(query).is_empty()
+
+func _is_point_visible(space: PhysicsDirectSpaceState3D, origin: Vector3, point: Vector3, camera: Camera3D, excluded: Array[RID]) -> bool:
+	if camera == null or not camera.is_position_in_frustum(point):
+		return false
+	var query := PhysicsRayQueryParameters3D.create(
+		origin + Vector3.UP * SPAWN_CHEST_HEIGHT,
+		point + Vector3.UP * SPAWN_CHEST_HEIGHT,
+		0xFFFFFFFF,
+		excluded
+	)
+	query.collide_with_areas = false
+	return space.intersect_ray(query).is_empty()
+
+func spawn_enemy(enemy_id: String, index: int, knows_party: bool = true, spawn_position: Vector3 = Vector3.INF) -> CharacterBody3D:
+	var definition := EnemyCatalogScript.get_definition(enemy_id)
+	if definition == null:
+		push_error("GameEnemySystem: no existe el enemigo '%s'." % enemy_id)
+		definition = EnemyCatalogScript.get_definition("goblin_melee")
+	if definition == null:
+		return null
+	var equipped := _build_equipment(definition)
+	var weapon := equipped.get("weapon_1_1") as ItemInstance
+	var shield := equipped.get("weapon_1_2") as ItemInstance
 	var enemy = CharacterBody3D.new()
-	var enemy_type = "blocker" if is_blocker else ("brute" if is_brute else "raider")
-	enemy.name = "Enemy_%d_%s" % [index, enemy_type]
-	enemy.position = get_enemy_spawn_position(index)
+	enemy.name = "Enemy_%d_%s" % [index, definition.id]
+	enemy.position = spawn_position if spawn_position.is_finite() else get_enemy_spawn_position(index)
 	enemy.set_meta("alive", true)
 	enemy.set_meta("blocking", false)
-	enemy.set_meta("blocker", is_blocker)
-	var health = 40.0
-	var damage = 45.0
-	var resistance = 0.0
-	var armor = 0.0
-	if is_brute:
-		health = 80.0
-		damage = 55.0
-		resistance = 5.0
-		armor = 5.0
-	elif is_blocker:
-		health = 70.0
-		damage = 50.0
-		resistance = 10.0
-		armor = 10.0
-	else:
-		health = 40.0
-		damage = 45.0
-		resistance = 0.0
-		armor = 0.0
-	enemy.set_meta("health", health)
-	enemy.set_meta("max_health", health)
-	enemy.set_meta("type", enemy_type)
-	enemy.set_meta("move_speed", 2.0 if not is_brute else 1.35)
-	if is_blocker:
-		enemy.set_meta("move_speed", 1.2)
-	enemy.set_meta("damage", damage)
-	enemy.set_meta("damage_type", "slashing")
-	enemy.set_meta("resistance", resistance)
-	enemy.set_meta("armor", armor)
+	enemy.set_meta("blocker", shield != null)
+	enemy.set_meta("health", definition.max_health)
+	enemy.set_meta("max_health", definition.max_health)
+	enemy.set_meta("type", definition.id)
+	enemy.set_meta("move_speed", definition.move_speed)
+	enemy.set_meta("attack_cooldown", 0.0)
+	enemy.set_meta("attack_range", weapon.get_attack_range() if weapon != null else 2.3)
+	enemy.set_meta("attack_speed", weapon.get_attack_speed() if weapon != null else 1.0)
+	enemy.set_meta("attack_mode", weapon.get_attack_mode() if weapon != null else "melee")
+	enemy.set_meta("projectile_speed", weapon.get_projectile_speed() if weapon != null else 22.0)
+	enemy.set_meta("attack_color", weapon.get_icon_color() if weapon != null else definition.body_color)
+	enemy.set_meta("body_color", definition.body_color)
+	if definition.ai_profile != null:
+		enemy.set_meta("ai_profile", definition.ai_profile)
+		enemy.set_meta("strafe_side", 1.0)
+		enemy.set_meta("reposition_timer", 0.0)
+	enemy.set_meta("damage", definition.power + (weapon.get_damage() if weapon != null else 0.0))
+	enemy.set_meta("damage_type", _weapon_damage_type(weapon, definition))
+	enemy.set_meta("resistance", definition.resistance)
+	enemy.set_meta("armor", 0.0)
 	enemy.set_meta("resistances", {})
 	enemy.set_meta("protection", {})
-	if is_blocker:
+	enemy.set_meta("enemy_equipped", equipped)
+	if shield != null:
 		enemy.set_meta("energy", 100.0)
 		enemy.set_meta("max_energy", 100.0)
 		enemy.set_meta("guard_broken", false)
-		enemy.set_meta("block_cost_factor", 0.6)
+		enemy.set_meta("block_cost_factor", shield.get_block_cost_factor())
+
+	_add_senses(enemy, definition, knows_party)
 
 	var mesh = MeshInstance3D.new()
 	var box = BoxMesh.new()
-	var size = Vector3(1.0, 1.6, 1.0)
-	if is_brute:
-		size = Vector3(1.4, 2.2, 1.4)
-	if is_blocker:
-		size = Vector3(1.2, 1.8, 1.2)
-	box.size = size
+	box.size = definition.body_size
 	mesh.mesh = box
 	var material = StandardMaterial3D.new()
-	if is_blocker:
-		material.albedo_color = Color(0.60, 0.20, 0.90)
-	elif is_brute:
-		material.albedo_color = Color(0.7, 0.18, 0.18)
-	else:
-		material.albedo_color = Color(0.9, 0.22, 0.22)
+	material.albedo_color = definition.body_color
 	mesh.material_override = material
 	enemy.add_child(mesh)
 
 	var collider = CollisionShape3D.new()
 	var shape = BoxShape3D.new()
-	shape.size = size
+	shape.size = definition.body_size
 	collider.shape = shape
 	enemy.add_child(collider)
-	var facing_color = Color(0.60, 0.20, 0.90) if is_blocker else (Color(0.7, 0.18, 0.18) if is_brute else Color(0.9, 0.2, 0.2))
+	var facing_color := definition.body_color
 	var weapon_cube = MeshInstance3D.new()
 	weapon_cube.name = "WeaponColorCube"
 	var box_mesh = BoxMesh.new()
@@ -108,6 +186,27 @@ func spawn_enemy(is_brute: bool, index: int, is_blocker: bool = false) -> Charac
 	game.call("_create_facing_indicator", enemy, facing_color)
 	game.add_child(enemy)
 	return enemy
+
+## Crea una instancia por objeto del perfil. El `.tres` guarda definiciones, no
+## estado: dos enemigos del mismo tipo no comparten durabilidad ni munición.
+func _build_equipment(definition: EnemyDefinition) -> Dictionary:
+	var equipped: Dictionary = {}
+	if definition.equipment_profile == null:
+		return equipped
+	var slots := definition.equipment_profile.to_slot_definitions()
+	for slot_name in slots:
+		var item_definition: ItemDefinition = slots[slot_name]
+		var item := ItemCatalogScript.create_instance(item_definition.id)
+		if item == null:
+			push_error("GameEnemySystem: '%s' equipa un objeto desconocido '%s'." % [definition.id, item_definition.id])
+			continue
+		equipped[slot_name] = item
+	return equipped
+
+func _weapon_damage_type(weapon: ItemInstance, definition: EnemyDefinition) -> String:
+	if weapon != null and not weapon.get_damage_type_id().is_empty():
+		return weapon.get_damage_type_id()
+	return definition.damage_type_id
 
 func spawn_final_boss() -> CharacterBody3D:
 	var boss_enemy = game.get("boss_enemy") as CharacterBody3D
@@ -173,7 +272,7 @@ func spawn_final_boss() -> CharacterBody3D:
 func spawn_replica(kind: String) -> CharacterBody3D:
 	if kind == "boss" or kind == "ritual_boss":
 		return _spawn_boss_replica(kind == "ritual_boss")
-	return spawn_enemy(kind == "brute", 0, kind == "blocker")
+	return spawn_enemy(kind, 0, false)
 
 func _spawn_boss_replica(is_ritual: bool = false) -> CharacterBody3D:
 	var boss_color := Color(0.2, 0.7, 0.95) if is_ritual else Color(0.8, 0.25, 0.9)
@@ -296,6 +395,7 @@ func handle_allied_ai(delta: float) -> void:
 				var incoming = float(ally.get_meta("damage", 8.0))
 				var weapon_type_id := ""
 				var melee_weapon = ally.get_meta("melee_weapon") if ally.has_meta("melee_weapon") else null
+				var fired_projectile := false
 				if can_use_ranged and ranged_weapon != null:
 					incoming += ranged_weapon.get_damage()
 					weapon_type_id = "arcane" if ranged_mode == "arcane_focus" else ranged_weapon.get_damage_type_id()
@@ -305,27 +405,25 @@ func handle_allied_ai(delta: float) -> void:
 						ally.set_meta("mana", maxf(0.0, float(ally.get_meta("mana", 0.0)) - ranged_weapon.get_mana_cost()))
 						game.call("_notify_actor_resource_spent", ally, "mana")
 					ally.set_meta("ranged_weapon", ranged_weapon)
-					game.call("_show_ranged_projectile", target_enemy, ranged_weapon.get_icon_color(), ally)
+					if weapon_type_id.is_empty():
+						weapon_type_id = "piercing" if ranged_mode == "bow" else "arcane"
+					# El daño se resuelve al impactar el proyectil, no al disparar;
+					# el multiplicador por dirección se aplica allí.
+					game.call("_fire_ally_projectile", ally, target_enemy, incoming, weapon_type_id, ranged_weapon.get_icon_color(), ranged_weapon.get_projectile_speed(), ranged_weapon.get_attack_range())
+					fired_projectile = true
 				elif melee_weapon is ItemInstance:
 					incoming += melee_weapon.get_damage()
 					weapon_type_id = melee_weapon.get_damage_type_id()
-				if weapon_type_id.is_empty():
-					weapon_type_id = "piercing" if ranged_mode == "bow" else ("arcane" if ranged_mode == "arcane_focus" else "slashing")
-				var hit_dir := str(game.call("_relative_hit_direction", ally, target_enemy))
-				incoming *= float(game.call("_damage_multiplier_for_direction", hit_dir))
-				game.call("_apply_player_damage_to_enemy", target_enemy, incoming, weapon_type_id, hit_dir, can_use_ranged, ally)
-				var target_health = float(target_enemy.get_meta("health", 12.0))
+				if not fired_projectile:
+					if weapon_type_id.is_empty():
+						weapon_type_id = "slashing"
+					var hit_dir := str(game.call("_relative_hit_direction", ally, target_enemy))
+					incoming *= float(game.call("_damage_multiplier_for_direction", hit_dir))
+					game.call("_apply_player_damage_to_enemy", target_enemy, incoming, weapon_type_id, hit_dir, false, ally)
+					if float(target_enemy.get_meta("health", 12.0)) <= 0.0:
+						game.call("_kill_enemy", target_enemy, true)
 				var cooldown = 0.85 / maxf(0.25, ranged_weapon.get_attack_speed()) if can_use_ranged and ranged_weapon != null else 0.85
 				ally.set_meta("attack_cooldown", cooldown)
-				if target_health <= 0.0:
-					target_enemy.set_meta("alive", false)
-					target_enemy.set_meta("defeated_by_player", true)
-					target_enemy.visible = false
-					target_enemy.position.y = -100.0
-					game.set("enemies_killed", int(game.get("enemies_killed")) + 1)
-					game.set("wave_kills", int(game.get("wave_kills")) + 1)
-					if game.get("boss_enemy") == target_enemy:
-						game.call("_mark_boss_defeated", target_enemy)
 		game.call("_update_ally_health_bar", ally)
 
 ## Los bots levantan la guardia cuando tienen un enemigo cerca y les queda
@@ -383,23 +481,46 @@ func handle_enemy_ai(delta: float) -> void:
 	if player == null:
 		return
 	var enemies: Array = game.get("enemies")
+	var actors := _party_actors()
+	_update_enemy_knowledge(delta, actors, _consume_noise())
 	for enemy in enemies:
 		if enemy == null or not is_instance_valid(enemy) or enemy == boss_enemy:
 			continue
 		if not enemy.has_meta("alive") or not enemy.get_meta("alive", false):
 			continue
+		# Cada enemigo lleva su propio cooldown: el global solo dejaba atacar a uno.
+		enemy.set_meta("attack_cooldown", maxf(0.0, float(enemy.get_meta("attack_cooldown", 0.0)) - delta))
 		if float(game.get("enemy_stagger_timer")) > 0.0:
 			enemy.velocity = Vector3.ZERO
 			enemy.move_and_slide()
 			continue
-		var target = _get_enemy_target(enemy)
+		var target = _get_enemy_target(enemy, actors)
 		if target == null:
+			_idle_enemy(enemy, delta)
 			continue
 		var delta_to_target = target.global_position - enemy.global_position
 		delta_to_target.y = 0.0
 		var distance = delta_to_target.length()
 		var desired_direction = delta_to_target.normalized() if distance > 0.01 else Vector3.ZERO
-		var avoidance_direction = _get_enemy_avoidance_direction(enemy, desired_direction)
+		var move_speed = float(enemy.get_meta("move_speed", 2.2))
+		var movement_goal: Vector3 = desired_direction
+		var ai_profile: EnemyAIProfile = null
+		if enemy.has_meta("ai_profile"):
+			ai_profile = enemy.get_meta("ai_profile") as EnemyAIProfile
+		if ai_profile != null:
+			# Un enemigo a distancia mantiene su hueco: se acerca si está lejos,
+			# retrocede si el objetivo le encima y rodea mientras espera.
+			var strafe_side := float(enemy.get_meta("strafe_side", 1.0))
+			var reposition_timer := float(enemy.get_meta("reposition_timer", 0.0)) - delta
+			if reposition_timer <= 0.0:
+				reposition_timer = ai_profile.reposition_interval
+				strafe_side = -strafe_side
+			enemy.set_meta("reposition_timer", reposition_timer)
+			enemy.set_meta("strafe_side", strafe_side)
+			movement_goal = ai_profile.get_movement_direction(desired_direction, distance, strafe_side)
+			if distance >= ai_profile.retreat_distance and distance <= ai_profile.preferred_distance:
+				move_speed *= ai_profile.reposition_speed_factor
+		var avoidance_direction = _get_enemy_avoidance_direction(enemy, movement_goal)
 		var separation = Vector3.ZERO
 		for other_enemy in enemies:
 			if other_enemy == null or not is_instance_valid(other_enemy) or other_enemy == enemy:
@@ -411,7 +532,6 @@ func handle_enemy_ai(delta: float) -> void:
 			var dist = diff.length()
 			if dist > 0.0 and dist < 1.25:
 				separation += diff.normalized() * (1.25 - dist)
-		var move_speed = float(enemy.get_meta("move_speed", 2.2))
 		if enemy.get_meta("blocker", false):
 			move_speed = 0.8
 			if distance <= 3.0:
@@ -428,26 +548,165 @@ func handle_enemy_ai(delta: float) -> void:
 			enemy.velocity.y = 0.0
 		enemy.look_at(target.global_position, Vector3.UP)
 		enemy.move_and_slide()
-		if distance <= 2.3 and float(game.get("enemy_attack_timer")) <= 0.0:
+		if distance <= float(enemy.get_meta("attack_range", 2.3)) and float(enemy.get_meta("attack_cooldown", 0.0)) <= 0.0:
 			game.call("_enemy_attack", enemy, target)
 
-func _get_enemy_target(enemy: CharacterBody3D) -> CharacterBody3D:
+## Elige primero al más cercano que siga de pie; solo si no queda ninguno se
+## vuelve hacia un derribado.
+func _get_enemy_target(enemy: CharacterBody3D, actors: Array) -> CharacterBody3D:
+	var senses = _senses.get(enemy.get_instance_id())
+	var standing_target: CharacterBody3D = null
+	var standing_distance := INF
+	var downed_target: CharacterBody3D = null
+	var downed_distance := INF
+	for actor in actors:
+		if actor == null or not is_instance_valid(actor):
+			continue
+		if senses != null and not senses.knows(actor):
+			continue
+		var distance := enemy.global_position.distance_to(actor.global_position)
+		if actor.get_meta("downed", false):
+			if distance < downed_distance:
+				downed_distance = distance
+				downed_target = actor
+		elif distance < standing_distance:
+			standing_distance = distance
+			standing_target = actor
+	return standing_target if standing_target != null else downed_target
+
+## El conocimiento es por enemigo; el estado por jugador se deriva contando
+## cuántos enemigos vivos lo conocen (oculto, encontrado o buscado).
+func _update_enemy_knowledge(delta: float, actors: Array, noise_events: Array) -> void:
+	for key in _senses.keys():
+		if instance_from_id(key) == null:
+			_senses.erase(key)
+	if actors.is_empty():
+		return
+	var space_state := game.get_world_3d().direct_space_state
+	var enemies: Array = game.get("enemies")
+	var fresh: Array = []
+	for enemy in enemies:
+		if not _is_alive_enemy(enemy):
+			continue
+		var senses = _senses.get(enemy.get_instance_id())
+		if senses == null:
+			continue
+		for actor in senses.perceive(enemy, actors, noise_events, space_state, delta):
+			fresh.append([enemy, actor])
+	for pair in fresh:
+		_spread_shout(pair[0], pair[1], enemies)
+	for actor in actors:
+		_update_searched(actor, enemies)
+
+func _spread_shout(source_enemy: CharacterBody3D, actor: CharacterBody3D, enemies: Array) -> void:
+	var source_senses = _senses.get(source_enemy.get_instance_id())
+	if source_senses == null:
+		return
+	for other in enemies:
+		if other == source_enemy or not _is_alive_enemy(other):
+			continue
+		var other_senses = _senses.get(other.get_instance_id())
+		if other_senses == null:
+			continue
+		if other.global_position.distance_to(source_enemy.global_position) <= source_senses.shout_radius:
+			other_senses.know(actor)
+
+func _update_searched(actor: CharacterBody3D, enemies: Array) -> void:
+	var key := actor.get_instance_id()
+	var alive := 0
+	var knowers := 0
+	for enemy in enemies:
+		if not _is_alive_enemy(enemy):
+			continue
+		alive += 1
+		var senses = _senses.get(enemy.get_instance_id())
+		if senses != null and senses.knows(actor):
+			knowers += 1
+	if alive == 0 or knowers < mini(SEARCHED_MIN_KNOWERS, alive):
+		_searched.erase(key)
+		return
+	if _searched.has(key):
+		return
+	# De flanco: al cruzar el umbral todos conocen al actor una vez. El
+	# conocimiento sigue decayendo, así que romper el contacto permite huir.
+	_searched[key] = true
+	for enemy in enemies:
+		if not _is_alive_enemy(enemy):
+			continue
+		var senses = _senses.get(enemy.get_instance_id())
+		if senses != null:
+			senses.know(actor)
+
+func get_actor_awareness(actor: CharacterBody3D) -> int:
+	var enemies: Array = game.get("enemies")
+	var alive := 0
+	var knowers := 0
+	for enemy in enemies:
+		if not _is_alive_enemy(enemy):
+			continue
+		alive += 1
+		var senses = _senses.get(enemy.get_instance_id())
+		if senses != null and senses.knows(actor):
+			knowers += 1
+	if knowers == 0:
+		return AWARENESS_HIDDEN
+	if knowers >= mini(SEARCHED_MIN_KNOWERS, alive):
+		return AWARENESS_SEARCHED
+	return AWARENESS_FOUND
+
+func describe_awareness() -> String:
+	var parts: Array[String] = []
+	for actor in _party_actors():
+		parts.append("%s=%s" % [actor.name, AWARENESS_LABELS[get_actor_awareness(actor)]])
+	return "awareness: " + ", ".join(parts)
+
+func _consume_noise() -> Array:
+	if noise_system == null:
+		return []
+	return noise_system.consume()
+
+## Actores del grupo que los enemigos pueden detectar y atacar. Incluye a los
+## derribados: siguen siendo golpeables, pero la elección de objetivo prefiere a
+## los que están de pie.
+func _party_actors() -> Array:
+	var actors: Array = []
 	var player = game.get("player") as CharacterBody3D
-	var selected_target: CharacterBody3D
-	var selected_distance := INF
-	if player != null and player.get_meta("alive", false) and not player.get_meta("downed", false) and not player.get_meta("dead", false):
-		selected_distance = enemy.global_position.distance_to(player.global_position)
-		selected_target = player
+	if player != null and is_instance_valid(player) and not player.get_meta("dead", false):
+		actors.append(player)
 	for ally in game.get("allied_bots") as Array:
-		if ally == null or not is_instance_valid(ally):
+		if ally == null or not is_instance_valid(ally) or ally.get_meta("dead", false):
 			continue
-		if not ally.has_meta("alive") or not ally.get_meta("alive", false):
-			continue
-		var distance = enemy.global_position.distance_to(ally.global_position)
-		if distance < selected_distance:
-			selected_distance = distance
-			selected_target = ally
-	return selected_target
+		actors.append(ally)
+	return actors
+
+func _is_alive_enemy(enemy) -> bool:
+	return (
+		enemy != null and is_instance_valid(enemy)
+		and enemy.has_meta("alive") and bool(enemy.get_meta("alive", false))
+	)
+
+func _idle_enemy(enemy: CharacterBody3D, delta: float) -> void:
+	enemy.velocity.x = move_toward(enemy.velocity.x, 0.0, 0.9)
+	enemy.velocity.z = move_toward(enemy.velocity.z, 0.0, 0.9)
+	enemy.velocity.y -= 18.0 * delta
+	if enemy.is_on_floor() and enemy.velocity.y < 0.0:
+		enemy.velocity.y = 0.0
+	enemy.move_and_slide()
+
+## Los sentidos vienen de la definición del enemigo.
+func _add_senses(enemy: CharacterBody3D, definition: EnemyDefinition, knows_party: bool) -> void:
+	var senses = EnemySensesScript.new()
+	senses.setup({
+		"sight_range": definition.sight_range,
+		"sight_angle_deg": definition.sight_angle_deg,
+		"hearing_acuity": definition.hearing_acuity,
+		"shout_radius": definition.shout_radius,
+		"forget_time": definition.forget_time,
+	})
+	if knows_party:
+		for actor in _party_actors():
+			senses.know(actor)
+	_senses[enemy.get_instance_id()] = senses
 
 func _boss_ai(delta: float) -> void:
 	var boss_enemy = game.get("boss_enemy") as CharacterBody3D
@@ -459,21 +718,21 @@ func _boss_ai(delta: float) -> void:
 		boss_enemy.velocity = Vector3.ZERO
 		boss_enemy.move_and_slide()
 		return
-	var target = game.get("player") as CharacterBody3D
-	var target_distance = INF
-	if target != null and target.get_meta("alive", false) and not target.get_meta("downed", false) and not target.get_meta("dead", false):
-		target_distance = boss_enemy.global_position.distance_to(target.global_position)
-	else:
-		target = null
-	for ally in game.get("allied_bots") as Array:
-		if ally == null or not is_instance_valid(ally):
-			continue
-		if not ally.has_meta("alive") or not ally.get_meta("alive", false):
-			continue
-		var distance_to_ally = boss_enemy.global_position.distance_to(ally.global_position)
-		if distance_to_ally < target_distance:
-			target_distance = distance_to_ally
-			target = ally
+	var target: CharacterBody3D = null
+	var target_distance := INF
+	var downed_target: CharacterBody3D = null
+	var downed_distance := INF
+	for candidate in _party_actors():
+		var distance_to_candidate: float = boss_enemy.global_position.distance_to(candidate.global_position)
+		if candidate.get_meta("downed", false):
+			if distance_to_candidate < downed_distance:
+				downed_distance = distance_to_candidate
+				downed_target = candidate
+		elif distance_to_candidate < target_distance:
+			target_distance = distance_to_candidate
+			target = candidate
+	if target == null:
+		target = downed_target
 	if target == null:
 		return
 	var delta_to_target = target.global_position - boss_enemy.global_position

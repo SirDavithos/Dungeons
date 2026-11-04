@@ -19,7 +19,7 @@ func _start_wave() -> void:
 	var brute_every = max(1, 4 - current_wave)
 	for index in range(wave_total):
 		var is_brute = current_wave > 1 and index % brute_every == 0
-		var enemy = _spawn_enemy(is_brute, index, false)
+		var enemy = _spawn_enemy("goblin_warrior" if is_brute else "goblin_melee", index)
 		enemies.append(enemy)
 	if world_label != null:
 		world_label.text = "%s - %s" % [tr("UI_MISSION_BASTION"), tr("UI_WAVE_NUMBER") % current_wave]
