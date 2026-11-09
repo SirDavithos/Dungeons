@@ -1,61 +1,108 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene format=3 uid="uid://du08o5y2n3d2q"]
 
-[ext_resource type="Script" path="res://scripts/Gameplay/GoblinForestLevel.gd" id="1"]
-[ext_resource type="Terrain3DAssets" path="res://resources/terrain/goblin_terrain_assets.tres" id="2"]
-[ext_resource type="Script" path="res://scripts/Gameplay/LevelEvents/LevelEventTrigger.gd" id="3"]
+[ext_resource type="Script" uid="uid://cuijw566i13b5" path="res://scripts/Gameplay/GoblinForestLevel.gd" id="1"]
+[ext_resource type="Terrain3DAssets" uid="uid://csdogvnr2quah" path="res://resources/terrain/goblin_terrain_assets.tres" id="2"]
+[ext_resource type="Script" uid="uid://c638u17d4il0l" path="res://scripts/Gameplay/LevelEvents/LevelEventTrigger.gd" id="3"]
 [ext_resource type="Resource" path="res://resources/level_events/forest_arrival.tres" id="4"]
 
-[sub_resource type="CylinderMesh" id="MissionExitMesh"]
-top_radius = 0.6
-bottom_radius = 0.6
-height = 4.0
+[sub_resource type="Gradient" id="Gradient_yt5wx"]
+offsets = PackedFloat32Array(0.2, 1)
+colors = PackedColorArray(1, 1, 1, 1, 0, 0, 0, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_4eero"]
+noise_type = 2
+frequency = 0.03
+cellular_jitter = 3.0
+cellular_return_type = 0
+domain_warp_enabled = true
+domain_warp_type = 1
+domain_warp_amplitude = 50.0
+domain_warp_fractal_type = 2
+domain_warp_fractal_lacunarity = 1.5
+domain_warp_fractal_gain = 1.0
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_osik8"]
+noise = SubResource("FastNoiseLite_4eero")
+color_ramp = SubResource("Gradient_yt5wx")
+seamless = true
+
+[sub_resource type="Terrain3DMaterial" id="Terrain3DMaterial_1"]
+_shader_parameters = {
+&"auto_base_texture": null,
+&"auto_height_reduction": null,
+&"auto_overlay_texture": null,
+&"auto_slope": null,
+&"bias_distance": null,
+&"blend_sharpness": null,
+&"depth_blur": null,
+&"enable_macro_variation": null,
+&"enable_projection": null,
+&"flat_terrain_normals": null,
+&"macro_variation1": null,
+&"macro_variation2": null,
+&"macro_variation_slope": null,
+&"mipmap_bias": null,
+&"noise1_angle": null,
+&"noise1_offset": null,
+&"noise1_scale": null,
+&"noise2_scale": null,
+&"noise_texture": SubResource("NoiseTexture2D_osik8"),
+&"projection_threshold": null
+}
+auto_shader = true
+show_checkered = true
+
+[sub_resource type="BoxShape3D" id="MissionExitBox"]
+size = Vector3(8, 3, 8)
 
 [sub_resource type="StandardMaterial3D" id="MissionExitMaterial"]
 albedo_color = Color(0.2, 0.85, 0.45, 1)
 emission_enabled = true
 emission = Color(0.2, 0.85, 0.45, 1)
 
-[sub_resource type="BoxShape3D" id="MissionExitBox"]
-size = Vector3(8, 3, 8)
+[sub_resource type="CylinderMesh" id="MissionExitMesh"]
+top_radius = 0.6
+bottom_radius = 0.6
+height = 4.0
 
-[sub_resource type="Terrain3DMaterial" id="Terrain3DMaterial_1"]
-auto_shader = true
-
-[node name="ArrivalToTheForest" type="Node3D"]
+[node name="ArrivalToTheForest" type="Node3D" unique_id=19202231]
 script = ExtResource("1")
-mission_id = &"arrival_to_the_forest"
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=868029589]
 
-[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=2035563848]
 transform = Transform3D(0.707107, -0.5, 0.5, 0, 0.707107, 0.707107, -0.707107, -0.5, 0.5, 0, 6, 0)
 shadow_enabled = true
 
-[node name="Camera3D" type="Camera3D" parent="."]
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1787501342]
 transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 4.8, 7.2)
 current = true
 
-[node name="PlayerSpawn" type="Marker3D" parent="."]
-position = Vector3(0, 1.2, 5)
+[node name="PlayerSpawn" type="Marker3D" parent="." unique_id=1448346716]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 45.72658)
 
-[node name="Terrain3D" type="Terrain3D" parent="."]
+[node name="Terrain3D" type="Terrain3D" parent="." unique_id=853880505]
 data_directory = "res://scenes/Gameplay/GoblinForest/terrain/arrival_to_the_forest"
 material = SubResource("Terrain3DMaterial_1")
 assets = ExtResource("2")
+show_checkered = true
+top_level = true
+metadata/_edit_lock_ = true
 
-[node name="MissionExit" type="Area3D" parent="."]
-position = Vector3(0, 1.2, -20)
+[node name="MissionExit" type="Area3D" parent="." unique_id=1986980857]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 29.091534, 21.082539, -75.81026)
 monitoring = false
 
-[node name="Shape" type="CollisionShape3D" parent="MissionExit"]
+[node name="Shape" type="CollisionShape3D" parent="MissionExit" unique_id=1477733538]
 shape = SubResource("MissionExitBox")
 
-[node name="Marker" type="MeshInstance3D" parent="MissionExit"]
-position = Vector3(0, 0.8, 0)
-mesh = SubResource("MissionExitMesh")
+[node name="Marker" type="MeshInstance3D" parent="MissionExit" unique_id=156541280]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
 material_override = SubResource("MissionExitMaterial")
+mesh = SubResource("MissionExitMesh")
+metadata/_edit_group_ = true
 
-[node name="LevelEvent" type="Node3D" parent="."]
+[node name="LevelEvent" type="Node3D" parent="." unique_id=55711744]
 script = ExtResource("3")
 definition = ExtResource("4")
 auto_start = true
