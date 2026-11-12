@@ -46,18 +46,18 @@ scripts/                        Código GDScript organizado por responsabilidad
       LevelEventDefinition.gd   Datos de un evento: tipo, enemigos, oleadas, tope de vivos y cadencia
       LevelEventTrigger.gd      Nodo de escena que lanza un evento por proximidad o al empezar el nivel
     Director/                   Dirección de la partida, presión, perfiles y modo activo
-      GameDirector.gd           Director del juego: presión, horda, dieta de amenaza y decisiones de spawn
+      GameDirector.gd           Director del juego: presión, horda, roster de campaña y decisiones de aparición dinámica
       GameModeDefinition.gd     Definición de arena, versus u otro modo
-      DirectorProfile.gd        Perfil de ritmo, presión y composición de especials
+      DirectorProfile.gd        Perfil de ritmo, presión y composición de especiales; límite de cuatro cupos dinámicos
       MatchRules.gd             Reglas de victoria, equipos, duración y objetivos
     Enemies/                    IA, fábrica/spawn y tipos de enemigo
-      EnemyDefinition.gd        Datos de un tipo de enemigo: categoría, stats, aspecto, sentidos, equipo y perfil de IA
+      EnemyDefinition.gd        Datos de un tipo de enemigo: categoría excluyente, stats, aspecto, sentidos, equipo y perfil de IA
       EnemyEquipmentProfile.gd  Ranura -> ItemDefinition del equipo de un enemigo; el spawn crea ItemInstance
       EnemyAIProfile.gd         Espera a distancia: distancia deseada, retirada, reposicionamiento
       EnemyCatalog.gd           Escanea resources/enemies/*.tres y resuelve id -> definición
       EnemySenses.gd            Sentidos por enemigo: cono de visión, oído y memoria de actores
-      EnemyCorpse.gd            Cadáver saqueable: guarda el equipo del enemigo y delega el saqueo en el nivel
-      EnemySpecialRole.gd       Roles de apoyo: grabber, horde-puller, disruptor, igniter, tank
+      EnemyCorpse.gd            Prototipo actual de cadáver saqueable; el diseño final aprobado lo sustituye por pickups
+      EnemySpecialRole.gd       Roles mecánicos exclusivos de `special`, reutilizables entre criaturas (grabber, horde-puller, disruptor, igniter, Tank)
     HUD/                        HUD de partida y paneles de estado
     Missions/                    Flujo objetivo, segmentos, eventos y cierre de misión
     Systems/                    Cámara, oclusión, orbes y utilidades visuales
@@ -187,6 +187,8 @@ La campaña y la misión ya son datos, no scripts hardcodeados por nombre de niv
 
 La lógica de modos comparte el mismo director del juego: `GameDirector.gd` interpreta `GameModeDefinition`, `DirectorProfile` y `MatchRules` para decidir horda, presión, objetivos y aparición de enemigos especiales. El objetivo no cambia de un lado a otro del código; solo cambia la regla de victoria y la composición del grupo.
 
+Como destino de diseño pendiente de implementación, cada campaña declara el roster que consulta el Director y todas sus misiones lo heredan completo; no hay una segunda lista de candidatos ni filtros por misión. Los jefes se excluyen del spawn dinámico. El Director puede añadir como máximo cuatro especiales activos: cuenta también los guionizados para ocupar cupo y medir presión, aunque el evento guionizado puede exceder ese máximo. El evento controla sus apariciones predefinidas (incluso visibles); el Director toma una decisión dinámica global (una aparición o ninguna) y busca una posición oculta para todos los jugadores y bots alrededor de cada miembro de la party. Sin una posición válida, reevalúa en el siguiente intervalo común. El Climax guionizado tiene fases no solapadas y espera a que el Tank de la fase actual deje de estar activo antes de avanzar.
+
 El sistema de mods previsto mantiene el catálogo/carga en `scripts/Systems/Mods/` y la ventana de gestión en Settings. Al crear una sala, el servidor local del host carga sus mods de gameplay; el navegador muestra una etiqueta cuando esos mods cambian las reglas. Los cosméticos locales no se sincronizan ni activan la etiqueta. La dirección simple es que el host sea autoridad; si los clientes deberán instalar los mismos mods o recibir scripts/assets queda por definir. Consultar [docs/CONTENT_ARCHITECTURE.md](CONTENT_ARCHITECTURE.md) para las alternativas pendientes.
 
 ## Sistema de armas, mochila y intercambio
@@ -194,17 +196,19 @@ El sistema de mods previsto mantiene el catálogo/carga en `scripts/Systems/Mods
 El flujo de armas sigue una separación clara entre dato, instancia y presentación:
 
 - `ItemDefinition` (`.tres` bajo `resources/items/`) describe el objeto: id namespaced, clave de nombre, tipo (incluido `pouch`), slot, daño, velocidad, rango, peso, durabilidad máxima, precio, `damage_type_id`, `protection`, `block_cost_factor` y efecto opcional. Las faltiqueras declaran `slot_type = "belt"` y `pouch_category` (`bandage` o `potion_scroll`).
-- `ItemInstance` guarda la copia real que el personaje tiene: referencia a la definición, durabilidad actual, munición, cantidad y estado roto; las faltiqueras añaden `contained_item`, el consumible cargado, que se serializa de forma anidada. Nunca modifica la definición compartida.
-- `ItemCatalog` resuelve ids (incluidos los alias de guardados antiguos) y crea instancias; `InventorySystem` valida la capacidad, la compatibilidad de slots y el intercambio. El cofre es el único contenedor, con su propio límite de peso, y se guarda por perfil; el antiguo campo `inventory` se migra a `chest`. El cofre se gestiona en el lobby; la superposición de partida (`I`) muestra solo el equipo puesto y no permite abrir el cofre.
+- `ItemInstance` guarda la copia real que el personaje tiene: referencia a la definición, durabilidad actual, munición y cantidad; las faltiqueras añaden `contained_item`, el consumible cargado, que se serializa de forma anidada. El código actual conserva una instancia rota; el diseño aprobado exige destruirla en el instante de rotura y todavía debe implementarse. Nunca modifica la definición compartida.
+- `ItemCatalog` resuelve ids (incluidos los alias de guardados antiguos) y crea instancias; `InventorySystem` valida capacidad, compatibilidad de slots y equipo. El cofre persistente se gestiona en el lobby y no se transporta durante la misión. El diseño acordado añade una mochila con capacidad de peso propia, que ocupa el lugar de una segunda arma: `I` accede a su contenido al llevarla; sin mochila, `I` muestra el equipo puesto y permite soltarlo. Las capacidades por mochila siguen pendientes.
 - `ShopStock`, `StartingKit` y `CharacterPreset` eligen qué ids se venden, con qué equipo y consumibles empieza un perfil y qué raíz de talento lo define; los datos concretos siguen en cada `ItemDefinition`.
 - `GameVisuals.gd` y el socket del personaje manipulan el mesh 3D del arma, sin tocar los stats del objeto.
 
-El flujo de intercambio tiene que seguir la lógica de “apuntar y recoger”:
+El diseño acordado para la recogida es:
 
-- Un pickup de arma en el suelo aparece con su mesh y un `ItemInstance` asociado.
-- Si el jugador apunta al pickup e interactúa, el sistema intenta añadir el arma al inventario o a la mochila.
-- Si la mochila está equipada, ocupa el slot de espalda y libera solo el slot 2 para armas activas.
-- En ese régimen, el arma equipada real se cambia por apuntar la nueva arma y confirmar el intercambio; el arma vieja pasa al inventario o a la mochila si hay espacio, y se rompe si no cumple el slot compatible.
+- Cada pickup representa una sola `ItemInstance`, tanto si procede de la muerte de un enemigo, de un drop manual, de un reemplazo o de un punto de suministro.
+- Con la mochila seleccionada como objeto activo, solo se ofrece guardar el pickup; si excede el peso disponible, se muestra un aviso y se cancela. Llevar la mochila permite administrar su contenido con `I` incluso cuando no está activa.
+- Sin la mochila activa, se ofrece reemplazar el objeto equipado compatible. El reemplazo es atómico: el nuevo objeto se equipa y el anterior aparece cerca de los pies del jugador conservando su estado, sujeto a la física normal. No se busca una ubicación segura ni se cancela por un sitio peligroso; si cae al vacío, se pierde por decisión del jugador.
+- El jugador puede soltar voluntariamente equipo y consumibles; cualquier miembro puede recogerlos. Al soltar un consumible sale el contenido de la faltiquera, no la faltiquera. Los objetos persisten hasta recogerlos o acabar la misión.
+- Al romperse, un objeto se destruye de inmediato; no conserva una instancia rota ni puede repararse después. Esta regla está acordada, pero falta migrar el comportamiento actual del código.
+- Al terminar la campaña, los objetos normales que conserve el jugador siguen con él; no se transfieren automáticamente al cofre. El traslado al almacenamiento del lobby es manual. Los objetos requeridos para secciones concretas de nivel se identifican mediante validación de datos de campaña/nivel, no con un tipo distinto de objeto; se eliminan al usarlos o al cerrar la campaña (victoria, derrota o abandono) si quedan sin usar.
 
 La regla de slots debe quedar explícita:
 
@@ -212,7 +216,9 @@ La regla de slots debe quedar explícita:
 - `weapon_slot_2`: arma activa disponible para cambiar al apuntar e intercambiar.
 - `weapon_slot_1` solo puede alojar una arma si no hay mochila equipada; la mochila se considera una pieza de equipo que ocupa esa ranura corporal.
 
-Esto permite que la colección de armas sea más parecida a un sistema de “tomar, equipar y cambiar” que a un inventario clásico de cajón, sin perder la lógica de durabilidad ni la gestión de slots de espalda.
+La implementación actual de botín todavía crea un `EnemyCorpse` saqueable. El contrato final aprobado es distinto: al morir el enemigo, cada instancia intacta de equipo equipado pasa a un pickup del mundo, cada instancia de varios slots aparece una sola vez y el cadáver desaparece. El anfitrión controla el estado compartido de los pickups, drops, intercambios y recogidas; los inventarios personales siguen separados y el cofre no se comparte.
+
+Los mapas declaran puntos de suministro tipados para armas, munición y consumibles. El Director decide qué objeto aparece o si deja el punto vacío, reevaluando solo los puntos no visibles. La visibilidad requiere alcance visual y línea de visión de cualquier miembro de la party, bots incluidos; al hacerse visible, la selección queda bloqueada. El Director usa un intervalo común para todas sus decisiones periódicas (presión, hordas, especiales y suministros). El intervalo y la política concreta de selección están pendientes. No se ha decidido aún una clase o archivo específico para el sistema de pickups; no crear un catálogo paralelo ni fijar una ubicación de código hasta implementar el flujo compartido.
 
 ## Dónde va el código
 
@@ -226,7 +232,8 @@ Esto permite que la colección de armas sea más parecida a un sistema de “tom
 | Define el modo activo y las reglas de victoria | `scripts/Gameplay/Director/` | `GameModeDefinition.gd`, `DirectorProfile.gd`, `MatchRules.gd` |
 | Lee presión, amenaza, rutas y composición del equipo | `scripts/Gameplay/Director/GameDirector.gd` | `evaluate_pressure()`, `choose_enemy_mix()`, `trigger_special()`, `update_spawn_budget()` |
 | Gestiona enemigos, spawns y IA | `scripts/Gameplay/Enemies/` | `GameEnemySystem.gd`, `EnemySenses.gd`, `EnemySpecialRole.gd` |
-| Suelta y saquea el equipo de un enemigo muerto | `scripts/Gameplay/Enemies/EnemyCorpse.gd`, `scripts/Gameplay/Game.gd` | `_spawn_corpse()`, `_take_loot()`, `_loot_corpse()`, `_request_loot()` |
+| Prototipo actual: saquea equipo desde un cadáver (flujo que debe sustituirse) | `scripts/Gameplay/Enemies/EnemyCorpse.gd`, `scripts/Gameplay/Game.gd` | `_spawn_corpse()`, `_take_loot()`, `_loot_corpse()`, `_request_loot()` |
+| Arquitectura final pendiente: crea, valida y recoge objetos del mundo | Responsabilidad compartida: `GameEnemySystem.gd` para drops de enemigos, `GameDirector.gd` para suministros, coordinación de nivel para drops/recogidas; no se ha fijado un script nuevo | Una única instancia y flujo compartido; autoridad del host en red |
 | Define un tipo de enemigo y lo resuelve por id | `scripts/Gameplay/Enemies/` y `resources/enemies/` | `EnemyDefinition.gd`, `EnemyCatalog.gd`, `goblin_melee.tres`, `goblin_warrior.tres`, `goblin_archer.tres` |
 | Decide qué enemigo ve u oye a cada jugador y deriva su estado de consciencia | `scripts/Gameplay/Enemies/EnemySenses.gd`, `scripts/Gameplay/Systems/NoiseSystem.gd` | `perceive()`, `can_see()`, `can_hear()`, `emit()`, `consume()` |
 | Gestiona el HUD y los paneles de misión | `scripts/Gameplay/HUD/` | `GameplayHUD.gd` |

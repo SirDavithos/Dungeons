@@ -238,6 +238,749 @@ Los modelos de enemigos van en `assets/models/enemies/`, separados de `assets/mo
 
 La escena jugable del enemigo va en `scenes/Gameplay/Actors/Enemies/<enemy_id>.tscn`: compone modelo, colisiones, puntos de ataque, animación y nodos requeridos. Su script de comportamiento permanece en el dominio de Gameplay. No crear una escena/modelo separado por variación de material si el rig y la forma son los mismos; usar recursos/materiales configurables.
 
+### Arquitectura de enemigos y encuentros
+
+> El apartado separa el estado implementado de las reglas acordadas y de los detalles que siguen pendientes de diseño o validación.
+
+#### 1. Fundamentos generales
+
+El sistema de enemigos debe permitir diseñar campañas cooperativas de fantasía medieval oscura y *low fantasy*, con enfrentamientos variados, amenazas que obliguen a cooperar y encuentros que puedan adaptarse al comportamiento de los jugadores.
+
+Las principales referencias de diseño son *Left 4 Dead 2*, *Vermintide 1*, *Dragon Age: Origins*, *Warhammer Fantasy*, *Goblin Slayer* y el *Dungeons & Dragons* clásico.
+
+Se distinguen cuatro categorías funcionales de enemigos:
+
+- **Enemigos comunes:** constituyen la mayor parte de los enfrentamientos y generan presión mediante su número, equipo, posicionamiento y comportamiento colectivo.
+- **Élites:** variantes menos frecuentes de enemigos comunes, con mejor equipo, identidad visual diferenciada o comportamientos más complejos.
+- **Jefes:** enemigos establecidos en el diseño del mapa, vinculados a encuentros con mecánicas propias y condiciones particulares.
+- **Enemigos especiales:** amenazas que introducen mecánicas específicas para contrarrestar determinados comportamientos de los jugadores y generar situaciones que requieran cooperación.
+
+Las categorías son excluyentes en `EnemyDefinition`: un tipo es común, élite, jefe o especial. Los roles especiales pertenecen únicamente a la categoría `special`; no son sinónimos de ser resistente, de liderar una patrulla ni de ser jefe. Un jefe aparece por un encuentro diseñado, no por selección dinámica del Director.
+
+Estas categorías describen funciones de diseño y no implican necesariamente cuatro sistemas de combate independientes. Se propone reutilizar los sistemas compartidos siempre que resulte compatible con las necesidades de cada categoría.
+
+---
+
+#### 2. Enemigos comunes
+
+##### 2.1. Función
+
+Los enemigos comunes constituyen la base de los enfrentamientos. Su peligrosidad puede depender de la cantidad, el equipo, la posición, la coordinación y las oportunidades que encuentren para atacar.
+
+No todos los enemigos comunes deben comportarse de la misma manera. Se propone disponer de tipos especializados que compartan una base de estadísticas y combate, pero tengan diferentes equipos, perfiles de IA y funciones tácticas.
+
+##### 2.2. Clasificación inicial propuesta
+
+Como ejemplo inicial, se plantearon tres variantes de goblin:
+
+**Goblin de combate cuerpo a cuerpo (`goblin_melee`)**
+- Busca alcanzar a los jugadores y combatir a corta distancia.
+- Puede intentar aproximarse desde diferentes ángulos.
+- Utiliza armas sencillas y equipo relativamente ligero.
+- Su amenaza aumenta cuando combate acompañado.
+
+**Goblin guerrero (`goblin_warrior`)**
+- Está preparado para el combate frontal.
+- Puede utilizar armadura superior, espada, hacha o escudo.
+- Puede defenderse, bloquear o mantener posiciones según su perfil de comportamiento.
+- Tiene mayor capacidad de resistencia gracias a su equipo y sus estadísticas, sin que eso implique convertirlo en un jefe.
+
+**Goblin arquero (`goblin_archer`)**
+- Prioriza mantener distancia respecto a los jugadores.
+- Busca línea de visión para realizar ataques a distancia.
+- Puede reposicionarse cuando los jugadores se acercan demasiado.
+- Es vulnerable cuando pierde distancia o queda expuesto al combate cuerpo a cuerpo.
+
+Estos nombres y comportamientos son propuestas iniciales, no un catálogo definitivo.
+
+##### 2.3. Estadísticas y equipo
+
+Los enemigos deben utilizar el sistema de estadísticas existente en el juego. Se pretende evitar la creación de un sistema paralelo exclusivo para enemigos.
+
+Las estadísticas existentes incluyen:
+
+- Fuerza.
+- Destreza/agilidad.
+- Inteligencia.
+- Constitución/resistencia.
+- Voluntad/espíritu.
+
+El equipo modifica las estadísticas y capacidades mediante las fórmulas compartidas del juego. Por tanto, dos enemigos del mismo tipo pueden presentar pequeñas diferencias si utilizan armas, armaduras o equipamientos distintos.
+
+Se propone separar conceptualmente:
+
+- **Tipo de enemigo:** determina su identidad, comportamiento general y función.
+- **Perfil de equipo:** determina qué armas, armaduras y objetos puede utilizar.
+- **Instancia de equipo:** conserva las propiedades particulares de los objetos que lleva el enemigo.
+- **Perfil de IA:** define su comportamiento y prioridades durante el combate.
+
+Esta separación permitiría crear variaciones de enemigos sin tener que implementar una criatura completamente nueva para cada combinación de equipo.
+
+##### 2.4. Reutilización entre campañas
+
+Cada campaña declara su roster de enemigos. El Director consulta ese roster como fuente de candidatos: añadir un tipo al roster de campaña lo habilita para la selección del Director, sin mantener una lista duplicada de candidatos. Todas las misiones de la campaña heredan el roster completo y no declaran un filtro adicional por misión.
+
+Por ejemplo, la primera campaña podría utilizar goblins, mientras que una campaña posterior podría introducir muertos vivientes u otras criaturas.
+
+Los jefes pueden pertenecer al roster de campaña, pero el Director los excluye de la selección dinámica: aparecen mediante encuentros diseñados. La incorporación de una nueva familia debería requerir principalmente nuevos recursos, escenas, perfiles y habilidades, evitando modificaciones innecesarias del código central.
+
+---
+
+#### 3. Élites
+
+##### 3.1. Definición
+
+Un élite es una variante menos frecuente de un enemigo común que presenta un comportamiento más complejo, equipo de mejor calidad o una identidad visual más destacada.
+
+**Un élite no es necesariamente un jefe ni constituye una categoría de enemigo completamente independiente.**
+
+Su función es aumentar la complejidad táctica de los enfrentamientos y modificar la manera en que los jugadores deben tratar a los enemigos comunes.
+
+##### 3.2. Características propuestas
+
+Un élite puede diferenciarse por:
+
+- Apariencia y equipamiento reconocibles.
+- Armas o armaduras de mayor calidad.
+- Comportamientos tácticos adicionales.
+- Capacidad de coordinar o potenciar a otros enemigos.
+- Mayor importancia dentro de una formación o patrulla.
+- Aparición menos frecuente que la de los enemigos comunes.
+
+No se propone que todos los élites tengan simplemente más vida y daño. Su identidad debe proceder principalmente de sus capacidades y su comportamiento.
+
+##### 3.3. Ejemplos conceptuales
+
+**Líder de patrulla**
+
+El liderazgo es una función dentro de una patrulla, no una especie ni una categoría de enemigo. Cada diseño de patrulla declara qué tipos pueden ocupar esa función. Un líder podría coordinar a los goblins cercanos o modificar temporalmente su comportamiento; estas capacidades concretas siguen siendo propuestas.
+
+**Sacerdote goblin de apoyo**
+
+Podría combatir a distancia y apoyar a otros goblins mediante una habilidad de protección, una bendición o un ritual interrumpible.
+
+El hobgoblin (gran trasgo) es una criatura de categoría élite; no equivale al líder de patrulla. Estos ejemplos no constituyen un catálogo definitivo y las habilidades del líder y del sacerdote siguen siendo propuestas.
+
+##### 3.4. Patrullas y composición
+
+Los élites pueden aparecer individualmente o formar parte de patrullas y grupos diseñados para aumentar la presión.
+
+Una patrulla de élites no debe tratarse automáticamente como un encuentro de jefe. El Director puede utilizar estas formaciones para variar la composición de los enfrentamientos, siempre que respete el ritmo y las restricciones de la misión.
+
+---
+
+#### 4. Jefes
+
+##### 4.1. Definición y presencia en el mapa
+
+Los jefes son enemigos establecidos en el diseño del mapa. Su presencia no depende de que el Director decida generarlos aleatoriamente.
+
+Cada vez que se juegue el nivel correspondiente, el jefe estará previsto en su ubicación o en el estado preparado definido por el diseño del nivel.
+
+En la facción goblin, el cacique es el jefe; no debe confundirse con el hobgoblin (élite) ni con quien cumple la función de líder de patrulla.
+
+El jefe puede permanecer inactivo hasta que se cumpla una condición de activación. Su presencia en el mapa no significa que el combate tenga que comenzar inmediatamente.
+
+##### 4.2. Encuentros compuestos
+
+Se ha acordado utilizar encuentros compuestos como modelo de referencia. El combate puede incluir:
+
+- Un jefe con mecánicas propias.
+- Enemigos comunes y élites asociados.
+- Refuerzos durante determinadas fases.
+- Peligros ambientales.
+- Elementos interactivos.
+- Cambios en las condiciones del combate.
+
+No todos los encuentros necesitan incluir todos estos elementos. La composición depende del diseño del jefe y de la misión.
+
+La activación también puede variar: proximidad, interacción, evento de misión u otra condición particular.
+
+##### 4.3. Separación entre jefe y encuentro
+
+Se propone distinguir tres elementos:
+
+**Definición del jefe**
+
+Contiene su identidad, escena, estadísticas, equipo, habilidades, comportamiento y reglas particulares.
+
+**Definición del encuentro**
+
+Contiene la referencia al jefe, las fases, la composición de enemigos, las condiciones de activación, los eventos y las condiciones de victoria o fracaso.
+
+**Instancia del encuentro en el mapa**
+
+Define su ubicación, los puntos de aparición asociados, las referencias a los recursos y las conexiones con los objetivos de la misión.
+
+Esta separación permitiría reutilizar un mismo jefe en distintos niveles con composiciones, condiciones y secuencias diferentes.
+
+Los nombres de recursos anteriores son propuestas arquitectónicas y no archivos cuya existencia se haya confirmado.
+
+##### 4.4. Fases y ciclo de vida
+
+Se propone que los encuentros puedan utilizar un ciclo de estados común:
+
+1. Inactivo.
+2. Activado.
+3. En combate.
+4. En transición, cuando corresponda.
+5. Victoria.
+6. Fallido, si el encuentro contempla esa condición.
+
+Las fases son opcionales. Un jefe puede tener varias fases, una sola fase o cambios de comportamiento activados por condiciones concretas.
+
+Entre las condiciones posibles se encuentran:
+
+- Alcanzar un umbral de vida.
+- Eliminar a un enemigo que protege al jefe.
+- Destruir o activar un objeto.
+- Completar o interrumpir un ritual.
+- Activar un evento del escenario.
+- Cumplir un objetivo de misión.
+
+##### 4.5. Persistencia del encuentro
+
+Se ha acordado que el jefe permanezca en su zona y conserve su estado de combate cuando los jugadores se alejen.
+
+Esto implica conservar, según corresponda:
+
+- Vida y efectos de estado.
+- Fase actual.
+- Estado de los enemigos asociados.
+- Estado de los eventos y objetivos del encuentro.
+
+Conservar el estado no obliga a que todos los enemigos persigan indefinidamente a los jugadores. Cada IA puede tener reglas de persecución, defensa de zona, retorno o retirada.
+
+##### 4.6. Relación con el Director
+
+El encuentro controla su composición principal y sus fases.
+
+El Director puede ajustar la presión ambiental, pero debe respetar las restricciones del encuentro y evitar que las apariciones dinámicas rompan transiciones o condiciones importantes.
+
+La muerte del jefe no tiene por qué ser la única condición de victoria. Las condiciones deben definirse de acuerdo con el diseño de cada misión.
+
+---
+
+#### 5. Enemigos especiales
+
+##### 5.1. Función
+
+Los enemigos especiales introducen amenazas mecánicas específicas que contrarrestan determinados patrones de comportamiento de los jugadores.
+
+La referencia principal es *Left 4 Dead 2*. El objetivo no es copiar necesariamente sus criaturas, sino adaptar la función que cumplen dentro de un juego cooperativo.
+
+Los especiales deben fomentar la cooperación, romper estrategias excesivamente seguras y generar situaciones que requieran decisiones rápidas.
+
+##### 5.2. Relación entre comportamiento del jugador y amenaza
+
+Se han utilizado los siguientes enemigos de *Left 4 Dead 2* como ejemplos funcionales:
+
+**Hunter: castigar el aislamiento**
+
+Su función de referencia es atacar a los jugadores que se separan del grupo o avanzan solos. La amenaza puede incapacitar a un jugador y obligar a sus compañeros a intervenir.
+
+**Smoker: castigar quedarse atrás**
+
+Su función de referencia es atrapar o arrastrar a jugadores rezagados, creando oportunidades para separar a un integrante de la formación.
+
+**Spitter: castigar permanecer en una posición**
+
+Su función de referencia es convertir una zona en un lugar peligroso, obligando a los jugadores a desplazarse en lugar de defender indefinidamente una posición.
+
+**Charger: castigar la agrupación excesiva**
+
+Su función de referencia es romper formaciones demasiado compactas mediante cargas o desplazamientos potentes.
+
+**Boomer: aumentar la presión**
+
+Su función de referencia es agravar temporalmente la situación del equipo, por ejemplo, atrayendo enemigos o facilitando una horda.
+
+Estos son ejemplos de diseño. No implican que las criaturas equivalentes de nuestro juego ya estén definidas.
+
+##### 5.3. IA compartida
+
+Se ha acordado utilizar una estructura común de IA con los siguientes estados generales:
+
+- Detección.
+- Aproximación.
+- Ataque.
+- Recuperación.
+- Muerte o retirada.
+
+También se contemplan estados o transiciones opcionales para interrupciones, capturas, liberaciones y otras mecánicas particulares.
+
+La estructura debe permitir que cada especial tenga comportamientos propios sin duplicar toda la IA para cada criatura.
+
+Se propone separar conceptualmente:
+
+- Controlador común de IA.
+- Perfil de comportamiento.
+- Habilidades especiales.
+- Contramedidas y condiciones de vulnerabilidad.
+
+Los nombres y la distribución exacta de estos componentes deben revisarse contra el código existente antes de implementarlos.
+
+##### 5.4. Contramedidas
+
+Las contramedidas deben variar según la habilidad del enemigo:
+
+- Eliminar al enemigo.
+- Interrumpir una habilidad.
+- Esquivar un ataque.
+- Liberar a un compañero capturado o inmovilizado.
+- Aprovechar una ventana de vulnerabilidad.
+- Utilizar el entorno para evitar o neutralizar una amenaza, cuando el diseño lo permita.
+
+Cada habilidad especial debería definir, según corresponda, su preparación, condiciones de ejecución, efecto, interrupciones admitidas, consecuencias de la interrupción y finalización.
+
+No todas las habilidades deben ser interrumpibles ni todas tienen que utilizar las mismas ventanas de vulnerabilidad.
+
+##### 5.5. Control de enemigos especiales por jugadores
+
+Los enemigos especiales deben diseñarse para poder ser controlados tanto por la IA como por jugadores humanos. Esto permitirá reutilizar las mismas criaturas y mecánicas en el modo cooperativo y en un posible modo versus futuro.
+
+La arquitectura no debe implementar una versión de la criatura para la IA y otra completamente diferente para el jugador. Se propone separar la lógica de control de la lógica propia del enemigo.
+
+###### 5.5.1. Separación entre control y comportamiento
+
+Se propone distinguir tres componentes conceptuales:
+
+- **Controlador:** determina las acciones que solicita la entidad. Puede ser la IA o un jugador.
+- **Comportamiento y habilidades:** define las acciones disponibles, sus condiciones de ejecución, sus efectos y sus limitaciones.
+- **Sistemas compartidos de combate:** resuelven daño, efectos de estado, reacciones, animaciones y sincronización de red.
+
+Cuando el enemigo esté controlado por la IA, el controlador evaluará el entorno, seleccionará objetivos y decidirá cuándo utilizar sus habilidades.
+
+Cuando esté controlado por un jugador, las decisiones de movimiento, selección de objetivos y activación de habilidades procederán de sus entradas, respetando las mismas reglas de ejecución y las restricciones de la criatura.
+
+La diferencia estará en quién decide qué acción realizar, no en la existencia de dos implementaciones independientes del enemigo.
+
+###### 5.5.2. Lógica específica de cada especial
+
+Cada enemigo especial debe conservar su identidad mecánica independientemente de quién lo controle.
+
+Por ejemplo, un enemigo especializado en capturar jugadores seguirá necesitando las condiciones apropiadas para iniciar una captura, mientras que uno especializado en ataques de área deberá respetar las reglas de preparación, alcance, impacto y recuperación.
+
+La arquitectura debe permitir que el controlador humano gestione aspectos como:
+
+- Movimiento y posicionamiento.
+- Selección y seguimiento de objetivos.
+- Preparación y ejecución de ataques.
+- Uso de habilidades especiales.
+- Retirada y reposicionamiento.
+- Gestión de tiempos de recuperación y oportunidades de ataque.
+
+Las acciones disponibles dependerán de cada criatura. No todos los especiales necesitan las mismas entradas ni las mismas habilidades.
+
+###### 5.5.3. Reglas de ejecución y contramedidas
+
+El control humano no debe permitir ignorar las reglas que se aplican a la IA.
+
+Las habilidades deben mantener sus requisitos de alcance, línea de visión, preparación, recuperación, recursos y condiciones de impacto, según corresponda.
+
+También deben conservarse las contramedidas definidas para cada mecánica, como interrumpir una habilidad, esquivar un ataque, liberar a un compañero o aprovechar una ventana de vulnerabilidad.
+
+Esto permite que las habilidades sigan siendo reconocibles y contrarrestables sin importar quién controle al enemigo.
+
+###### 5.5.4. Integración con la red
+
+La arquitectura existente utiliza ENet y autoridad del anfitrión. Se propone conservar el anfitrión como autoridad sobre el estado del enemigo, el daño y los resultados de sus habilidades.
+
+Cuando un jugador controle un especial, sus entradas deberán convertirse en solicitudes de acciones que el anfitrión pueda validar. Los clientes recibirán los cambios de estado necesarios para representar correctamente el movimiento, las animaciones y los efectos.
+
+La implementación debe evitar que el cliente pueda declarar por sí mismo impactos, capturas, daño o interrupciones no válidas.
+
+En cooperativo, el controlador del especial es la IA; en versus, lo controla un jugador humano. La criatura y sus habilidades son las mismas: cambia quién decide sus acciones. La asignación del control, la transferencia entre controladores y los detalles de incorporación al modo versus siguen pendientes de implementación.
+
+###### 5.5.5. Compatibilidad con la IA
+
+Se propone utilizar una interfaz común de acciones para que la IA y el controlador humano puedan solicitar las mismas habilidades cuando sean compatibles con su modo de control.
+
+La IA podrá seguir utilizando su estructura de detección, aproximación, ataque, recuperación y muerte o retirada. El controlador humano no necesita reproducir esa toma de decisiones automática, pero sí debe utilizar las mismas reglas de ejecución de habilidades y combate.
+
+No se debe asumir que todas las decisiones de IA necesitan ejecutarse mientras el enemigo está controlado por un jugador. La detección automática de objetivos y la selección autónoma de acciones pueden desactivarse o adaptarse según el modo de control.
+
+###### 5.5.6. Objetivo arquitectónico
+
+El objetivo es que un enemigo especial pueda alternar entre control por IA y control humano sin duplicar su escena, estadísticas, habilidades, sistemas de daño ni animaciones.
+
+Esta separación también facilitará ampliar el juego con modos competitivos o asimétricos en el futuro, sin que sea necesario rediseñar desde cero todas las criaturas especiales.
+
+Esta propuesta debe integrarse con los sistemas existentes y validarse frente a la implementación real antes de crear nuevos controladores o recursos.
+
+##### 5.6. Aparición de especiales
+
+Se combinan dos fuentes de aparición, con reglas distintas:
+
+**Apariciones predefinidas**
+
+El diseñador establece eventos o condiciones de aparición en el mapa. Pueden depender de la proximidad, una interacción, un objetivo o una condición de misión. Pueden utilizar una posición fija y ser visibles para los jugadores.
+
+**Apariciones dinámicas**
+
+El Director decide si conviene introducir una amenaza especial según el comportamiento de los jugadores, la presión y las restricciones de la partida. No utiliza puntos fijos: busca una posición válida alrededor de cada jugador, incluidos los bots, y debe quedar oculta para todos los miembros de la party.
+
+La evaluación es una decisión global: el Director introduce una aparición o ninguna, no una por jugador. Si no encuentra una posición válida que esté oculta para todos, espera al siguiente intervalo común para volver a evaluar. Las apariciones predefinidas y dinámicas utilizan las mismas definiciones y sistemas de creación de enemigos, pero solo las dinámicas requieren búsqueda oculta.
+
+##### 5.7. Reglas de diseño
+
+Los especiales no deben aparecer indiscriminadamente ni responder instantáneamente a cada acción de los jugadores.
+
+Se propone que el Director:
+
+- Evalúe tendencias de comportamiento en lugar de movimientos aislados.
+- Considere la presión actual y los especiales que ya están activos.
+- Evite encadenar amenazas de control de forma excesiva.
+- Compruebe que existe una posición dinámica válida y oculta para toda la party.
+- Permita que las estrategias de los jugadores funcionen en determinadas circunstancias.
+- Mantenga señales y oportunidades de reacción razonables.
+
+El objetivo es generar variedad y decisiones interesantes, no neutralizar automáticamente cada estrategia del grupo.
+
+El máximo de cuatro especiales limita las decisiones dinámicas del Director. Todo especial activo ocupa un cupo para esas decisiones, incluidas las apariciones guionizadas; el Director los incluye también al medir la presión. Un evento guionizado no queda bloqueado por el tope: puede producir su aparición aunque eso eleve el total activo por encima de cuatro. Mientras se exceda el tope, el Director no añade especiales dinámicos hasta que haya cupo.
+
+---
+
+#### 6. Director de encuentros: hordas, presión, composición de grupos y frecuencia de aparición
+
+##### 6.1. Responsabilidad general
+
+`GameDirector.gd` es el sistema encargado de evaluar la situación de la partida y decidir cómo gestionar la presión y la composición de los enfrentamientos.
+
+Su responsabilidad no es controlar individualmente la IA de cada enemigo, sino decidir qué amenazas conviene introducir, cuándo hacerlo y qué composición resulta adecuada para el contexto actual.
+
+Debe coordinarse con `GameEnemySystem.gd`, que gestiona la creación y las operaciones correspondientes sobre los enemigos.
+
+##### 6.2. Hordas
+
+Las hordas representan aumentos importantes de presión mediante grandes grupos de enemigos comunes.
+
+Se propone que el Director pueda controlar:
+
+- Cuándo comienza una horda.
+- La composición general del grupo.
+- La cantidad de enemigos según el contexto.
+- Los puntos y las rutas de aparición válidos.
+- La duración o las condiciones de finalización.
+- La relación entre hordas y enemigos especiales.
+
+Las hordas no tienen que ser idénticas en todas las partidas. Pueden variar según la misión, la dificultad y las condiciones de la partida.
+
+Si un especial convoca una horda, esa acción debe integrarse con el control general de presión para evitar que el Director y el propio especial generen cantidades de enemigos incompatibles.
+
+##### 6.3. Presión
+
+La presión representa el nivel de exigencia que experimenta el equipo durante la misión.
+
+Se propone que el Director tenga en cuenta factores como:
+
+- Número de jugadores activos y su estado.
+- Separación entre los jugadores.
+- Cantidad y tipo de enemigos activos.
+- Presencia de especiales que estén controlando o amenazando a jugadores.
+- Estado de los objetivos.
+- Contexto del nivel y fase actual.
+- Tiempo transcurrido desde acontecimientos importantes.
+
+La presión no debe calcularse exclusivamente mediante el número de enemigos. Un solo especial que mantiene a un jugador inmovilizado puede ser más exigente que varios enemigos comunes.
+
+Los factores anteriores son candidatos de diseño; la fórmula concreta y las métricas disponibles deben determinarse durante la implementación.
+
+##### 6.4. Composición de grupos
+
+El Director decide la composición de los grupos dinámicos usando el roster declarado por la campaña. Todas las misiones heredan ese roster completo, sin filtros adicionales por misión.
+
+Puede combinar enemigos comunes de distintos tipos, élites y especiales, siempre que la composición tenga sentido y no exceda las restricciones de presión.
+
+Aunque un jefe pueda estar en el roster de campaña, no es candidato a selección dinámica: aparece mediante un encuentro diseñado. La composición principal de un encuentro de jefe está definida por ese encuentro. El Director puede modificar la presión ambiental, pero no debe alterar arbitrariamente sus fases o su composición esencial.
+
+##### 6.5. Frecuencia de aparición
+
+La frecuencia de aparición debe adaptarse al ritmo de la partida.
+
+Se propone que el Director considere:
+
+- Tiempo desde la última aparición.
+- Cantidad de especiales activos, incluidos los guionizados, que ocupan cupos para apariciones dinámicas.
+- Presión acumulada.
+- Estado de la horda actual.
+- Oportunidades de aparición válidas.
+- Eventos de misión y restricciones de encuentro.
+- Comportamiento observado de los jugadores.
+
+No se recomienda que cada patrón detectado genere inmediatamente un enemigo. El Director debe poder esperar, elegir otra amenaza o no generar ninguna.
+
+##### 6.6. Selección adaptativa de especiales
+
+El Director analiza los patrones de los jugadores para decidir qué función especial podría generar una situación interesante.
+
+Ejemplos:
+
+- Separación prolongada: considerar una amenaza de aislamiento.
+- Jugador rezagado: considerar una amenaza de captura a distancia.
+- Permanencia excesiva en una posición: considerar una amenaza de área.
+- Formación excesivamente compacta: considerar una amenaza de desplazamiento.
+- Ventana de presión baja o situación propicia: considerar una amenaza que aumente la presión.
+
+Estos ejemplos describen el funcionamiento conceptual. Los umbrales, prioridades y fórmulas quedan pendientes de diseño.
+
+La detección debe basarse en métricas observables y reglas ajustables, sin requerir que el Director interprete intenciones de los jugadores.
+
+##### 6.7. Restricciones de aparición
+
+Antes de solicitar una aparición, el Director debería comprobar:
+
+- Si quedan cupos dinámicos entre los cuatro especiales activos permitidos para sus decisiones. Los especiales guionizados cuentan como activos y consumen esos cupos, pero el tope no impide que su propio evento los genere.
+- Si el grupo ya está atendiendo una amenaza de control importante.
+- Si existe una posición válida oculta para todos los jugadores y bots aliados, buscada alrededor de cada uno de ellos.
+- Si el encuentro o la misión restringen nuevas amenazas.
+- Si la aparición ofrece una oportunidad razonable de reacción.
+- Si una transición crítica debe quedar libre de interferencias.
+
+La decisión global puede ser generar una aparición, aplazarla o no generar ninguna. Si no se encuentra una posición oculta válida, el Director vuelve a evaluar en el siguiente intervalo común; no recurre a una posición visible o no validada.
+
+##### 6.8. Suministros adaptativos
+
+Las misiones declaran puntos de suministro tipados para armas, munición y consumibles. El punto no fija necesariamente un objeto: el Director decide qué objeto aparece o lo deja vacío, según el contexto de misión, el estado del grupo, el equipo y los consumibles que lleva la party, y su velocidad de progreso, entre otras señales.
+
+El Director puede atender a un grupo que está teniendo dificultades o abstenerse de añadir suministros si la partida resulta demasiado fácil. Reevalúa estos puntos en el intervalo común que usa para sus demás decisiones periódicas. Puede cambiar la selección solo mientras ningún miembro de la party los vea; el punto queda bloqueado cuando cualquier jugador o bot aliado tiene alcance visual y línea de visión. El intervalo, las métricas, umbrales y catálogo de objetos candidatos quedan pendientes de diseño.
+
+Una vez elegido un objeto, el punto utiliza el flujo compartido de objetos del mundo. El anfitrión decide y replica el resultado para que los clientes no observen selecciones distintas.
+
+---
+
+#### 7. Arquitectura técnica: integración con el código existente y extensibilidad para futuras campañas
+
+##### 7.1. Principio general
+
+La arquitectura propuesta debe aprovechar los sistemas existentes y evitar duplicar la lógica de estadísticas, combate, inventario, animaciones, red y gestión de enemigos.
+
+Los elementos de arquitectura descritos en este apartado son recomendaciones de organización. Debe comprobarse el estado real del código antes de crear nuevos scripts o recursos.
+
+##### 7.2. Sistemas existentes y responsabilidades
+
+**`Game.gd`**
+
+Actúa como coordinador del juego y delega responsabilidades en los sistemas especializados. Se recomienda evitar que acumule nuevas reglas específicas de cada enemigo.
+
+**`GameEnemySystem.gd`**
+
+Gestiona la creación y las operaciones de enemigos, incluidas las relacionadas con los jefes y las amenazas especiales.
+
+**`GameDirector.gd`**
+
+Evalúa la presión, la composición de los encuentros dinámicos, las hordas y las oportunidades de aparición.
+
+**`GameVisuals.gd`**
+
+Gestiona los aspectos visuales de los actores, las armas y los ataques.
+
+**`EnemySpecialRole.gd`**
+
+Contiene los conceptos de roles especiales existentes, entre ellos `grabber`, `horde-puller`, `disruptor`, `igniter` y `tank`. Debe revisarse su implementación real antes de ampliar sus responsabilidades.
+
+**Sistemas compartidos de combate**
+
+- `DamageResolver.gd`: resolución de daño.
+- `StatusEffectController.gd`: efectos de estado.
+- `ActorReactionController.gd`: reacciones de los actores.
+- `ActorAnimationAdapter.gd`: adaptación de animaciones.
+- `AbilityExecutor.gd`: ejecución de habilidades.
+- `TalentController.gd`: gestión de talentos.
+
+Se propone reutilizar estos sistemas cuando las mecánicas de los enemigos sean compatibles con sus responsabilidades.
+
+##### 7.3. Datos y recursos
+
+El proyecto ya utiliza recursos de datos para campañas, misiones, dificultades, objetos y talentos.
+
+Se recomienda mantener el mismo enfoque para las definiciones de enemigos y encuentros.
+
+Entre los recursos que podrían resultar útiles se encuentran:
+
+- Definición de enemigo.
+- Perfil de combate.
+- Perfil de IA.
+- Definición de habilidad.
+- Perfil de equipo.
+- Definición de encuentro.
+- Perfil de Director.
+
+Estos son conceptos propuestos y no implican que todos deban convertirse en clases o archivos independientes. La organización final debe evitar una fragmentación innecesaria.
+
+Los datos deberían determinar qué contenido se utiliza y cómo se configura; los scripts compartidos deberían encargarse de ejecutar las reglas.
+
+##### 7.4. Integración con las campañas
+
+Las campañas y misiones ya utilizan recursos de datos y un sistema de catálogo y resolución.
+
+Se propone extender ese enfoque para declarar qué familias de enemigos, élites, especiales y jefes están disponibles en cada campaña.
+
+Por ejemplo:
+
+- Una campaña de goblins puede utilizar diferentes tipos de goblins comunes, élites goblins y especiales compatibles.
+- Una campaña de muertos vivientes puede introducir nuevas escenas, habilidades y perfiles sin modificar el comportamiento de los goblins.
+- Una misión puede establecer qué enemigos están permitidos, qué encuentros son predefinidos y qué especiales puede seleccionar el Director.
+
+La disponibilidad de un enemigo en una campaña no implica que el Director pueda generarlo en cualquier momento. La misión, el encuentro y las reglas de aparición siguen delimitando las opciones válidas.
+
+##### 7.5. Compatibilidad con el multijugador
+
+La arquitectura de red utiliza ENet y autoridad del anfitrión.
+
+Se propone mantener al anfitrión como autoridad sobre:
+
+- IA y selección de objetivos.
+- Aparición y muerte de enemigos.
+- Daño y efectos de estado.
+- Interrupciones y capturas.
+- Fases y resultados de encuentros.
+- Refuerzos y hordas.
+
+Los clientes reciben los cambios de estado necesarios para representar la partida.
+
+La arquitectura actual ya replica determinados estados de enemigos, pero todavía hay aspectos de combate y sincronización pendientes. La implementación de nuevas mecánicas debe integrarse con esas limitaciones y no asumir que todas las acciones están replicadas.
+
+el anfitrión también valida las acciones solicitadas por los jugadores que controlen especiales, manteniendo la autoridad sobre daño, habilidades, capturas e interrupciones.
+
+##### 7.6. Extensibilidad y futuras campañas
+
+El objetivo es incorporar nuevas familias de enemigos y nuevos encuentros sin modificar continuamente los sistemas centrales.
+
+Para ello se propone:
+
+1. Mantener definiciones de contenido separadas de la lógica común.
+2. Reutilizar estadísticas, equipo, daño, efectos y animaciones cuando sea posible.
+3. Permitir que las campañas declaren los conjuntos de enemigos disponibles.
+4. Habilitar comportamientos personalizados cuando una mecánica no pueda expresarse mediante los perfiles existentes.
+5. Mantener la composición de los encuentros de jefe separada de las decisiones dinámicas del Director.
+6. Evitar referencias rígidas a nombres concretos de criaturas dentro del código central.
+7. Validar los recursos y sus referencias para detectar configuraciones incompletas.
+
+El sistema de modificaciones o *mods* constituye una línea futura del proyecto. La compatibilidad, la sincronización de recursos y la distribución de contenido en multijugador deben diseñarse por separado, sin asumir que el gestor de mods ya está implementado.
+
+##### 7.7. Detección, ruido y estado de consciencia (fase 0 implementada)
+
+Esta fase ya está en el código: cada enemigo percibe por su cuenta y el estado de cada jugador se deriva de cuántos enemigos lo conocen. No hay indicador en el HUD; la información se obtiene del comportamiento enemigo y, para depurar, del comando `status` de la consola de desarrollo.
+
+**Sentidos por enemigo (`EnemySenses.gd`)**
+
+- Cada enemigo creado por `GameEnemySystem` recibe su propia instancia de sentidos, con `sight_range`, `sight_angle_deg`, `hearing_acuity`, `shout_radius` y `forget_time`. Los valores provisionales salen de `SENSES_BY_TYPE` en `GameEnemySystem.gd` y migrarán a `EnemyDefinition`.
+- La visión es un cono horizontal con oclusión por raycast: la pared corta la línea de visión. El oído no necesita línea de visión.
+- El conocimiento es memoria, no posición: guarda a qué actores conoce el enemigo y durante cuánto tiempo. Volver a verlo refresca la memoria; al agotarse `forget_time` lo olvida. La posición se sigue en vivo desde el actor.
+- Cuando un enemigo percibe a alguien, avisa a los enemigos vivos dentro de su `shout_radius`, que pasan a conocerlo también. Así un avistamiento escala el encuentro sin que todos los enemigos del nivel se enteren.
+- El jefe (`_boss_ai`) sigue sin usar sentidos: está siempre al tanto. No se añadió un campo `always_aware` porque todavía no hay datos de enemigo donde declararlo.
+
+**Ruido (`NoiseSystem.gd`)**
+
+- Las fuentes emiten eventos con posición y radio a una cola que se vacía cada tick; los sentidos deciden quién oye cada evento (`radio × hearing_acuity`). El ruido no es un estado persistente.
+- Ruido provisional del grupo, emitido 4 veces por segundo: parado 1,5 m; andando `3.0 + peso_de_armadura × 0.4`; ataque 12 m. Un pícaro con ropa se oye a pocos metros y un caballero con placas se oye antes de ser visto.
+- El peso es la suma de `weight` de las piezas de armadura equipadas; sigue sin afectar a movimiento, salto, caída ni colisión.
+- Solo emite el anfitrión o el modo local, donde se simulan los enemigos.
+
+**Estado por jugador (`GameEnemySystem.get_actor_awareness()`)**
+
+- `oculto`: ningún enemigo vivo lo conoce.
+- `encontrado`: lo conocen entre 1 y `min(3, enemigos vivos) - 1`.
+- `buscado`: lo conocen al menos `min(3, enemigos vivos)`. Al cruzar el umbral, todos los enemigos vivos lo conocen una vez (de flanco); después el conocimiento vuelve a decaer, así que romper el contacto permite huir y volver a `oculto`/`encontrado`.
+- El estado es por jugador, no por grupo: cada actor tiene su propio recuento.
+- Las oleadas y los spawns de depuración nacen con `knows_party = true` para no atascar las misiones actuales; las patrullas futuras pasarán `false` y solo conocerán a quien detecten.
+
+Pendiente en esta línea: pasar los valores a `EnemyDefinition`, sospecha/investigación intermedia, ruido de puertas, hechizos y objetos, y sincronizar el conocimiento en red si el cliente necesita representarlo.
+
+##### 7.8. Contrato de `EnemyDefinition`, equipo, botín y patrullas
+
+`EnemyDefinition`, su catálogo y el equipo real ya existen para los tres comunes del primer roster. El botín está implementado provisionalmente mediante cadáveres saqueables, pero el diseño final acordado reemplaza ese flujo por pickups de equipo y objetos del mundo; la migración sigue pendiente. El resto del contrato (patrullas, perfiles de IA y Director) continúa en desarrollo.
+
+**`EnemyDefinition` (`.tres` en `resources/enemies/`, catálogo `EnemyCatalog.gd`)**
+
+- Implementado: `id`, `category` (`common`, `elite`, `boss`, `special`), stats (`max_health`, `power`, `resistance`, `move_speed`), `damage_type_id` del ataque natural, aspecto (`body_size`, `body_color`), sentidos y `equipment_profile`. `spawn_enemy()` recibe el id; un id desconocido avisa y cae a `goblin_melee`.
+- El daño total es `power + daño del arma`; la armadura, la protección y el bloqueo salen del equipo. La definición ya no declara `damage`, `armor`, `block_cost_factor` ni `blocks`.
+- `equipment_profile` (`EnemyEquipmentProfile`, `.tres` en `resources/enemies/equipment/`): ranura → `ItemDefinition` (`weapon_1_1`, `weapon_1_2`, `body`, `head`). El spawn crea `ItemInstance` propias con `ItemCatalog.create_instance()`, así que dos enemigos del mismo tipo no comparten durabilidad ni munición. Bloquea quien lleva escudo.
+- Roster inicial: `goblin_melee` (palo), `goblin_warrior` (palo, escudo agrietado y cuero raído) y `goblin_archer` (arco corto y cuero raído). Los objetos son de calidad baja y no entran en tienda.
+- Cooldown y alcance salen del arma: cada enemigo lleva su propio `attack_cooldown` (`1.0 / attack_speed`) y golpea dentro de `attack_range`; no hay temporizador global, así que varios comunes pueden atacar a la vez. Un arma con `attack_mode` distinto de `melee` dispara un `Projectile` real que viaja a `projectile_speed` y resuelve el daño al impactar, así que se puede esquivar y no se puede parar.
+- `special` identifica un rol de amenaza que puede usar un controlador distinto según el modo: IA en cooperativo y jugador humano en versus. La criatura y sus habilidades no se duplican; el anfitrión mantiene la autoridad de red. Los roles especiales no se asignan a las demás categorías.
+- `ai_profile` (`EnemyAIProfile`, `.tres` en `resources/enemies/ai/`): comportamiento de espera de quien ataca a distancia. `preferred_distance`, `retreat_distance`, `reposition_interval` y `reposition_speed_factor` deciden si se acerca, retrocede o rodea; sin perfil se acerca hasta su alcance de arma, como un melee.
+- Pendiente: `name_key`/`description_key` cuando un enemigo muestre nombre, `faction` y los jefes como definición (hoy conservan su propia función de spawn).
+- `loot`: no se añade una tabla de recompensa paralela. La regla final acordada para la muerte es soltar únicamente las instancias intactas del equipo equipado; otros drops de enemigos requieren una decisión explícita aparte.
+- `patrol`: si puede aparecer en patrulla, ruta o marcadores del nivel y tamaño de grupo.
+
+**Equipo y objetos del mundo**
+
+- **Implementación actual provisional:** al morir, un enemigo con equipo genera un `EnemyCorpse` saqueable (`scripts/Gameplay/Enemies/EnemyCorpse.gd`) que conserva las instancias; el anfitrión posee el botín y el cofre es local por jugador.
+- **Diseño final acordado:** al morir, cada instancia intacta de equipo equipado pasa a un pickup del mundo y el cadáver desaparece. El objeto conserva su estado real; una pieza que ocupa varios slots produce un solo pickup. Los pickups permanecen hasta recogerse o terminar la misión. Un enemigo sin equipo recuperable no genera pickups de equipo.
+- Los objetos soltados manualmente por jugadores y los suministros del mapa usan el mismo modelo de instancia, representación y recogida. No se crea una recompensa paralela por enemigo.
+- La rotura destruye inmediatamente cualquier instancia, de jugador o enemigo; no existe después como equipo, material, reparación, drop ni pickup. El código actual aún conserva instancias rotas y debe migrarse.
+- En red, el anfitrión es la autoridad sobre la creación, estado compartido, intercambios y recogidas de objetos del mundo. Cada personaje conserva su inventario propio; el cofre no se hace compartido.
+- El Director elige el contenido de los puntos tipados del mapa (armas, munición, consumibles) o los deja vacíos. Reevalúa periódicamente solo puntos que ningún miembro de la party pueda ver; la visibilidad requiere alcance visual y línea de visión, incluidos los bots. Usa el intervalo común de sus decisiones periódicas, cuya duración y fórmula adaptativa siguen pendientes.
+
+**Patrullas**
+
+- El Director elige composición y punto de entrada entre los declarados por la misión; la ruta vive en el nivel (marcadores), no en el código del Director.
+- Nacen con `knows_party = false`. Si no detectan a nadie, siguen su ruta y se marchan; si detectan, el aviso encadena el encuentro y lo vuelve difícil.
+- La patrulla no debe poder aparecer encima del grupo: los puntos de entrada y las rutas los fija el nivel.
+
+---
+
+#### 8. Principios generales de diseño y arquitectura
+
+Se proponen los siguientes principios como guía para futuras decisiones:
+
+1. **Reutilización:** las categorías de enemigos deben compartir estadísticas y sistemas de combate cuando sea posible.
+2. **Identidad mecánica:** los enemigos deben diferenciarse por sus decisiones y capacidades, no únicamente por sus valores numéricos.
+3. **Cooperación:** los especiales deben crear oportunidades para ayudar a otros jugadores y coordinar acciones.
+4. **Composición controlada:** el Director debe evaluar las amenazas en conjunto y evitar combinaciones excesivamente exigentes.
+5. **Encuentros diseñados:** los jefes y los eventos principales pertenecen al diseño del nivel, no a la aparición aleatoria.
+6. **Adaptación moderada:** el Director debe responder a patrones de juego sin castigar automáticamente cada estrategia.
+7. **Extensibilidad:** incorporar una nueva criatura no debería exigir reescribir los sistemas centrales.
+8. **Autoridad de red:** el anfitrión debe resolver los estados autoritativos de los enemigos y los encuentros.
+9. **Datos separados de ejecución:** los recursos describen el contenido y los sistemas compartidos ejecutan sus reglas.
+10. **Implementación incremental:** cada nuevo sistema debe revisarse frente a la arquitectura existente antes de crear scripts o recursos adicionales.
+
+#### 9. Estado de las decisiones
+
+##### Decisiones de diseño vigentes
+
+- Los enemigos comunes tendrán tipos especializados y utilizarán las estadísticas existentes.
+- El equipo modificará las estadísticas mediante los sistemas compartidos.
+- Los élites serán variantes menos frecuentes y más complejas de enemigos comunes, no una categoría equivalente a los jefes.
+- Los jefes estarán establecidos en el mapa y tendrán mecánicas distintivas.
+- En la facción goblin, el hobgoblin (gran trasgo) es élite, el líder de patrulla es una función que pueden ocupar los tipos elegibles declarados por cada patrulla, y el cacique es el jefe.
+- Los encuentros de jefe serán compuestos y podrán activarse de distintas maneras según el jefe y el nivel.
+- Los jefes conservarán su estado cuando los jugadores se alejen.
+- El encuentro controlará su composición principal, mientras que el Director podrá ajustar la presión ambiental sin romper sus fases.
+- Un especial usa la misma criatura y habilidades con control por IA en cooperativo o por un jugador humano en versus. La estructura de IA compartida contempla detección, aproximación, ataque, recuperación y muerte o retirada.
+- Las contramedidas de los especiales podrán incluir eliminación, interrupción, evasión, rescate y vulnerabilidades.
+- Los roles especiales son exclusivos de la categoría `special`; varios tipos de criatura especial pueden compartir un rol funcional.
+- Cada campaña declara el roster que consulta el Director; todas sus misiones lo heredan completo, sin filtros adicionales por misión. Los jefes quedan fuera de la selección dinámica aunque pertenezcan al roster.
+- Las apariciones guionizadas pueden ser fijas y visibles; las dinámicas no usan puntos fijos y requieren una posición oculta para todos los jugadores y bots, buscada alrededor de cada miembro de la party.
+- Cada decisión dinámica del Director es global: una aparición o ninguna. Si no hay posición oculta válida, vuelve a evaluar en el siguiente intervalo común.
+- El tope de cuatro especiales se aplica a la selección dinámica. Todo especial activo, también si fue guionizado, ocupa cupo y cuenta para la presión; un evento puede generar su aparición guionizada aunque se exceda el tope.
+- El jinete es élite y su lobo domado es el mismo especial cazador del roster: como montura no ocupa cupo; si el jinete muere, el lobo vivo se recupera, pasa al rol de cazador y ocupa cupo; si el lobo muere, el jinete sigue a pie; si queda aturdido o derribado, el jinete intenta volver a montarlo.
+- El dragón joven es el especial Tank de la campaña goblin, no un jefe; el cacique es el jefe. El Climax mantiene fases no solapadas y espera a que el Tank activo de la fase deje de estar activo antes de avanzar; la fase final puede tener uno o dos Tanks simultáneos.
+- El Director analizará el comportamiento del grupo para seleccionar amenazas que contrarresten patrones de juego.
+- La arquitectura debe reutilizar los sistemas existentes y permitir nuevas campañas.
+- La detección es por enemigo (cono de visión con oclusión, oído por radio de ruido y memoria con olvido) y el estado es por jugador: `oculto`, `encontrado` o `buscado` según cuántos enemigos vivos lo conocen, con umbral `min(3, enemigos vivos)`. Sin indicador en el HUD.
+- El ruido de pasos depende del peso de la armadura equipada; el peso sigue sin afectar a la locomoción.
+- El orden general de implementación es sentidos/ruido, `EnemyDefinition` y roster, Director, equipo/botín, patrullas/encuentros y especiales/versus. El botín de cadáver llegó a implementarse como prototipo, pero el flujo final de pickups compartidos, destrucción de instancias rotas y suministros adaptativos del Director todavía está pendiente.
+
+##### Propuestas pendientes de validación técnica
+
+- La creación de recursos independientes para definiciones de jefes, encuentros, perfiles de IA y habilidades.
+- Los estados exactos y las interfaces de los controladores.
+- Las métricas, umbrales y fórmulas de presión.
+- Las reglas de composición y frecuencia de aparición.
+- Los mecanismos concretos de interrupción y vulnerabilidad.
+- Los parámetros que modificará la dificultad.
+- La estructura final de carpetas y recursos adicionales.
+
+##### Decisiones de contenido aún abiertas
+
+- Si el domador y el cazador animal comparten un rol amplio de control individual o son roles distintos.
+- Si otras criaturas especiales, además del dragón joven, podrán ocupar el rol Tank.
+- La composición definitiva del roster goblin, la duración de estados del lobo y los detalles de balance de cada especial.
+
+
 ## Campañas, eventos de nivel y giros
 
 Separar tres capas: `CampaignDefinition` ordena misiones, declara la recompensa de cierre (`completion_reward_gold`) y puede aplicar un giro; `MissionDefinition` describe una misión y su secuencia de segmentos/eventos; cada `LevelEventDefinition` describe un encuentro reutilizable. Un evento no es un giro, y un giro no define el tipo ni la condición de fin de un encuentro.
@@ -255,7 +998,7 @@ El tablero de campañas (`scenes/Campaign/MissionsBoard.tscn`) se genera desde `
 
 ### Eventos reutilizables de nivel
 
-Una misión compone eventos configurados por datos. Cada evento es un `LevelEventDefinition` (`.tres` en `resources/level_events/`) con su tipo, ids de enemigo, tamaño de oleada, tope de vivos y cadencia. Se coloca en la escena con un nodo `LevelEventTrigger`, que declara su `definition`, su `trigger_radius` y si arranca solo (`auto_start`). El trigger es de un solo uso y solo actúa en el anfitrión: volver a pasar no respawnea. El runtime común es `GoblinForestLevel.gd`: un `crescendo` spawnea `waves` oleadas y se apaga; un `gauntlet` no termina solo, pero nunca supera `max_alive` enemigos vivos y termina al ganar la misión. Los enemigos aparecen fuera del frustum de la cámara o tapados por geometría, nunca a la vista del equipo.
+Una misión compone eventos configurados por datos. Cada evento es un `LevelEventDefinition` (`.tres` en `resources/level_events/`) con su tipo, ids de enemigo, tamaño de oleada, tope de vivos y cadencia. Se coloca en la escena con un nodo `LevelEventTrigger`, que declara su `definition`, su `trigger_radius` y si arranca solo (`auto_start`). El trigger es de un solo uso y solo actúa en el anfitrión: volver a pasar no respawnea. El runtime común es `GoblinForestLevel.gd`: un `crescendo` spawnea `waves` oleadas y se apaga; un `gauntlet` no termina solo, pero nunca supera `max_alive` enemigos vivos y termina al ganar la misión. El spawn actual de eventos usa `GameEnemySystem.find_hidden_spawn_position()`, que comprueba la cámara del jugador principal; no garantiza que el enemigo quede oculto a todos los miembros de la party.
 
 #### Regla de clasificación del contenido
 
@@ -286,10 +1029,11 @@ Una misión compone eventos configurados por datos. Cada evento es un `LevelEven
 
 #### Climax / Escape: final de campaña
 
-Es una plantilla reutilizable para el evento final de campaña. La secuencia estándar es: **2 grandes hordas comunes → 1 enemigo Tank (rol de amenaza pesada) → otra gran horda → 1 o 2 Tanks simultáneos → llegada del transporte de escape**.
+Es una plantilla reutilizable para el evento final de campaña. La secuencia estándar es: **2 grandes hordas comunes → 1 enemigo Tank (rol de amenaza pesada) → otra gran horda → 1 o 2 Tanks simultáneos → llegada del transporte de escape**. Son fases no solapadas: la fase posterior espera hasta que los Tanks de la fase actual dejen de estar activos. El último grupo puede contener dos Tanks a la vez.
 
 - El equipo sobrevive al desgaste, concentra daño sobre las amenazas pesadas y mantiene despejada la ruta de evacuación.
-- “Tank” describe el rol del encuentro; cada campaña asigna el enemigo/facción apropiado a ese rol sin cambiar el flujo estándar.
+- “Tank” es un rol de enemigo especial, no una categoría de jefe ni una etiqueta genérica para cualquier enemigo resistente. Cada campaña asigna una criatura especial a ese rol sin cambiar el flujo estándar.
+- Las apariciones del Climax son guionizadas. En la primera campaña, el dragón joven es el especial Tank y no un jefe; el cacique sigue siendo el jefe de la facción.
 - La llegada del transporte inicia la fase de embarque/evacuación y termina el evento cuando se cumple su condición de escape.
 
 ### Giros de campaña
@@ -335,7 +1079,7 @@ La primera campaña es la vertical slice desarrollada como la campaña base, y n
   - Final de la campaña: se rescatan a las prisioneras y se evacúa por un segundo camino de salida.
   - El nivel final se desarrolla en una carreta de evacuación.
   - El objetivo central es traer a las prisioneras a la salida sin perder la carga ni romper el avance.
-  - El rescate culmina en un evento `Climax / Escape`; los enemigos pesados de la secuencia se configuran como roles de amenaza de la facción goblin.
+  - El rescate culmina en un evento `Climax / Escape`; el dragón joven de la facción goblin ocupa el rol especial Tank de sus fases guionizadas y no es el jefe de campaña.
   - Esqueleto actual: `scenes/Gameplay/GoblinForest/PrisonerRescue.tscn`, tres oleadas con las tres variantes.
 
 Las cuatro escenas comparten `scripts/Gameplay/GoblinForestLevel.gd` y usan una base plana de Terrain3D como suelo: los datos viven en `scenes/Gameplay/GoblinForest/terrain/<mission_id>/` y el recurso compartido en `resources/terrain/goblin_terrain_assets.tres`. Cada escena coloca sus `LevelEventTrigger` con los eventos de `resources/level_events/`; la geometría, los objetivos y el cierre de cada nivel se diseñan en la escena.
@@ -354,31 +1098,33 @@ Los “descansos” representan el cierre de un nivel o la transición final de 
 
 La primera campaña usa trasgos (también llamados goblins; es la misma especie y “trasgo” es el nombre en español). Esta lista es una propuesta de roster para probar, no un balance cerrado. La curva debe ir de enemigos comunes débiles, rápidos y numerosos a amenazas más resistentes o especializadas. La variedad viene de equipo, atributos, coordinación y comportamiento, no solo de añadir salud.
 
+La arquitectura compartida de categorías, definiciones, equipo, IA, botín, patrullas y Director está en [Modelos de enemigos](#modelos-de-enemigos), bajo «Arquitectura de enemigos y encuentros».
+
 #### Enemigos comunes
 
 - **Trasgo común:** enemigo más frecuente de la campaña. Débil, rápido y fácil de abrumar individualmente, pero peligroso en grupo. Lleva un taparrabos y un arma improvisada de piedra o rudimentaria: garrote, hacha de piedra, daga o lanza. Las armas pueden cambiar su alcance, daño y cobertura sin convertir cada variante en una especie distinta.
 - **Trasgo guerrero:** soldado de rango medio con armadura de cuero, casco y arma metálica de mala calidad (lanza, espada o hacha). Tiene más daño y resistencia que el común, y mejor coordinación para atacar, cubrirse o presionar en grupo. Sigue siendo un enemigo común/armado, no un especial.
-- **Líderes o brutos trasgos:** escalón de amenaza más resistente, con golpes peligrosos y capacidad para ocupar o bloquear espacio. Pueden funcionar como variantes de élite; no requieren ser una especie nueva ni tener siempre un patrón de jefe.
+- **Trasgo bruto (candidato):** posible escalón de amenaza más resistente, con golpes peligrosos y capacidad para ocupar o bloquear espacio. Podría funcionar como variante de élite; no es automáticamente jefe ni líder de patrulla. Su inclusión en el roster queda pendiente.
 
 #### Élite
 
-- **Gran trasgo:** criatura de mayor tamaño y fuerza, propuesta como nacida de mujeres humanas secuestradas por los trasgos. Funciona como enemigo de élite: aguanta más y amenaza el espacio cercano, pero no necesita ser un jefe de campaña. Su origen debe comunicarse con sensibilidad y coherencia narrativa, sin convertir a las víctimas en un elemento gráfico o trivial.
-- **Trasgo jinete:** combate montado en un lobo o una araña gigante. La montura aporta movilidad y un patrón de ataque distinto; desmontar o derrotar a la montura puede cambiar el encuentro. Puede combinarse con el rol de flanqueador o disruptor.
+- **Hobgoblin (gran trasgo):** criatura de mayor tamaño y fuerza, propuesta como nacida de mujeres humanas secuestradas por los trasgos. Es una unidad de élite, no un jefe ni el líder de patrulla por definición. Su origen debe comunicarse con sensibilidad y coherencia narrativa, sin convertir a las víctimas en un elemento gráfico o trivial.
+- **Trasgo jinete:** élite que combate montado en un lobo especial domado. El jinete continúa a pie si el lobo muere; si el lobo queda aturdido o derribado, intenta volver a montarlo. Mientras sirve de montura, el lobo no cuenta como especial activo ni ocupa cupo. Si el jinete muere con el lobo aún vivo, el lobo se recupera, pasa a actuar como el especial cazador del roster y cuenta como activo para la capacidad dinámica.
 
 #### Enemigos especiales
 
-Los especiales aparecen en rutas o encuentros clave para incentivar el juego cooperativo; no son la mayoría de enemigos ni se definen solo por tener más salud. Cada uno introduce un rol de presión y coordinación, con señales de preparación legibles, oportunidades para interrumpirlo o contrarrestarlo y una consecuencia clara si el equipo lo ignora. Los roles son reutilizables y pueden aplicarse a distintas criaturas:
+Los especiales aparecen en rutas o encuentros clave para incentivar el juego cooperativo; no son la mayoría de enemigos ni se definen solo por tener más salud. Cada uno introduce un rol de presión y coordinación, con señales de preparación legibles, oportunidades para interrumpirlo o contrarrestarlo y una consecuencia clara si el equipo lo ignora. Los roles describen funciones mecánicas y pueden reutilizarse en distintas criaturas especiales; por ejemplo, distintas criaturas pueden compartir el rol de control individual. Los roles especiales no se asignan a comunes, élites o jefes.
 
 - **Trasgo con cuerno (`horde-puller`):** al detectar al grupo, sopla el cuerno para atraer una horda y abrir presión por otros flancos. El sonido advierte del peligro; el equipo puede intentar interrumpirlo antes de que complete la llamada.
-- **Trasgo domador de bestias (`grabber`):** captura, inmoviliza o arrastra a un jugador y trata de separarlo del grupo. Los aliados deben liberarlo; el agarrón necesita anticipación y una oportunidad clara de rescate.
-- **Animal entrenado (`hunter`):** lobo u otra bestia leal a los trasgos que caza a integrantes separados del equipo. Prioriza el aislamiento y el rescate cooperativo, pero no persigue indefinidamente a un jugador sin posibilidad de respuesta.
+- **Trasgo domador de bestias (`grabber`, propuesta):** captura, inmoviliza o arrastra a un jugador y trata de separarlo del grupo. Los aliados deben liberarlo; el agarrón necesita anticipación y una oportunidad clara de rescate.
+- **Animal cazador (`hunter`, propuesta):** el lobo u otra bestia leal a los trasgos caza a integrantes separados del equipo. Prioriza el aislamiento y el rescate cooperativo, pero no persigue indefinidamente a un jugador sin posibilidad de respuesta. El papel del domador frente a este cazador (mismo rol amplio o roles distintos) sigue por definir.
 - **Incendiario (`fire-lighter / igniter`):** rol posible para un trasgo con antorcha/brea o para una criatura que escupe fuego. Obliga al equipo a abandonar una zona segura o reposicionarse; el fuego debe tener señales y rutas de salida legibles.
 - **Disruptor (`disruptor`):** enemigo especializado en cortar una ruta, bloquear una puerta o interferir con un objetivo/evacuación. Es un rol funcional aún sin criatura asignada; puede usarse en encuentros donde el objetivo necesite presión específica.
-- **Dragón joven (`brute / tank`):** amenaza especial de escala similar al rol Tank, no necesariamente un jefe final. Puede golpear cuerpo a cuerpo, lanzar fuego y dar un gran salto para cerrar distancia. Sus ataques se telegráfian y ofrecen ventanas para esquivar, interrumpir o reposicionarse.
+- **Dragón joven (`Tank`):** especial de amenaza pesada disponible durante la campaña y también como aparición guionizada en el Climax. No es un jefe. Puede golpear cuerpo a cuerpo, lanzar fuego y dar un gran salto para cerrar distancia; sus ataques se telegráfian y ofrecen ventanas para esquivar, interrumpir o reposicionarse.
 
-El rol de bruto/tank también puede expresarse mediante un líder trasgo o el gran trasgo si el encuentro lo pide; no es necesario crear una unidad distinta para cada etiqueta de rol.
+El rol Tank no equivale a ser simplemente grande o resistente. Está por definir si otra criatura especial, además del dragón joven, podrá ocuparlo. El hobgoblin continúa siendo élite y el líder de patrulla una función de formación; ninguno obtiene un rol especial por esas características.
 
-Los roles anteriores pueden combinarse en encuentros, pero no deben aparecer todos juntos por defecto. La frecuencia, el presupuesto de amenaza y las combinaciones corresponden al Director y al evento del nivel; el diseño de cada unidad sigue perteneciendo a su perfil/IA. Así se conserva una base de enemigos comunes numerosos y se reservan los especiales para rutas o momentos clave. Cada enemigo debe cambiar una decisión del equipo y conservar una respuesta justa y legible.
+Los roles candidatos pueden combinarse en encuentros, pero no deben aparecer todos juntos por defecto. La frecuencia, el presupuesto de amenaza y las combinaciones corresponden al Director y al evento del nivel; el diseño de cada unidad sigue perteneciendo a su perfil y controlador. Así se conserva una base de enemigos comunes numerosos y se reservan los especiales para rutas o momentos clave. Cada enemigo debe cambiar una decisión del equipo y conservar una respuesta justa y legible.
 
 #### Patrullas y sigilo
 
@@ -386,6 +1132,7 @@ Las patrullas son grupos móviles de trasgos comunes y élites que el Director p
 
 - Si la patrulla no detecta al equipo, continúa su ruta y pasa de largo. Los jugadores pueden esconderse, esperar, distraerla o buscar otra ruta; evitar el combate es una opción válida.
 - Si detecta a los jugadores, cambia a alerta y comienza un combate difícil con la patrulla completa. La composición combina unidades comunes con una o más élites según el presupuesto del encuentro.
+- El líder de patrulla es una función asignada por el diseño del grupo, no una especie ni una categoría. Cada patrulla declara qué tipos de enemigo son elegibles para ocuparla.
 - La detección debe considerar señales legibles, como línea de visión, distancia, ruido y acciones visibles. La alerta debe tener una fase de sospecha o preparación suficiente para que el equipo pueda reaccionar cuando corresponda.
 - El Director solo puede invocar una patrulla en puntos de entrada y rutas preparados por el nivel; no debe hacerla aparecer encima o a la vista inmediata del equipo sin aviso.
 - La cantidad, composición y frecuencia de patrullas se configura por misión/segmento y perfil del Director. No todas las patrullas necesitan especiales: su función principal es crear una amenaza evitable y reforzar el sigilo.
@@ -736,11 +1483,15 @@ No hace falta crear un `match`, una entrada en `InventorySystem` ni una rama en 
 
 ### Instancia y guardado
 
-`ItemInstance` referencia una definición y guarda el estado mutable: `definition_id`, `durability`, `ammo`, `quantity` y, en las faltiqueras, `contained_item` con la instancia del consumible cargado. Comprar o equipar no modifica la definición común. Una instancia rota conserva su desgaste, pero `get_damage()` y `get_armor()` devuelven 0 hasta repararla.
+`ItemInstance` referencia una definición y guarda el estado mutable: `definition_id`, `durability`, `ammo`, `quantity` y, en las faltiqueras, `contained_item` con la instancia del consumible cargado. Comprar o equipar no modifica la definición común. El comportamiento actual conserva una instancia rota con durabilidad cero y deja de aplicarle daño/armadura; la regla final acordada es destruir cualquier objeto en el instante en que se rompe. No debe permanecer disponible para repararlo, soltarlo o recogerlo; la implementación todavía debe actualizarse.
 
 El guardado por perfil usa `format = 2` y serializa cada instancia como `{definition_id, durability, ammo, quantity}`; una faltiquera añade `contained_item` de forma anidada y el peso de la instancia incluye ese contenido. `InventorySystem.load_save_data()` acepta también el formato antiguo (diccionario completo con `id`) y lo migra mediante los alias. Un objeto de dos huecos se guarda en sus dos ranuras y, al cargar, ambas comparten la misma instancia para que el desgaste y el desequipado sigan siendo coherentes.
 
-El cofre es el único contenedor de objetos del personaje, con `chest_weight_limit` (80 kg por defecto). No hay un inventario de personaje separado ni `bag_weight_limit`: `InventorySystem` mantiene solo `chest`, `to_save_data()` guarda únicamente esa lista y `load_save_data()` fusiona el antiguo campo `inventory` con `chest` para migrar guardados anteriores. Un personaje que empieza con un kit de clase no recibe equipo en el cofre: todo su equipo va equipado y sus consumibles, cargados en las faltiqueras del cinturón. En el lobby, la pantalla de inventario muestra el equipo y la lista del cofre; el doble clic equipa desde el cofre y arrastrar un objeto equipado al área de desequipar lo devuelve al cofre, con comprobación de capacidad. La misma pantalla muestra una sección de faltiqueras por cada ranura de cinturón: un consumible se carga arrastrándolo desde el cofre o con doble clic, y el botón de vaciado lo devuelve al cofre. En una misión, `Game` abre la misma pantalla como superposición pausada en lugar de cambiar de escena, pero oculta el cofre y deja solo las ranuras de equipo para reorganizar lo que el personaje lleva puesto. El inventario rápido del HUD lee solo los consumibles cargados en faltiqueras equipadas; nunca el cofre. Los cambios de equipo refrescan el inventario rápido y los visuales mediante `InventoryController.inventory_changed`.
+La implementación actual de `InventorySystem` persiste el cofre por perfil (`chest_weight_limit`, 80 kg por defecto) y fusiona el antiguo campo `inventory` con `chest` al migrar guardados. El cofre solo se gestiona en el lobby; no se lleva durante la misión. La arquitectura acordada añade una mochila como almacenamiento limitado por peso durante el viaje: su capacidad pertenece a cada definición de mochila y sigue pendiente de balance. Llevarla ocupa el lugar de una segunda arma; pulsar `I` permite administrar sus contenidos aunque no esté activa. Sin mochila, `I` muestra el equipo puesto y permite soltar objetos, pero no abre el cofre. Al terminar la campaña, los objetos normales que conserve el jugador siguen con él al volver al lobby: no se transfieren automáticamente al cofre. El jugador decide cuáles trasladar manualmente al cofre desde el lobby, sujeto a sus reglas de capacidad.
+
+Los objetos requeridos por secciones concretas de una misión pueden marcarse en los datos de campaña/nivel como temporales, mediante validación. No requieren una clase de objeto distinta ni se fija aquí el nombre del campo. Se eliminan al usarse y, si quedan, al cerrar la campaña por victoria, derrota o abandono.
+
+En el lobby, la pantalla de inventario actual muestra el equipo y la lista del cofre; el doble clic equipa desde el cofre y arrastrar un objeto equipado al área de desequipar lo devuelve al cofre, con comprobación de capacidad. La misma pantalla muestra una sección de faltiqueras por cada ranura de cinturón: un consumible se carga arrastrándolo desde el cofre o con doble clic, y el botón de vaciado lo devuelve al cofre. Un personaje que empieza con un kit de clase no recibe equipo en el cofre: todo su equipo va equipado y sus consumibles, cargados en las faltiqueras del cinturón. El inventario rápido del HUD lee solo los consumibles cargados en faltiqueras equipadas; nunca el cofre. Los cambios de equipo refrescan el inventario rápido y los visuales mediante `InventoryController.inventory_changed`.
 
 ### Contenido derivado
 
@@ -780,29 +1531,32 @@ La economía debe sentirse medieval y mantener el oro como un recurso escaso y v
 
 Los precios, pagos, costes de reparación, disponibilidad de consumibles y posibles límites de recompensa siguen pendientes de balance. La conversión entre denominaciones sí es fija; no se fija todavía una tabla económica completa ni una regla de bancarrota. El jugador debe sentir que el oro importa y que hay que elegir, sin que el mantenimiento se convierta en un castigo inevitable.
 
-### Armas, mochila y intercambio por apuntado
+### Armas, mochila y recogida por apuntado
 
 Las armas son items de equipamiento, no solo meshes del mundo. Cada arma debe cumplir una separación entre:
 
 - definición común (`ItemDefinition`): daño base, velocidad, alcance, peso, slot compatible, durabilidad máxima y mesh visual.
-- instancia del personaje (`ItemInstance`): durabilidad actual, si está rota, si está equipada, en la mochila o en el cofre, y si el jugador la ha usado recientemente.
+- instancia del personaje (`ItemInstance`): durabilidad actual, munición y estado particular. Si se rompe, la instancia se destruye inmediatamente.
 
-La lógica de slots debe quedar así:
+La regla de mochila acordada es:
 
-- `back_slot`: espacio de mochila/paquete de espalda. Si el personaje lleva una mochila, ese slot ocupa el lugar de arma 1 de espalda y deja solo el `weapon_slot_2` para armas activas.
-- `weapon_slot_2`: arma equipada y usable en combate.
-- `weapon_slot_1`: solo se usa si no hay mochila; la mochila bloquea ese hueco corporal para mantener la coherencia del avatar.
+- La mochila ocupa el espacio de una segunda arma. Cada definición de mochila declara su capacidad de peso; los valores aún no están decididos.
+- Llevar una mochila permite acceder a sus contenidos con `I`, aunque no esté seleccionada como objeto activo.
+- En un pickup, una mochila seleccionada como objeto activo ofrece guardar el objeto; si no cabe, muestra el aviso de mochila llena y cancela la recogida.
+- Sin la mochila activa, se ofrece reemplazar el objeto equipado compatible.
 
-El intercambio por apuntado funciona como un flujo de pickup/equip directo:
+El flujo de objetos del mundo es:
 
-1. El arco o la arma del suelo aparece como `WorldPickup` con el `ItemInstance` asociado.
-2. El jugador apunta a la arma y ejecuta la acción de interacción.
-3. Si tiene espacio en mochila/inventario, la arma pasa a ese contenedor.
-4. Si el objetivo es equiparla inmediatamente, el sistema reemplaza la arma activa del slot disponible.
-5. Si la nueva arma no cabe en el slot permitido, se guarda en la mochila o se descarta al cofre por capacidad.
-6. La arma vieja se deja en la mochila o se devuelve al suelo si el cofre está lleno.
+1. El pickup representa una sola instancia real y se recoge mediante una acción explícita.
+2. Si la mochila está activa, la única opción es guardarlo en ella, sujeto a su capacidad por peso.
+3. Si la mochila no está activa, la interacción puede reemplazar el objeto compatible equipado.
+4. El reemplazo es atómico: se equipa el objeto nuevo y el sustituido pasa al mundo conservando su durabilidad, munición y estado.
+5. La transacción de reemplazo no duplica ni descarta la instancia; en red la valida el anfitrión. Una vez soltado, el objeto queda sujeto a la física normal del mundo.
+6. El objeto sustituido aparece cerca de los pies del jugador y queda sujeto a la física normal del mundo. No se busca automáticamente una ubicación segura ni se cancela el intercambio por estar en un lugar peligroso; si cae al vacío, se pierde por decisión del jugador.
 
-La durabilidad sigue viva en la instancia, no en la definición. Si una arma se rompe, queda inutilizable hasta repararla o sustituirla; no se vuelve a crear un arma “nueva” sin conservar su estado de desgaste.
+Al soltar un objeto manualmente, el jugador puede dejar equipo equipado o un consumible; en este último caso sale el contenido de la faltiquera, no la faltiquera. Cualquier miembro de la party puede recoger voluntariamente el objeto. Los objetos soltados persisten hasta que se recojan o termine la misión. El reemplazo y los drops conservan la instancia; un objeto que ya se rompió fue destruido y no puede aparecer como pickup.
+
+Un objeto pertenece a un solo lugar a la vez: no puede seguir equipado o dentro del inventario de un actor mientras está disponible como pickup del mundo.
 
 ### Representación visual de equipo y consumibles
 
@@ -936,889 +1690,3 @@ Migrar por incrementos: primero crear el esquema y un objeto/rostro de prueba; d
 
 
 ---
-
-# Propuestas de ChatGPT: equipamiento, botín y objetos del mundo
-
-> **Estado: sugerencias pendientes de revisión.**
->
-> Esta sección recopila ideas propuestas por ChatGPT durante una conversación sobre el sistema de equipamiento, botín y objetos del mundo. No constituye una especificación definitiva ni implica que las propuestas hayan sido aprobadas, implementadas o acordadas como decisiones finales del proyecto. Las ideas deben revisarse, adaptarse a la arquitectura existente y aprobarse explícitamente antes de incorporarse como requisitos.
-
-## 1. Principio WYSIWYG
-
-Se propone utilizar el principio WYSIWYG (*What You See Is What You Get*) para relacionar el equipamiento visible de los enemigos con el botín que pueden proporcionar.
-
-- Los enemigos aparecen con equipamiento determinado por su tipo, variante y perfil de equipamiento.
-- El equipamiento determina las estadísticas de combate y la apariencia visual del enemigo.
-- El botín recuperable procede del equipamiento que el enemigo llevaba realmente, en lugar de generarse como objetos independientes sin relación con este.
-- Los objetos recuperados conservan su identidad y su estado individual, incluida su durabilidad cuando corresponda.
-- La disponibilidad del equipo depende de las reglas de recuperación del objeto y de su estado al morir el enemigo.
-
-Este principio busca mantener la coherencia entre lo que el jugador ve durante el combate y los objetos que puede obtener posteriormente.
-
-## 2. Relación entre equipamiento y botín
-
-Se propone distinguir las siguientes responsabilidades:
-
-- **Perfil de equipamiento:** determina qué objetos lleva un enemigo cuando aparece.
-- **Instancias de objetos equipados:** representan los objetos concretos que lleva el enemigo y conservan su estado individual.
-- **Política de botín:** determina qué objetos recuperables quedan disponibles al morir el enemigo y cómo se presentan al jugador.
-- **Definición de objeto:** contiene las estadísticas y propiedades base del objeto.
-- **Instancia de objeto:** conserva el estado particular de cada ejemplar, como durabilidad, cantidad o condición de rotura.
-
-La política de botín no necesitaría generar armas nuevas de manera independiente, sino evaluar las instancias que llevaba el enemigo y determinar qué sucede con ellas.
-
-Los perfiles de equipamiento y las reglas de botín podrían variar según el tipo de enemigo, su variante y el contenido de la campaña.
-
-## 3. Objetos rotos
-
-Se propone que los objetos rotos se destruyan y dejen de ser recuperables.
-
-- Los objetos rotos no aparecen como botín útil.
-- No se reparan automáticamente al morir el enemigo.
-- No se convierten automáticamente en materiales.
-- Si un objeto se rompe mientras está en el inventario del jugador, se destruye y libera su espacio.
-- Al resolverse la muerte de un enemigo, los objetos rotos que llevaba se excluyen del botín y se destruyen según las reglas correspondientes.
-
-La destrucción debe reflejarse de forma coherente en el inventario, el equipamiento y el estado del mundo.
-
-## 4. Cadáveres y persistencia del botín
-
-Se propone utilizar una persistencia selectiva de cadáveres para evitar que el escenario se llene de cuerpos que ya no aportan nada al juego.
-
-### Enemigos sin botín útil
-
-Si, después de evaluar el equipamiento del enemigo y descartar los objetos rotos, no queda ningún objeto útil recuperable, se propone que el cadáver desaparezca inmediatamente.
-
-### Enemigos con botín útil
-
-Si quedan objetos recuperables, el cadáver permanece en el escenario y permite recogerlos mediante interacción.
-
-La recogida puede ser parcial: si el jugador recoge un objeto, pero quedan otros en el cadáver, este continúa disponible.
-
-El cadáver desaparece cuando se cumple una de estas condiciones:
-
-1. Se han recogido todos los objetos recuperables.
-2. Ha expirado su temporizador de permanencia.
-
-Cuando el temporizador expira, se eliminan el cadáver y los objetos que todavía permanezcan dentro de él. No deben quedar objetos flotando en el escenario como consecuencia de esta eliminación.
-
-### Temporizador
-
-Se propone un único valor de configuración para la duración máxima de permanencia de los cadáveres saqueables.
-
-Cada cadáver inicia su propio temporizador al morir su enemigo. Por tanto, todos comparten la misma duración configurada, pero no necesariamente desaparecen al mismo tiempo.
-
-El temporizador no se reiniciaría al recoger objetos del cadáver, evitando que la recogida parcial prolongue indefinidamente su permanencia.
-
-## 5. Objetos soltados por jugadores
-
-Se propone permitir que los jugadores suelten objetos de su inventario al suelo para que otros jugadores puedan recogerlos.
-
-Este mecanismo permitiría compartir equipamiento y recursos entre los integrantes del grupo sin necesidad de una transferencia directa entre inventarios.
-
-El objeto soltado conservaría su identidad y estado individual. El sistema debería garantizar que:
-
-- El objeto deja de pertenecer al inventario original cuando la transferencia al mundo queda confirmada.
-- El objeto pasa a estar disponible en el mundo para su recogida.
-- El anfitrión valida la recogida y transfiere el objeto al inventario correspondiente.
-- No es posible duplicar una instancia mediante recogidas simultáneas.
-- Un objeto no puede estar equipado o almacenado en un inventario y, al mismo tiempo, disponible en el mundo.
-
-Quedaría pendiente decidir si los objetos soltados voluntariamente por los jugadores también tienen un temporizador de expiración propio.
-
-## 6. Objetos colocados en puntos específicos del mapa
-
-Se propone reutilizar el mismo sistema de objetos del mundo para colocar recursos en puntos definidos del escenario.
-
-Entre los posibles objetos se encuentran:
-
-- Munición.
-- Vendas y otros consumibles.
-- Armas.
-- Escudos y armaduras.
-- Otros objetos que puedan incorporarse posteriormente.
-
-Estos objetos no necesitan proceder de enemigos muertos. Pueden aparecer directamente en ubicaciones configuradas para una misión.
-
-El sistema debería distinguir el origen del objeto, pero reutilizar las mismas definiciones e instancias siempre que sea posible.
-
-Se distinguen tres posibles orígenes:
-
-1. Equipamiento recuperado de un enemigo.
-2. Objeto colocado mediante un punto de aparición del mapa.
-3. Objeto soltado voluntariamente por un jugador.
-
-Los tres casos podrían converger en el mismo sistema de objetos disponibles en el mundo y compartir la lógica de recogida e inventario.
-
-Quedaría pendiente definir las reglas de reaparición de los objetos colocados en el mapa, si corresponde.
-
-## 7. Integración propuesta con los sistemas existentes
-
-Estas propuestas deberían aprovechar los sistemas existentes del proyecto y evitar la creación de catálogos o sistemas paralelos innecesarios.
-
-Componentes identificados como posibles puntos de integración:
-
-- `ItemDefinition.gd`: definición de estadísticas y propiedades de los objetos.
-- `ItemInstance.gd`: estado individual de cada objeto.
-- `ItemCatalog.gd`: resolución de definiciones a partir de identificadores.
-- `InventorySystem.gd`: validación de capacidad, compatibilidad y transferencias.
-- `InventoryController.gd`: gestión del inventario de cada personaje.
-- `GameEnemySystem.gd`: coordinación de la aparición de enemigos y de la resolución de su muerte y botín.
-- `GameDirector.gd`: gestión de la presión, composición de encuentros y decisiones generales de aparición, sin asumir la responsabilidad de cada objeto individual.
-- `GameVisuals.gd`: representación visual del equipamiento de los enemigos.
-
-Esta lista es una propuesta de integración y no una afirmación de que todos estos componentes ya implementen la funcionalidad descrita.
-
-La persistencia de cadáveres, la representación de objetos en el mundo, la recogida y la sincronización de sus estados necesitarían comprobarse frente a la implementación actual antes de decidir dónde incorporar cada responsabilidad.
-
-## 8. Multijugador con arquitectura host-client
-
-Se propone que el anfitrión sea la autoridad sobre el estado compartido de los enemigos, cadáveres y objetos del mundo.
-
-El objetivo es mantener la arquitectura host-client existente sin depender de un servidor dedicado.
-
-Bajo este planteamiento, el anfitrión sería responsable de:
-
-- Resolver la muerte de los enemigos y evaluar sus objetos recuperables.
-- Destruir los objetos rotos y determinar qué botín permanece disponible.
-- Crear y gestionar los cadáveres saqueables y sus temporizadores.
-- Validar las recogidas y transferencias de objetos.
-- Gestionar los objetos soltados por jugadores.
-- Controlar los objetos que aparecen en puntos específicos del mapa.
-- Confirmar la desaparición de cadáveres y objetos cuyo tiempo de permanencia haya expirado.
-
-Los clientes solicitarían las acciones correspondientes y recibirían el estado confirmado por el anfitrión.
-
-Esta propuesta debe coordinarse con la sincronización de inventarios, objetos del mundo y recogidas, cuya implementación y estado actual deben verificarse antes de definir el protocolo definitivo.
-
-## 9. Aspectos pendientes de decisión
-
-Las siguientes cuestiones no deben considerarse resueltas por esta conversación:
-
-- Duración exacta del temporizador de los cadáveres saqueables.
-- Criterio definitivo para considerar un objeto útil y recuperable.
-- Reglas concretas de botín para cada tipo y variante de enemigo.
-- Tiempo de expiración de los objetos soltados voluntariamente por jugadores.
-- Reglas de reaparición de munición, vendas, armas y armaduras colocadas en el mapa.
-- Comportamiento cuando un jugador no dispone de espacio para recoger un objeto.
-- Tratamiento de las desconexiones del anfitrión y de los cambios de autoridad, si se contemplan.
-- Organización final de las responsabilidades entre los sistemas existentes y los componentes nuevos que pudieran resultar necesarios.
-
-**Nota final:** estas ideas son sugerencias de ChatGPT para orientar el diseño y la futura implementación. Deben contrastarse con el código actual, las necesidades de las misiones y los objetivos del proyecto. Ninguna propuesta de esta sección debe tratarse como una decisión final hasta que sea revisada y aprobada explícitamente.
-
----
-
-# Arquitectura de enemigos y encuentros
-
-> **Nota de autoría:** Este apartado fue elaborado con sugerencias y propuestas de ChatGPT a partir de las conversaciones sobre el diseño del videojuego. Las ideas marcadas como propuestas no deben considerarse decisiones definitivas ni funcionalidades implementadas. Las decisiones acordadas durante la conversación se distinguen de las recomendaciones técnicas pendientes de revisión.
-
-## 1. Fundamentos generales
-
-El sistema de enemigos debe permitir diseñar campañas cooperativas de fantasía medieval oscura y *low fantasy*, con enfrentamientos variados, amenazas que obliguen a cooperar y encuentros que puedan adaptarse al comportamiento de los jugadores.
-
-Las principales referencias de diseño son *Left 4 Dead 2*, *Vermintide 1*, *Dragon Age: Origins*, *Warhammer Fantasy*, *Goblin Slayer* y el *Dungeons & Dragons* clásico.
-
-Se distinguen cuatro categorías funcionales de enemigos:
-
-- **Enemigos comunes:** constituyen la mayor parte de los enfrentamientos y generan presión mediante su número, equipo, posicionamiento y comportamiento colectivo.
-- **Élites:** variantes menos frecuentes de enemigos comunes, con mejor equipo, identidad visual diferenciada o comportamientos más complejos.
-- **Jefes:** enemigos establecidos en el diseño del mapa, vinculados a encuentros con mecánicas propias y condiciones particulares.
-- **Enemigos especiales:** amenazas que introducen mecánicas específicas para contrarrestar determinados comportamientos de los jugadores y generar situaciones que requieran cooperación.
-
-Estas categorías describen funciones de diseño y no implican necesariamente cuatro sistemas de combate independientes. Se propone reutilizar los sistemas compartidos siempre que resulte compatible con las necesidades de cada categoría.
-
----
-
-## 2. Enemigos comunes
-
-### 2.1. Función
-
-Los enemigos comunes constituyen la base de los enfrentamientos. Su peligrosidad puede depender de la cantidad, el equipo, la posición, la coordinación y las oportunidades que encuentren para atacar.
-
-No todos los enemigos comunes deben comportarse de la misma manera. Se propone disponer de tipos especializados que compartan una base de estadísticas y combate, pero tengan diferentes equipos, perfiles de IA y funciones tácticas.
-
-### 2.2. Clasificación inicial propuesta
-
-Como ejemplo inicial, se plantearon tres variantes de goblin:
-
-**Goblin de combate cuerpo a cuerpo (`goblin_melee`)**
-- Busca alcanzar a los jugadores y combatir a corta distancia.
-- Puede intentar aproximarse desde diferentes ángulos.
-- Utiliza armas sencillas y equipo relativamente ligero.
-- Su amenaza aumenta cuando combate acompañado.
-
-**Goblin guerrero (`goblin_warrior`)**
-- Está preparado para el combate frontal.
-- Puede utilizar armadura superior, espada, hacha o escudo.
-- Puede defenderse, bloquear o mantener posiciones según su perfil de comportamiento.
-- Tiene mayor capacidad de resistencia gracias a su equipo y sus estadísticas, sin que eso implique convertirlo en un jefe.
-
-**Goblin arquero (`goblin_archer`)**
-- Prioriza mantener distancia respecto a los jugadores.
-- Busca línea de visión para realizar ataques a distancia.
-- Puede reposicionarse cuando los jugadores se acercan demasiado.
-- Es vulnerable cuando pierde distancia o queda expuesto al combate cuerpo a cuerpo.
-
-Estos nombres y comportamientos son propuestas iniciales, no un catálogo definitivo.
-
-### 2.3. Estadísticas y equipo
-
-Los enemigos deben utilizar el sistema de estadísticas existente en el juego. Se pretende evitar la creación de un sistema paralelo exclusivo para enemigos.
-
-Las estadísticas existentes incluyen:
-
-- Fuerza.
-- Destreza/agilidad.
-- Inteligencia.
-- Constitución/resistencia.
-- Voluntad/espíritu.
-
-El equipo modifica las estadísticas y capacidades mediante las fórmulas compartidas del juego. Por tanto, dos enemigos del mismo tipo pueden presentar pequeñas diferencias si utilizan armas, armaduras o equipamientos distintos.
-
-Se propone separar conceptualmente:
-
-- **Tipo de enemigo:** determina su identidad, comportamiento general y función.
-- **Perfil de equipo:** determina qué armas, armaduras y objetos puede utilizar.
-- **Instancia de equipo:** conserva las propiedades particulares de los objetos que lleva el enemigo.
-- **Perfil de IA:** define su comportamiento y prioridades durante el combate.
-
-Esta separación permitiría crear variaciones de enemigos sin tener que implementar una criatura completamente nueva para cada combinación de equipo.
-
-### 2.4. Reutilización entre campañas
-
-Los enemigos deben poder agruparse en conjuntos temáticos asociados a campañas.
-
-Por ejemplo, la primera campaña podría utilizar goblins, mientras que una campaña posterior podría introducir muertos vivientes u otras criaturas.
-
-Se propone que la campaña o misión declare qué conjuntos de enemigos puede utilizar. La incorporación de una nueva familia debería requerir principalmente nuevos recursos, escenas, perfiles y habilidades, evitando modificaciones innecesarias del código central.
-
----
-
-## 3. Élites
-
-### 3.1. Definición
-
-Un élite es una variante menos frecuente de un enemigo común que presenta un comportamiento más complejo, equipo de mejor calidad o una identidad visual más destacada.
-
-**Un élite no es necesariamente un jefe ni constituye una categoría de enemigo completamente independiente.**
-
-Su función es aumentar la complejidad táctica de los enfrentamientos y modificar la manera en que los jugadores deben tratar a los enemigos comunes.
-
-### 3.2. Características propuestas
-
-Un élite puede diferenciarse por:
-
-- Apariencia y equipamiento reconocibles.
-- Armas o armaduras de mayor calidad.
-- Comportamientos tácticos adicionales.
-- Capacidad de coordinar o potenciar a otros enemigos.
-- Mayor importancia dentro de una formación o patrulla.
-- Aparición menos frecuente que la de los enemigos comunes.
-
-No se propone que todos los élites tengan simplemente más vida y daño. Su identidad debe proceder principalmente de sus capacidades y su comportamiento.
-
-### 3.3. Ejemplos conceptuales
-
-**Gran goblin de mando**
-
-Podría coordinar a goblins cercanos, modificar su comportamiento o aumentar temporalmente su eficacia. Al morir, los subordinados podrían regresar a sus comportamientos normales.
-
-**Sacerdote goblin de apoyo**
-
-Podría combatir a distancia y apoyar a otros goblins mediante una habilidad de protección, una bendición o un ritual interrumpible.
-
-Estos ejemplos son sugerencias de ChatGPT y no constituyen un catálogo definitivo. El catálogo de élites queda pendiente de una fase posterior de diseño.
-
-### 3.4. Patrullas y composición
-
-Los élites pueden aparecer individualmente o formar parte de patrullas y grupos diseñados para aumentar la presión.
-
-Una patrulla de élites no debe tratarse automáticamente como un encuentro de jefe. El Director puede utilizar estas formaciones para variar la composición de los enfrentamientos, siempre que respete el ritmo y las restricciones de la misión.
-
----
-
-## 4. Jefes
-
-### 4.1. Definición y presencia en el mapa
-
-Los jefes son enemigos establecidos en el diseño del mapa. Su presencia no depende de que el Director decida generarlos aleatoriamente.
-
-Cada vez que se juegue el nivel correspondiente, el jefe estará previsto en su ubicación o en el estado preparado definido por el diseño del nivel.
-
-El jefe puede permanecer inactivo hasta que se cumpla una condición de activación. Su presencia en el mapa no significa que el combate tenga que comenzar inmediatamente.
-
-### 4.2. Encuentros compuestos
-
-Se ha acordado utilizar encuentros compuestos como modelo de referencia. El combate puede incluir:
-
-- Un jefe con mecánicas propias.
-- Enemigos comunes y élites asociados.
-- Refuerzos durante determinadas fases.
-- Peligros ambientales.
-- Elementos interactivos.
-- Cambios en las condiciones del combate.
-
-No todos los encuentros necesitan incluir todos estos elementos. La composición depende del diseño del jefe y de la misión.
-
-La activación también puede variar: proximidad, interacción, evento de misión u otra condición particular.
-
-### 4.3. Separación entre jefe y encuentro
-
-Se propone distinguir tres elementos:
-
-**Definición del jefe**
-
-Contiene su identidad, escena, estadísticas, equipo, habilidades, comportamiento y reglas particulares.
-
-**Definición del encuentro**
-
-Contiene la referencia al jefe, las fases, la composición de enemigos, las condiciones de activación, los eventos y las condiciones de victoria o fracaso.
-
-**Instancia del encuentro en el mapa**
-
-Define su ubicación, los puntos de aparición asociados, las referencias a los recursos y las conexiones con los objetivos de la misión.
-
-Esta separación permitiría reutilizar un mismo jefe en distintos niveles con composiciones, condiciones y secuencias diferentes.
-
-Los nombres de recursos anteriores son propuestas arquitectónicas y no archivos cuya existencia se haya confirmado.
-
-### 4.4. Fases y ciclo de vida
-
-Se propone que los encuentros puedan utilizar un ciclo de estados común:
-
-1. Inactivo.
-2. Activado.
-3. En combate.
-4. En transición, cuando corresponda.
-5. Victoria.
-6. Fallido, si el encuentro contempla esa condición.
-
-Las fases son opcionales. Un jefe puede tener varias fases, una sola fase o cambios de comportamiento activados por condiciones concretas.
-
-Entre las condiciones posibles se encuentran:
-
-- Alcanzar un umbral de vida.
-- Eliminar a un enemigo que protege al jefe.
-- Destruir o activar un objeto.
-- Completar o interrumpir un ritual.
-- Activar un evento del escenario.
-- Cumplir un objetivo de misión.
-
-### 4.5. Persistencia del encuentro
-
-Se ha acordado que el jefe permanezca en su zona y conserve su estado de combate cuando los jugadores se alejen.
-
-Esto implica conservar, según corresponda:
-
-- Vida y efectos de estado.
-- Fase actual.
-- Estado de los enemigos asociados.
-- Estado de los eventos y objetivos del encuentro.
-
-Conservar el estado no obliga a que todos los enemigos persigan indefinidamente a los jugadores. Cada IA puede tener reglas de persecución, defensa de zona, retorno o retirada.
-
-### 4.6. Relación con el Director
-
-El encuentro controla su composición principal y sus fases.
-
-El Director puede ajustar la presión ambiental, pero debe respetar las restricciones del encuentro y evitar que las apariciones dinámicas rompan transiciones o condiciones importantes.
-
-La muerte del jefe no tiene por qué ser la única condición de victoria. Las condiciones deben definirse de acuerdo con el diseño de cada misión.
-
----
-
-## 5. Enemigos especiales
-
-### 5.1. Función
-
-Los enemigos especiales introducen amenazas mecánicas específicas que contrarrestan determinados patrones de comportamiento de los jugadores.
-
-La referencia principal es *Left 4 Dead 2*. El objetivo no es copiar necesariamente sus criaturas, sino adaptar la función que cumplen dentro de un juego cooperativo.
-
-Los especiales deben fomentar la cooperación, romper estrategias excesivamente seguras y generar situaciones que requieran decisiones rápidas.
-
-### 5.2. Relación entre comportamiento del jugador y amenaza
-
-Se han utilizado los siguientes enemigos de *Left 4 Dead 2* como ejemplos funcionales:
-
-**Hunter: castigar el aislamiento**
-
-Su función de referencia es atacar a los jugadores que se separan del grupo o avanzan solos. La amenaza puede incapacitar a un jugador y obligar a sus compañeros a intervenir.
-
-**Smoker: castigar quedarse atrás**
-
-Su función de referencia es atrapar o arrastrar a jugadores rezagados, creando oportunidades para separar a un integrante de la formación.
-
-**Spitter: castigar permanecer en una posición**
-
-Su función de referencia es convertir una zona en un lugar peligroso, obligando a los jugadores a desplazarse en lugar de defender indefinidamente una posición.
-
-**Charger: castigar la agrupación excesiva**
-
-Su función de referencia es romper formaciones demasiado compactas mediante cargas o desplazamientos potentes.
-
-**Boomer: aumentar la presión**
-
-Su función de referencia es agravar temporalmente la situación del equipo, por ejemplo, atrayendo enemigos o facilitando una horda.
-
-Estos son ejemplos de diseño. No implican que las criaturas equivalentes de nuestro juego ya estén definidas.
-
-### 5.3. IA compartida
-
-Se ha acordado utilizar una estructura común de IA con los siguientes estados generales:
-
-- Detección.
-- Aproximación.
-- Ataque.
-- Recuperación.
-- Muerte o retirada.
-
-También se contemplan estados o transiciones opcionales para interrupciones, capturas, liberaciones y otras mecánicas particulares.
-
-La estructura debe permitir que cada especial tenga comportamientos propios sin duplicar toda la IA para cada criatura.
-
-Se propone separar conceptualmente:
-
-- Controlador común de IA.
-- Perfil de comportamiento.
-- Habilidades especiales.
-- Contramedidas y condiciones de vulnerabilidad.
-
-Los nombres y la distribución exacta de estos componentes deben revisarse contra el código existente antes de implementarlos.
-
-### 5.4. Contramedidas
-
-Las contramedidas deben variar según la habilidad del enemigo:
-
-- Eliminar al enemigo.
-- Interrumpir una habilidad.
-- Esquivar un ataque.
-- Liberar a un compañero capturado o inmovilizado.
-- Aprovechar una ventana de vulnerabilidad.
-- Utilizar el entorno para evitar o neutralizar una amenaza, cuando el diseño lo permita.
-
-Cada habilidad especial debería definir, según corresponda, su preparación, condiciones de ejecución, efecto, interrupciones admitidas, consecuencias de la interrupción y finalización.
-
-No todas las habilidades deben ser interrumpibles ni todas tienen que utilizar las mismas ventanas de vulnerabilidad.
-
-### 5.5. Control de enemigos especiales por jugadores
-
-Los enemigos especiales deben diseñarse para poder ser controlados tanto por la IA como por jugadores humanos. Esto permitirá reutilizar las mismas criaturas y mecánicas en el modo cooperativo y en un posible modo versus futuro.
-
-La arquitectura no debe implementar una versión de la criatura para la IA y otra completamente diferente para el jugador. Se propone separar la lógica de control de la lógica propia del enemigo.
-
-#### 5.5.1. Separación entre control y comportamiento
-
-Se propone distinguir tres componentes conceptuales:
-
-- **Controlador:** determina las acciones que solicita la entidad. Puede ser la IA o un jugador.
-- **Comportamiento y habilidades:** define las acciones disponibles, sus condiciones de ejecución, sus efectos y sus limitaciones.
-- **Sistemas compartidos de combate:** resuelven daño, efectos de estado, reacciones, animaciones y sincronización de red.
-
-Cuando el enemigo esté controlado por la IA, el controlador evaluará el entorno, seleccionará objetivos y decidirá cuándo utilizar sus habilidades.
-
-Cuando esté controlado por un jugador, las decisiones de movimiento, selección de objetivos y activación de habilidades procederán de sus entradas, respetando las mismas reglas de ejecución y las restricciones de la criatura.
-
-La diferencia estará en quién decide qué acción realizar, no en la existencia de dos implementaciones independientes del enemigo.
-
-#### 5.5.2. Lógica específica de cada especial
-
-Cada enemigo especial debe conservar su identidad mecánica independientemente de quién lo controle.
-
-Por ejemplo, un enemigo especializado en capturar jugadores seguirá necesitando las condiciones apropiadas para iniciar una captura, mientras que uno especializado en ataques de área deberá respetar las reglas de preparación, alcance, impacto y recuperación.
-
-La arquitectura debe permitir que el controlador humano gestione aspectos como:
-
-- Movimiento y posicionamiento.
-- Selección y seguimiento de objetivos.
-- Preparación y ejecución de ataques.
-- Uso de habilidades especiales.
-- Retirada y reposicionamiento.
-- Gestión de tiempos de recuperación y oportunidades de ataque.
-
-Las acciones disponibles dependerán de cada criatura. No todos los especiales necesitan las mismas entradas ni las mismas habilidades.
-
-#### 5.5.3. Reglas de ejecución y contramedidas
-
-El control humano no debe permitir ignorar las reglas que se aplican a la IA.
-
-Las habilidades deben mantener sus requisitos de alcance, línea de visión, preparación, recuperación, recursos y condiciones de impacto, según corresponda.
-
-También deben conservarse las contramedidas definidas para cada mecánica, como interrumpir una habilidad, esquivar un ataque, liberar a un compañero o aprovechar una ventana de vulnerabilidad.
-
-Esto permite que las habilidades sigan siendo reconocibles y contrarrestables sin importar quién controle al enemigo.
-
-#### 5.5.4. Integración con la red
-
-La arquitectura existente utiliza ENet y autoridad del anfitrión. Se propone conservar el anfitrión como autoridad sobre el estado del enemigo, el daño y los resultados de sus habilidades.
-
-Cuando un jugador controle un especial, sus entradas deberán convertirse en solicitudes de acciones que el anfitrión pueda validar. Los clientes recibirán los cambios de estado necesarios para representar correctamente el movimiento, las animaciones y los efectos.
-
-La implementación debe evitar que el cliente pueda declarar por sí mismo impactos, capturas, daño o interrupciones no válidas.
-
-La asignación del control de un enemigo a un jugador, la transferencia de control y las reglas de incorporación al modo versus son aspectos pendientes de diseño e implementación.
-
-#### 5.5.5. Compatibilidad con la IA
-
-Se propone utilizar una interfaz común de acciones para que la IA y el controlador humano puedan solicitar las mismas habilidades cuando sean compatibles con su modo de control.
-
-La IA podrá seguir utilizando su estructura de detección, aproximación, ataque, recuperación y muerte o retirada. El controlador humano no necesita reproducir esa toma de decisiones automática, pero sí debe utilizar las mismas reglas de ejecución de habilidades y combate.
-
-No se debe asumir que todas las decisiones de IA necesitan ejecutarse mientras el enemigo está controlado por un jugador. La detección automática de objetivos y la selección autónoma de acciones pueden desactivarse o adaptarse según el modo de control.
-
-#### 5.5.6. Objetivo arquitectónico
-
-El objetivo es que un enemigo especial pueda alternar entre control por IA y control humano sin duplicar su escena, estadísticas, habilidades, sistemas de daño ni animaciones.
-
-Esta separación también facilitará ampliar el juego con modos competitivos o asimétricos en el futuro, sin que sea necesario rediseñar desde cero todas las criaturas especiales.
-
-Esta propuesta debe integrarse con los sistemas existentes y validarse frente a la implementación real antes de crear nuevos controladores o recursos.
-
-### 5.6. Aparición de especiales
-
-Se ha acordado combinar dos fuentes de aparición:
-
-**Apariciones predefinidas**
-
-El diseñador establece puntos o eventos de aparición en el mapa. Pueden depender de la proximidad, una interacción, un objetivo o una condición de misión.
-
-**Apariciones dinámicas**
-
-El Director decide si conviene introducir una amenaza especial según el comportamiento de los jugadores, la presión y las restricciones de la partida.
-
-Ambas fuentes deben utilizar las mismas definiciones y sistemas de creación de enemigos.
-
-### 5.7. Reglas de diseño
-
-Los especiales no deben aparecer indiscriminadamente ni responder instantáneamente a cada acción de los jugadores.
-
-Se propone que el Director:
-
-- Evalúe tendencias de comportamiento en lugar de movimientos aislados.
-- Considere la presión actual y los especiales que ya están activos.
-- Evite encadenar amenazas de control de forma excesiva.
-- Compruebe la existencia de puntos de aparición válidos.
-- Permita que las estrategias de los jugadores funcionen en determinadas circunstancias.
-- Mantenga señales y oportunidades de reacción razonables.
-
-El objetivo es generar variedad y decisiones interesantes, no neutralizar automáticamente cada estrategia del grupo.
-
----
-
-## 6. Director de encuentros: hordas, presión, composición de grupos y frecuencia de aparición
-
-### 6.1. Responsabilidad general
-
-`GameDirector.gd` es el sistema encargado de evaluar la situación de la partida y decidir cómo gestionar la presión y la composición de los enfrentamientos.
-
-Su responsabilidad no es controlar individualmente la IA de cada enemigo, sino decidir qué amenazas conviene introducir, cuándo hacerlo y qué composición resulta adecuada para el contexto actual.
-
-Debe coordinarse con `GameEnemySystem.gd`, que gestiona la creación y las operaciones correspondientes sobre los enemigos.
-
-### 6.2. Hordas
-
-Las hordas representan aumentos importantes de presión mediante grandes grupos de enemigos comunes.
-
-Se propone que el Director pueda controlar:
-
-- Cuándo comienza una horda.
-- La composición general del grupo.
-- La cantidad de enemigos según el contexto.
-- Los puntos y las rutas de aparición válidos.
-- La duración o las condiciones de finalización.
-- La relación entre hordas y enemigos especiales.
-
-Las hordas no tienen que ser idénticas en todas las partidas. Pueden variar según la misión, la dificultad y las condiciones de la partida.
-
-Si un especial convoca una horda, esa acción debe integrarse con el control general de presión para evitar que el Director y el propio especial generen cantidades de enemigos incompatibles.
-
-### 6.3. Presión
-
-La presión representa el nivel de exigencia que experimenta el equipo durante la misión.
-
-Se propone que el Director tenga en cuenta factores como:
-
-- Número de jugadores activos y su estado.
-- Separación entre los jugadores.
-- Cantidad y tipo de enemigos activos.
-- Presencia de especiales que estén controlando o amenazando a jugadores.
-- Estado de los objetivos.
-- Contexto del nivel y fase actual.
-- Tiempo transcurrido desde acontecimientos importantes.
-
-La presión no debe calcularse exclusivamente mediante el número de enemigos. Un solo especial que mantiene a un jugador inmovilizado puede ser más exigente que varios enemigos comunes.
-
-Los factores anteriores son candidatos de diseño; la fórmula concreta y las métricas disponibles deben determinarse durante la implementación.
-
-### 6.4. Composición de grupos
-
-El Director decide la composición de los grupos dinámicos, respetando las definiciones de enemigos permitidas por la campaña y la misión.
-
-Puede combinar enemigos comunes de distintos tipos, élites y especiales, siempre que la composición tenga sentido y no exceda las restricciones de presión.
-
-La composición principal de un encuentro de jefe, en cambio, está definida por ese encuentro. El Director puede modificar la presión ambiental, pero no debe alterar arbitrariamente sus fases o su composición esencial.
-
-### 6.5. Frecuencia de aparición
-
-La frecuencia de aparición debe adaptarse al ritmo de la partida.
-
-Se propone que el Director considere:
-
-- Tiempo desde la última aparición.
-- Cantidad de especiales activos.
-- Presión acumulada.
-- Estado de la horda actual.
-- Oportunidades de aparición válidas.
-- Eventos de misión y restricciones de encuentro.
-- Comportamiento observado de los jugadores.
-
-No se recomienda que cada patrón detectado genere inmediatamente un enemigo. El Director debe poder esperar, elegir otra amenaza o no generar ninguna.
-
-### 6.6. Selección adaptativa de especiales
-
-El Director analiza los patrones de los jugadores para decidir qué función especial podría generar una situación interesante.
-
-Ejemplos:
-
-- Separación prolongada: considerar una amenaza de aislamiento.
-- Jugador rezagado: considerar una amenaza de captura a distancia.
-- Permanencia excesiva en una posición: considerar una amenaza de área.
-- Formación excesivamente compacta: considerar una amenaza de desplazamiento.
-- Ventana de presión baja o situación propicia: considerar una amenaza que aumente la presión.
-
-Estos ejemplos describen el funcionamiento conceptual. Los umbrales, prioridades y fórmulas quedan pendientes de diseño.
-
-La detección debe basarse en métricas observables y reglas ajustables, sin requerir que el Director interprete intenciones de los jugadores.
-
-### 6.7. Restricciones de aparición
-
-Antes de solicitar una aparición, el Director debería comprobar:
-
-- Si hay demasiados especiales activos.
-- Si el grupo ya está atendiendo una amenaza de control importante.
-- Si existe un punto de aparición válido.
-- Si el encuentro o la misión restringen nuevas amenazas.
-- Si la aparición ofrece una oportunidad razonable de reacción.
-- Si una transición crítica debe quedar libre de interferencias.
-
-La decisión final puede ser generar, aplazar o descartar la aparición.
-
----
-
-## 7. Arquitectura técnica: integración con el código existente y extensibilidad para futuras campañas
-
-### 7.1. Principio general
-
-La arquitectura propuesta debe aprovechar los sistemas existentes y evitar duplicar la lógica de estadísticas, combate, inventario, animaciones, red y gestión de enemigos.
-
-Los elementos de arquitectura descritos en este apartado son recomendaciones de organización. Debe comprobarse el estado real del código antes de crear nuevos scripts o recursos.
-
-### 7.2. Sistemas existentes y responsabilidades
-
-**`Game.gd`**
-
-Actúa como coordinador del juego y delega responsabilidades en los sistemas especializados. Se recomienda evitar que acumule nuevas reglas específicas de cada enemigo.
-
-**`GameEnemySystem.gd`**
-
-Gestiona la creación y las operaciones de enemigos, incluidas las relacionadas con los jefes y las amenazas especiales.
-
-**`GameDirector.gd`**
-
-Evalúa la presión, la composición de los encuentros dinámicos, las hordas y las oportunidades de aparición.
-
-**`GameVisuals.gd`**
-
-Gestiona los aspectos visuales de los actores, las armas y los ataques.
-
-**`EnemySpecialRole.gd`**
-
-Contiene los conceptos de roles especiales existentes, entre ellos `grabber`, `horde-puller`, `disruptor`, `igniter` y `tank`. Debe revisarse su implementación real antes de ampliar sus responsabilidades.
-
-**Sistemas compartidos de combate**
-
-- `DamageResolver.gd`: resolución de daño.
-- `StatusEffectController.gd`: efectos de estado.
-- `ActorReactionController.gd`: reacciones de los actores.
-- `ActorAnimationAdapter.gd`: adaptación de animaciones.
-- `AbilityExecutor.gd`: ejecución de habilidades.
-- `TalentController.gd`: gestión de talentos.
-
-Se propone reutilizar estos sistemas cuando las mecánicas de los enemigos sean compatibles con sus responsabilidades.
-
-### 7.3. Datos y recursos
-
-El proyecto ya utiliza recursos de datos para campañas, misiones, dificultades, objetos y talentos.
-
-Se recomienda mantener el mismo enfoque para las definiciones de enemigos y encuentros.
-
-Entre los recursos que podrían resultar útiles se encuentran:
-
-- Definición de enemigo.
-- Perfil de combate.
-- Perfil de IA.
-- Definición de habilidad.
-- Perfil de equipo.
-- Definición de encuentro.
-- Perfil de Director.
-
-Estos son conceptos propuestos y no implican que todos deban convertirse en clases o archivos independientes. La organización final debe evitar una fragmentación innecesaria.
-
-Los datos deberían determinar qué contenido se utiliza y cómo se configura; los scripts compartidos deberían encargarse de ejecutar las reglas.
-
-### 7.4. Integración con las campañas
-
-Las campañas y misiones ya utilizan recursos de datos y un sistema de catálogo y resolución.
-
-Se propone extender ese enfoque para declarar qué familias de enemigos, élites, especiales y jefes están disponibles en cada campaña.
-
-Por ejemplo:
-
-- Una campaña de goblins puede utilizar diferentes tipos de goblins comunes, élites goblins y especiales compatibles.
-- Una campaña de muertos vivientes puede introducir nuevas escenas, habilidades y perfiles sin modificar el comportamiento de los goblins.
-- Una misión puede establecer qué enemigos están permitidos, qué encuentros son predefinidos y qué especiales puede seleccionar el Director.
-
-La disponibilidad de un enemigo en una campaña no implica que el Director pueda generarlo en cualquier momento. La misión, el encuentro y las reglas de aparición siguen delimitando las opciones válidas.
-
-### 7.5. Compatibilidad con el multijugador
-
-La arquitectura de red utiliza ENet y autoridad del anfitrión.
-
-Se propone mantener al anfitrión como autoridad sobre:
-
-- IA y selección de objetivos.
-- Aparición y muerte de enemigos.
-- Daño y efectos de estado.
-- Interrupciones y capturas.
-- Fases y resultados de encuentros.
-- Refuerzos y hordas.
-
-Los clientes reciben los cambios de estado necesarios para representar la partida.
-
-La arquitectura actual ya replica determinados estados de enemigos, pero todavía hay aspectos de combate y sincronización pendientes. La implementación de nuevas mecánicas debe integrarse con esas limitaciones y no asumir que todas las acciones están replicadas.
-
-el anfitrión también valida las acciones solicitadas por los jugadores que controlen especiales, manteniendo la autoridad sobre daño, habilidades, capturas e interrupciones.
-
-### 7.6. Extensibilidad y futuras campañas
-
-El objetivo es incorporar nuevas familias de enemigos y nuevos encuentros sin modificar continuamente los sistemas centrales.
-
-Para ello se propone:
-
-1. Mantener definiciones de contenido separadas de la lógica común.
-2. Reutilizar estadísticas, equipo, daño, efectos y animaciones cuando sea posible.
-3. Permitir que las campañas declaren los conjuntos de enemigos disponibles.
-4. Habilitar comportamientos personalizados cuando una mecánica no pueda expresarse mediante los perfiles existentes.
-5. Mantener la composición de los encuentros de jefe separada de las decisiones dinámicas del Director.
-6. Evitar referencias rígidas a nombres concretos de criaturas dentro del código central.
-7. Validar los recursos y sus referencias para detectar configuraciones incompletas.
-
-El sistema de modificaciones o *mods* constituye una línea futura del proyecto. La compatibilidad, la sincronización de recursos y la distribución de contenido en multijugador deben diseñarse por separado, sin asumir que el gestor de mods ya está implementado.
-
-### 7.7. Detección, ruido y estado de consciencia (fase 0 implementada)
-
-Esta fase ya está en el código: cada enemigo percibe por su cuenta y el estado de cada jugador se deriva de cuántos enemigos lo conocen. No hay indicador en el HUD; la información se obtiene del comportamiento enemigo y, para depurar, del comando `status` de la consola de desarrollo.
-
-**Sentidos por enemigo (`EnemySenses.gd`)**
-
-- Cada enemigo creado por `GameEnemySystem` recibe su propia instancia de sentidos, con `sight_range`, `sight_angle_deg`, `hearing_acuity`, `shout_radius` y `forget_time`. Los valores provisionales salen de `SENSES_BY_TYPE` en `GameEnemySystem.gd` y migrarán a `EnemyDefinition`.
-- La visión es un cono horizontal con oclusión por raycast: la pared corta la línea de visión. El oído no necesita línea de visión.
-- El conocimiento es memoria, no posición: guarda a qué actores conoce el enemigo y durante cuánto tiempo. Volver a verlo refresca la memoria; al agotarse `forget_time` lo olvida. La posición se sigue en vivo desde el actor.
-- Cuando un enemigo percibe a alguien, avisa a los enemigos vivos dentro de su `shout_radius`, que pasan a conocerlo también. Así un avistamiento escala el encuentro sin que todos los enemigos del nivel se enteren.
-- El jefe (`_boss_ai`) sigue sin usar sentidos: está siempre al tanto. No se añadió un campo `always_aware` porque todavía no hay datos de enemigo donde declararlo.
-
-**Ruido (`NoiseSystem.gd`)**
-
-- Las fuentes emiten eventos con posición y radio a una cola que se vacía cada tick; los sentidos deciden quién oye cada evento (`radio × hearing_acuity`). El ruido no es un estado persistente.
-- Ruido provisional del grupo, emitido 4 veces por segundo: parado 1,5 m; andando `3.0 + peso_de_armadura × 0.4`; ataque 12 m. Un pícaro con ropa se oye a pocos metros y un caballero con placas se oye antes de ser visto.
-- El peso es la suma de `weight` de las piezas de armadura equipadas; sigue sin afectar a movimiento, salto, caída ni colisión.
-- Solo emite el anfitrión o el modo local, donde se simulan los enemigos.
-
-**Estado por jugador (`GameEnemySystem.get_actor_awareness()`)**
-
-- `oculto`: ningún enemigo vivo lo conoce.
-- `encontrado`: lo conocen entre 1 y `min(3, enemigos vivos) - 1`.
-- `buscado`: lo conocen al menos `min(3, enemigos vivos)`. Al cruzar el umbral, todos los enemigos vivos lo conocen una vez (de flanco); después el conocimiento vuelve a decaer, así que romper el contacto permite huir y volver a `oculto`/`encontrado`.
-- El estado es por jugador, no por grupo: cada actor tiene su propio recuento.
-- Las oleadas y los spawns de depuración nacen con `knows_party = true` para no atascar las misiones actuales; las patrullas futuras pasarán `false` y solo conocerán a quien detecten.
-
-Pendiente en esta línea: pasar los valores a `EnemyDefinition`, sospecha/investigación intermedia, ruido de puertas, hechizos y objetos, y sincronizar el conocimiento en red si el cliente necesita representarlo.
-
-### 7.8. Contrato de `EnemyDefinition`, equipo, botín y patrullas
-
-`EnemyDefinition`, su catálogo, el equipo real y el botín de cadáver ya existen para los tres comunes del primer roster; el resto del contrato (patrullas, perfiles de IA) sigue escrito para no rehacer la fase 0. El orden acordado es: 0 sentidos y ruido (hecho) → 1 `EnemyDefinition` y roster (hecho) → 2 esqueleto del Director → 3 equipo y botín (hecho) → 4 patrullas y encuentros → 5 especiales y versus.
-
-**`EnemyDefinition` (`.tres` en `resources/enemies/`, catálogo `EnemyCatalog.gd`)**
-
-- Implementado: `id`, `category` (`common`, `elite`, `boss`, `special`), stats (`max_health`, `power`, `resistance`, `move_speed`), `damage_type_id` del ataque natural, aspecto (`body_size`, `body_color`), sentidos y `equipment_profile`. `spawn_enemy()` recibe el id; un id desconocido avisa y cae a `goblin_melee`.
-- El daño total es `power + daño del arma`; la armadura, la protección y el bloqueo salen del equipo. La definición ya no declara `damage`, `armor`, `block_cost_factor` ni `blocks`.
-- `equipment_profile` (`EnemyEquipmentProfile`, `.tres` en `resources/enemies/equipment/`): ranura → `ItemDefinition` (`weapon_1_1`, `weapon_1_2`, `body`, `head`). El spawn crea `ItemInstance` propias con `ItemCatalog.create_instance()`, así que dos enemigos del mismo tipo no comparten durabilidad ni munición. Bloquea quien lleva escudo.
-- Roster inicial: `goblin_melee` (palo), `goblin_warrior` (palo, escudo agrietado y cuero raído) y `goblin_archer` (arco corto y cuero raído). Los objetos son de calidad baja y no entran en tienda.
-- Cooldown y alcance salen del arma: cada enemigo lleva su propio `attack_cooldown` (`1.0 / attack_speed`) y golpea dentro de `attack_range`; no hay temporizador global, así que varios comunes pueden atacar a la vez. Un arma con `attack_mode` distinto de `melee` dispara un `Projectile` real que viaja a `projectile_speed` y resuelve el daño al impactar, así que se puede esquivar y no se puede parar.
-- `special` no es un enemigo de IA: lo controla un jugador, como en el versus de L4D. Su definición describe al actor, no un perfil de Director, y el anfitrión valida sus acciones como las de cualquier jugador.
-- `ai_profile` (`EnemyAIProfile`, `.tres` en `resources/enemies/ai/`): comportamiento de espera de quien ataca a distancia. `preferred_distance`, `retreat_distance`, `reposition_interval` y `reposition_speed_factor` deciden si se acerca, retrocede o rodea; sin perfil se acerca hasta su alcance de arma, como un melee.
-- Pendiente: `name_key`/`description_key` cuando un enemigo muestre nombre, `faction` y los jefes como definición (hoy conservan su propia función de spawn).
-- `loot`: botín que no sea el equipo, expresado como ids de objeto del catálogo. Hoy no existe: el botín sale preferentemente de lo que el enemigo lleva encima, no de una tabla independiente que lo contradiga.
-- `patrol`: si puede aparecer en patrulla, ruta o marcadores del nivel y tamaño de grupo.
-
-**Equipo y botín**
-
-- Implementado: al morir, el enemigo suelta su equipo en un `EnemyCorpse` saqueable (`scripts/Gameplay/Enemies/EnemyCorpse.gd`). El cadáver es un contenedor de objetos, como el cofre: mismas reglas de capacidad, peso y transferencia. Lo que no cabe en el cofre se queda en el cadáver para otro jugador.
-- En red, el anfitrión es el dueño del cadáver y del botín; los clientes solo ven el visual y piden el saqueo con su peso libre. El cofre sigue siendo local por jugador.
-- Un enemigo sin equipo declarado no suelta nada. La calidad del equipo determina el valor del botín, no una tabla de recompensas por tipo.
-- La munición y los consumibles del enemigo salen de su instancia, igual que en el jugador. Los enemigos no consumen munición (shortcut); el botín conserva la munición y la durabilidad con las que murió.
-
-**Patrullas**
-
-- El Director elige composición y punto de entrada entre los declarados por la misión; la ruta vive en el nivel (marcadores), no en el código del Director.
-- Nacen con `knows_party = false`. Si no detectan a nadie, siguen su ruta y se marchan; si detectan, el aviso encadena el encuentro y lo vuelve difícil.
-- La patrulla no debe poder aparecer encima del grupo: los puntos de entrada y las rutas los fija el nivel.
-
----
-
-## 8. Principios generales de diseño y arquitectura
-
-Se proponen los siguientes principios como guía para futuras decisiones:
-
-1. **Reutilización:** las categorías de enemigos deben compartir estadísticas y sistemas de combate cuando sea posible.
-2. **Identidad mecánica:** los enemigos deben diferenciarse por sus decisiones y capacidades, no únicamente por sus valores numéricos.
-3. **Cooperación:** los especiales deben crear oportunidades para ayudar a otros jugadores y coordinar acciones.
-4. **Composición controlada:** el Director debe evaluar las amenazas en conjunto y evitar combinaciones excesivamente exigentes.
-5. **Encuentros diseñados:** los jefes y los eventos principales pertenecen al diseño del nivel, no a la aparición aleatoria.
-6. **Adaptación moderada:** el Director debe responder a patrones de juego sin castigar automáticamente cada estrategia.
-7. **Extensibilidad:** incorporar una nueva criatura no debería exigir reescribir los sistemas centrales.
-8. **Autoridad de red:** el anfitrión debe resolver los estados autoritativos de los enemigos y los encuentros.
-9. **Datos separados de ejecución:** los recursos describen el contenido y los sistemas compartidos ejecutan sus reglas.
-10. **Implementación incremental:** cada nuevo sistema debe revisarse frente a la arquitectura existente antes de crear scripts o recursos adicionales.
-
-## 9. Estado de las decisiones
-
-### Decisiones acordadas durante la conversación
-
-- Los enemigos comunes tendrán tipos especializados y utilizarán las estadísticas existentes.
-- El equipo modificará las estadísticas mediante los sistemas compartidos.
-- Los élites serán variantes menos frecuentes y más complejas de enemigos comunes, no una categoría equivalente a los jefes.
-- Los jefes estarán establecidos en el mapa y tendrán mecánicas distintivas.
-- Los encuentros de jefe serán compuestos y podrán activarse de distintas maneras según el jefe y el nivel.
-- Los jefes conservarán su estado cuando los jugadores se alejen.
-- El encuentro controlará su composición principal, mientras que el Director podrá ajustar la presión ambiental sin romper sus fases.
-- Los especiales utilizarán una estructura común de IA con detección, aproximación, ataque, recuperación y muerte o retirada.
-- Las contramedidas de los especiales podrán incluir eliminación, interrupción, evasión, rescate y vulnerabilidades.
-- Los especiales podrán aparecer en puntos predefinidos o mediante decisiones dinámicas del Director.
-- El Director analizará el comportamiento del grupo para seleccionar amenazas que contrarresten patrones de juego.
-- La arquitectura debe reutilizar los sistemas existentes y permitir nuevas campañas.
-- La detección es por enemigo (cono de visión con oclusión, oído por radio de ruido y memoria con olvido) y el estado es por jugador: `oculto`, `encontrado` o `buscado` según cuántos enemigos vivos lo conocen, con umbral `min(3, enemigos vivos)`. Sin indicador en el HUD.
-- El ruido de pasos depende del peso de la armadura equipada; el peso sigue sin afectar a la locomoción.
-- El orden de implementación es sentidos/ruido, `EnemyDefinition` y roster, Director, equipo/botín, patrullas/encuentros y especiales/versus.
-
-### Propuestas pendientes de validación técnica
-
-- La creación de recursos independientes para definiciones de jefes, encuentros, perfiles de IA y habilidades.
-- Los estados exactos y las interfaces de los controladores.
-- Las métricas, umbrales y fórmulas de presión.
-- Las reglas de composición y frecuencia de aparición.
-- Los mecanismos concretos de interrupción y vulnerabilidad.
-- Los parámetros que modificará la dificultad.
-- La estructura final de carpetas y recursos adicionales.
-
-**Nota final:** Este documento recoge decisiones de diseño acordadas y sugerencias de arquitectura elaboradas por ChatGPT. No constituye una descripción de funcionalidades completamente implementadas. Antes de comenzar la implementación, las propuestas técnicas deben contrastarse con el código y los recursos existentes para reutilizar lo que ya funciona y evitar duplicaciones.
