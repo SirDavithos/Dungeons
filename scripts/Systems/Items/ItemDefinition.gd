@@ -52,6 +52,13 @@ const POUCH_CATEGORIES: Array[String] = [POUCH_CATEGORY_BANDAGE, POUCH_CATEGORY_
 @export_range(10.0, 360.0, 5.0) var attack_arc: float = 90.0
 ## Número máximo de cuerpos que alcanza un golpe melee. 1 = un solo objetivo.
 @export_range(1, 8, 1) var max_targets: int = 1
+## Parámetros del empujón (bloqueo + ataque). Se pueden ajustar por arma;
+## el alcance común inicial queda en 2.8 y los escudos amplían el arco.
+@export_range(0.1, 20.0, 0.1) var push_range: float = 2.8
+@export_range(10.0, 360.0, 5.0) var push_arc: float = 90.0
+@export_range(0.1, 10.0, 0.1) var push_cooldown: float = 1.2
+@export_range(0.1, 30.0, 0.1) var push_knockback: float = 6.0
+@export_range(0.05, 5.0, 0.05) var push_stagger_duration: float = 0.55
 ## Velocidad del proyectil en unidades por segundo. Solo la usan las armas con
 ## `attack_mode` a distancia.
 @export var projectile_speed: float = 22.0
@@ -135,6 +142,16 @@ func validate() -> PackedStringArray:
 		errors.append("attack_speed debe ser mayor que 0")
 	if attack_range < 0.0:
 		errors.append("attack_range no puede ser negativo")
+	if push_range <= 0.0:
+		errors.append("push_range debe ser mayor que 0")
+	if push_arc < 10.0 or push_arc > 360.0:
+		errors.append("push_arc debe estar entre 10 y 360")
+	if push_cooldown <= 0.0:
+		errors.append("push_cooldown debe ser mayor que 0")
+	if push_knockback <= 0.0:
+		errors.append("push_knockback debe ser mayor que 0")
+	if push_stagger_duration <= 0.0:
+		errors.append("push_stagger_duration debe ser mayor que 0")
 	if mana_cost < 0.0:
 		errors.append("mana_cost no puede ser negativo")
 	if armor < 0.0:

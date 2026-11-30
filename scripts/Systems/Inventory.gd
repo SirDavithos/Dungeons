@@ -19,12 +19,26 @@ var lobby_button: Button
 var items_scroll: ScrollContainer
 var gameplay_overlay: bool = false
 var close_callback: Callable
+var pending_items: Array[ItemInstance] = []
+var pending_pick: Callable
 
 # La misma pantalla se usa desde el lobby y como superposición de la partida.
-# En partida no debe cambiar de escena: el nivel queda pausado debajo.
-func setup_gameplay_overlay(on_close: Callable) -> void:
+# En partida no debe cambiar de escena: el nivel queda pausado debajo. El botín
+# del mundo (`pending_items`) se arrastra a una ranura y el nivel resuelve el
+# intercambio; el cofre no se toca en partida.
+func setup_gameplay_overlay(on_close: Callable, loot: Array[ItemInstance] = [], on_pick: Callable = Callable()) -> void:
 	gameplay_overlay = true
 	close_callback = on_close
+	pending_items = loot
+	pending_pick = on_pick
+
+## El nivel actualiza la lista tras un intercambio sin cerrar la pantalla.
+func set_pending_items(loot: Array[ItemInstance]) -> void:
+	pending_items = loot
+	_refresh()
+
+func show_message(translation_key: String) -> void:
+	_show_message(translation_key)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -164,9 +178,10 @@ func render_slots() -> void:
 		child.queue_free()
 	for child in right_equipment_slots.get_children():
 		child.queue_free()
+	var validator := Callable(inventory_system, "can_replace") if not pending_items.is_empty() else Callable(inventory_system, "can_equip")
 	for slot_name in inventory_system.EQUIPMENT_SLOTS:
 		var slot = InventorySlotControl.new()
-		slot.setup(slot_name, inventory_system.get_slot_label(slot_name), inventory_system.equipped.get(slot_name), Callable(inventory_system, "can_equip"))
+		slot.setup(slot_name, inventory_system.get_slot_label(slot_name), inventory_system.equipped.get(slot_name), validator)
 		slot.item_dropped.connect(_on_item_dropped)
 		if slot_name.begins_with("weapon") or slot_name.begins_with("belt") or slot_name.begins_with("ring"):
 			right_equipment_slots.add_child(slot)
@@ -176,10 +191,14 @@ func render_slots() -> void:
 func render_items() -> void:
 	for child in right_items.get_children():
 		child.queue_free()
-	# En partida el cofre no se abre: solo se gestiona el equipo puesto. El
-	# contenedor único se administra desde el lobby.
+	# En partida el cofre no se abre: solo se gestiona el equipo puesto y el
+	# botín que el jugador acaba de encontrar. El contenedor único se administra
+	# desde el lobby.
 	if gameplay_overlay:
+		items_scroll.visible = not pending_items.is_empty()
+		_render_pending()
 		return
+	items_scroll.visible = true
 	# Arrastrar un objeto equipado aquí lo devuelve al cofre.
 	var unequip_drop = InventoryDropArea.new()
 	unequip_drop.setup(["equipped"])
@@ -200,6 +219,21 @@ func render_items() -> void:
 	else:
 		for item_index in range(inventory_system.chest.size()):
 			_add_item_icon(inventory_system.chest[item_index], "chest", item_index)
+
+## Botín encontrado en el mundo: se arrastra a una ranura compatible y el nivel
+## devuelve a su contenedor lo que ocupaba. No entra nada al cofre.
+func _render_pending() -> void:
+	if pending_items.is_empty():
+		return
+	_add_section_label(tr("UI_LOOT_AVAILABLE"), right_items)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	for item_index in range(pending_items.size()):
+		var icon = InventoryItemIcon.new()
+		icon.setup(pending_items[item_index], "pending", item_index)
+		icon.tooltip_text = tr("UI_DRAG_ITEM_HERE")
+		row.add_child(icon)
+	right_items.add_child(row)
 
 func _add_section_label(text: String, parent: Control) -> void:
 	var label = Label.new()
@@ -279,10 +313,14 @@ func _add_item_icon(item: ItemInstance, source_container: String, item_index: in
 	right_items.add_child(icon)
 
 func _on_item_dropped(slot_name: String, drag_data: Dictionary) -> void:
+	var source_container := str(drag_data.get("source_container", ""))
+	if source_container == "pending":
+		if pending_pick.is_valid():
+			pending_pick.call(slot_name, int(drag_data.get("source_index", -1)))
+		return
 	var item := drag_data.get("item") as ItemInstance
 	if item == null:
 		return
-	var source_container := str(drag_data.get("source_container", ""))
 	var source_index = drag_data.get("source_index", -1)
 	if gameplay_overlay and source_container == "chest":
 		return

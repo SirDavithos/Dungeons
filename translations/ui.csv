@@ -180,12 +180,18 @@ UI_OBJECTIVE_SURVIVE_WAVES,Objective: survive the waves,Objetivo: aguanta las ol
 UI_PREPARING_NEXT_WAVE,Preparing the next wave,Preparando la siguiente oleada
 UI_DEFENSE_ACTIVE,Defense active,Defensa activa
 UI_PARRY_ACTIVE,Parry active,Parry activo
+UI_PUSH_USED,Push hits %d enemy(ies),El empujón aparta a %d enemigo(s)
+UI_PUSH_MISS,The push does not reach any enemy,El empujón no alcanza a ningún enemigo
+UI_WOLF_PINNING,The trained wolf is tearing at a teammate,El lobo está desgarrando a un compañero
+UI_WOLF_RESCUED,You push the wolf off your teammate,Has apartado al lobo y liberado a tu aliado
 UI_WAVE_ENEMIES_COUNT,Wave %d - %d enemies,Oleada %d - %d enemigos
 UI_ACTION_USING_BANDAGE,Using bandage,Usando venda
 UI_ACTION_REVIVING_ALLY,Reviving %s,Reanimando a %s
 UI_ACTION_INTERACTING,Interacting,Interactuando
 UI_ACTION_LOOTING,Looting,Saqueando
-UI_LOOT_RECEIVED,Loot: %d item(s),Botín: %d objeto(s)
+UI_LOOT_AVAILABLE,Available loot,Botín disponible
+UI_LOOT_SWAP_FAILED,That item does not fit in that slot,Ese objeto no encaja en esa ranura
+UI_WEAPON_SWAP_FAILED,That weapon does not fit in the active slot,Esa arma no cabe en la ranura activa
 UI_BANDAGE_COMPLETED,Bandage complete,Vendaje completado
 UI_ALLY_REVIVED,%s is back in the fight,%s vuelve al combate
 UI_MISSION_FAILED,Mission failed,Misión fallida
@@ -213,7 +219,9 @@ UI_ALLY_DOWNED_HOLD_INTERACT,%s is down; hold E to revive,%s ha caído; mantén 
 UI_QUICK_SLOT_EMPTY_MESSAGE,That slot is empty,Ese espacio está vacío
 UI_QUICK_SLOT_SELECTED,Selected slot: %s,Espacio seleccionado: %s
 UI_QUICK_ITEM_USED,Used %s,Usaste %s
+UI_CONSUMABLE_USE_REQUESTED,Requesting host approval...,Solicitando autorización al anfitrión...
 UI_CONSUMABLE_NO_EFFECT,No effect right now,No tiene efecto ahora
+UI_INVENTORY_SYNC_REJECTED,Inventory sync rejected: %s,Sincronización de inventario rechazada: %s
 UI_TEMPORARY_EFFECT_ACTIVE,Active effect: %s (%.0f s),Efecto activo: %s (%.0f s)
 UI_MISSION_WAVE_PROGRESS,Mission: %s | Wave %d/%d,Misión: %s | Oleada %d/%d
 UI_WAVE_NUMBER,Wave %d,Oleada %d

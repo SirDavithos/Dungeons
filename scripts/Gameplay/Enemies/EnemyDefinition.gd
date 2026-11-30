@@ -4,8 +4,9 @@ extends Resource
 ## Datos compartidos e inmutables de un tipo de enemigo. Un `.tres` por tipo bajo
 ## `res://resources/enemies/`; el `id` es lo que piden los spawns y la red.
 ##
-## `special` no es un enemigo de IA: lo controla un jugador, como en el modo
-## versus de L4D. El Director no lo elige, no lo mueve y no lo hace aparecer.
+## `special` comparte criatura y habilidades entre control por IA y humano;
+## en cooperativo la controla la IA. La aparición dinámica del Director sigue
+## pendiente.
 
 const CATEGORY_COMMON := "common"
 const CATEGORY_ELITE := "elite"
@@ -29,8 +30,11 @@ const CATEGORY_SPECIAL := "special"
 @export var equipment_profile: EnemyEquipmentProfile = null
 ## Solo para enemigos que atacan a distancia; un melee lo deja en `null`.
 @export var ai_profile: EnemyAIProfile = null
+## Habilidad de pounce compartida por los controladores compatibles.
+@export var pounce_profile: EnemyPounceProfile = null
 
 @export_group("Aspecto")
+@export_enum("humanoid", "quadruped") var visual_kind: String = "humanoid"
 @export var body_size: Vector3 = Vector3(1.0, 1.6, 1.0)
 @export var body_color: Color = Color(0.9, 0.22, 0.22, 1.0)
 
@@ -63,4 +67,8 @@ func validate() -> Array[String]:
 		errors.append("forget_time no puede ser negativo")
 	if ai_profile != null:
 		errors.append_array(ai_profile.validate())
+	if pounce_profile != null:
+		if category != CATEGORY_SPECIAL:
+			errors.append("pounce_profile solo se permite para category 'special'")
+		errors.append_array(pounce_profile.validate())
 	return errors

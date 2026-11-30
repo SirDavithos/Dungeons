@@ -90,6 +90,21 @@ func get_attack_range() -> float:
 func get_attack_arc() -> float:
 	return definition.attack_arc if definition != null else 90.0
 
+func get_push_range() -> float:
+	return definition.push_range if definition != null else 2.8
+
+func get_push_arc() -> float:
+	return definition.push_arc if definition != null else 90.0
+
+func get_push_cooldown() -> float:
+	return definition.push_cooldown if definition != null else 1.2
+
+func get_push_knockback() -> float:
+	return definition.push_knockback if definition != null else 6.0
+
+func get_push_stagger_duration() -> float:
+	return definition.push_stagger_duration if definition != null else 0.55
+
 func get_max_targets() -> int:
 	return definition.max_targets if definition != null else 1
 

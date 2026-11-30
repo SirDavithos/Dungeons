@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/Enemies/EnemyDefinition.gd" id="1_enemy"]
+[ext_resource type="Resource" path="res://resources/enemies/abilities/goblin_trained_wolf_pounce.tres" id="2_pounce"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = "goblin_trained_wolf"
+category = "special"
+max_health = 100.0
+power = 24.0
+resistance = 2.0
+move_speed = 3.2
+damage_type_id = "slashing"
+pounce_profile = ExtResource("2_pounce")
+visual_kind = "quadruped"
+body_size = Vector3(1.0, 0.9, 1.4)
+body_color = Color(0.35, 0.23, 0.15, 1)
+sight_range = 18.0
+sight_angle_deg = 140.0
+hearing_acuity = 1.2
+shout_radius = 12.0
+forget_time = 8.0

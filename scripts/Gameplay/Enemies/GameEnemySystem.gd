@@ -136,6 +136,7 @@ func spawn_enemy(enemy_id: String, index: int, knows_party: bool = true, spawn_p
 	enemy.set_meta("projectile_speed", weapon.get_projectile_speed() if weapon != null else 22.0)
 	enemy.set_meta("attack_color", weapon.get_icon_color() if weapon != null else definition.body_color)
 	enemy.set_meta("body_color", definition.body_color)
+	_initialize_pounce_state(enemy, definition.pounce_profile)
 	if definition.ai_profile != null:
 		enemy.set_meta("ai_profile", definition.ai_profile)
 		enemy.set_meta("strafe_side", 1.0)
@@ -155,14 +156,17 @@ func spawn_enemy(enemy_id: String, index: int, knows_party: bool = true, spawn_p
 
 	_add_senses(enemy, definition, knows_party)
 
-	var mesh = MeshInstance3D.new()
-	var box = BoxMesh.new()
-	box.size = definition.body_size
-	mesh.mesh = box
-	var material = StandardMaterial3D.new()
-	material.albedo_color = definition.body_color
-	mesh.material_override = material
-	enemy.add_child(mesh)
+	if definition.visual_kind == "quadruped":
+		_add_quadruped_visual(enemy, definition.body_color)
+	else:
+		var mesh = MeshInstance3D.new()
+		var box = BoxMesh.new()
+		box.size = definition.body_size
+		mesh.mesh = box
+		var material = StandardMaterial3D.new()
+		material.albedo_color = definition.body_color
+		mesh.material_override = material
+		enemy.add_child(mesh)
 
 	var collider = CollisionShape3D.new()
 	var shape = BoxShape3D.new()
@@ -187,6 +191,28 @@ func spawn_enemy(enemy_id: String, index: int, knows_party: bool = true, spawn_p
 	game.add_child(enemy)
 	return enemy
 
+func _add_quadruped_visual(enemy: CharacterBody3D, body_color: Color) -> void:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = body_color
+	_add_capsule_part(enemy, material, 0.34, 1.35, Vector3(0.0, 0.08, 0.05), Vector3(PI * 0.5, 0.0, 0.0))
+	_add_capsule_part(enemy, material, 0.22, 0.55, Vector3(0.0, 0.22, -0.62), Vector3(PI * 0.5, 0.0, 0.0))
+	_add_capsule_part(enemy, material, 0.1, 0.55, Vector3(-0.27, -0.24, -0.38))
+	_add_capsule_part(enemy, material, 0.1, 0.55, Vector3(0.27, -0.24, -0.38))
+	_add_capsule_part(enemy, material, 0.1, 0.55, Vector3(-0.27, -0.24, 0.43))
+	_add_capsule_part(enemy, material, 0.1, 0.55, Vector3(0.27, -0.24, 0.43))
+	_add_capsule_part(enemy, material, 0.08, 0.38, Vector3(0.0, 0.22, 0.78), Vector3(PI * 0.5, 0.0, 0.0))
+
+func _add_capsule_part(parent: Node3D, material: Material, radius: float, height: float, part_position: Vector3, part_rotation: Vector3 = Vector3.ZERO) -> void:
+	var mesh := MeshInstance3D.new()
+	var capsule := CapsuleMesh.new()
+	capsule.radius = radius
+	capsule.height = height
+	mesh.mesh = capsule
+	mesh.position = part_position
+	mesh.rotation = part_rotation
+	mesh.material_override = material
+	parent.add_child(mesh)
+
 ## Crea una instancia por objeto del perfil. El `.tres` guarda definiciones, no
 ## estado: dos enemigos del mismo tipo no comparten durabilidad ni munición.
 func _build_equipment(definition: EnemyDefinition) -> Dictionary:
@@ -208,6 +234,16 @@ func _weapon_damage_type(weapon: ItemInstance, definition: EnemyDefinition) -> S
 		return weapon.get_damage_type_id()
 	return definition.damage_type_id
 
+func _initialize_pounce_state(enemy: CharacterBody3D, profile: EnemyPounceProfile = null) -> void:
+	enemy.set_meta("pounce_profile", profile)
+	enemy.set_meta("pounce_state", "")
+	enemy.set_meta("pounce_target", null)
+	enemy.set_meta("pounce_timer", 0.0)
+	enemy.set_meta("pounce_tick_timer", 0.0)
+	enemy.set_meta("pounce_cooldown", 0.0)
+	enemy.set_meta("network_pounce_state", "")
+	enemy.set_meta("stagger_timer", 0.0)
+
 func spawn_final_boss() -> CharacterBody3D:
 	var boss_enemy = game.get("boss_enemy") as CharacterBody3D
 	if bool(game.get("boss_defeated")):
@@ -217,6 +253,7 @@ func spawn_final_boss() -> CharacterBody3D:
 	game.set("boss_spawner_active", true)
 	var boss = CharacterBody3D.new()
 	boss.name = "FinalBoss"
+	_initialize_pounce_state(boss)
 	var goal_position: Vector3 = game.get("goal_position")
 	var spawn_position = goal_position + Vector3(0.0, 2.2, 0.0)
 	var final_room = game.get_node_or_null("GharokFinalRoom")
@@ -280,6 +317,7 @@ func _spawn_boss_replica(is_ritual: bool = false) -> CharacterBody3D:
 	var height := 3.2 if is_ritual else 3.0
 	var boss = CharacterBody3D.new()
 	boss.name = "NetworkBoss"
+	_initialize_pounce_state(boss)
 	boss.set_meta("alive", true)
 	boss.set_meta("health", 300.0)
 	boss.set_meta("max_health", 300.0)
@@ -327,6 +365,14 @@ func handle_allied_ai(delta: float) -> void:
 		if ally.get_meta("network_player", false) or ally.get_meta("bot_replica", false):
 			continue
 		if not ally.has_meta("alive") or not ally.get_meta("alive", false):
+			continue
+		if bool(ally.get_meta("pounced", false)):
+			ally.velocity.x = 0.0
+			ally.velocity.z = 0.0
+			ally.velocity.y -= 18.0 * delta
+			if ally.is_on_floor() and ally.velocity.y < 0.0:
+				ally.velocity.y = 0.0
+			ally.move_and_slide()
 			continue
 		_update_ally_defense(ally, enemies, delta)
 		if game.call("_try_bot_rescue_party_member", ally, delta):
@@ -490,8 +536,24 @@ func handle_enemy_ai(delta: float) -> void:
 			continue
 		# Cada enemigo lleva su propio cooldown: el global solo dejaba atacar a uno.
 		enemy.set_meta("attack_cooldown", maxf(0.0, float(enemy.get_meta("attack_cooldown", 0.0)) - delta))
+		var pounce_profile: EnemyPounceProfile = null
+		if enemy.has_meta("pounce_profile"):
+			pounce_profile = enemy.get_meta("pounce_profile") as EnemyPounceProfile
+		if pounce_profile != null:
+			enemy.set_meta("pounce_cooldown", maxf(0.0, float(enemy.get_meta("pounce_cooldown", 0.0)) - delta))
 		if float(game.get("enemy_stagger_timer")) > 0.0:
 			enemy.velocity = Vector3.ZERO
+			enemy.move_and_slide()
+			continue
+		if pounce_profile != null and not str(enemy.get_meta("pounce_state", "")).is_empty():
+			_update_enemy_pounce(enemy, delta, pounce_profile)
+			continue
+		var stagger_timer := maxf(0.0, float(enemy.get_meta("stagger_timer", 0.0)) - delta)
+		enemy.set_meta("stagger_timer", stagger_timer)
+		if stagger_timer > 0.0:
+			enemy.velocity.y -= 18.0 * delta
+			if enemy.is_on_floor() and enemy.velocity.y < 0.0:
+				enemy.velocity.y = 0.0
 			enemy.move_and_slide()
 			continue
 		var target = _get_enemy_target(enemy, actors)
@@ -502,6 +564,12 @@ func handle_enemy_ai(delta: float) -> void:
 		delta_to_target.y = 0.0
 		var distance = delta_to_target.length()
 		var desired_direction = delta_to_target.normalized() if distance > 0.01 else Vector3.ZERO
+		if pounce_profile != null and not target.get_meta("downed", false) and not target.get_meta("dead", false):
+			if float(enemy.get_meta("pounce_cooldown", 0.0)) <= 0.0 and not bool(target.get_meta("pounced", false)):
+				if distance <= pounce_profile.pounce_range:
+					if try_start_pounce(enemy, target):
+						_update_enemy_pounce(enemy, delta, pounce_profile)
+						continue
 		var move_speed = float(enemy.get_meta("move_speed", 2.2))
 		var movement_goal: Vector3 = desired_direction
 		var ai_profile: EnemyAIProfile = null
@@ -551,9 +619,168 @@ func handle_enemy_ai(delta: float) -> void:
 		if distance <= float(enemy.get_meta("attack_range", 2.3)) and float(enemy.get_meta("attack_cooldown", 0.0)) <= 0.0:
 			game.call("_enemy_attack", enemy, target)
 
+func try_start_pounce(enemy: CharacterBody3D, target: CharacterBody3D) -> bool:
+	if enemy == null or target == null or not is_instance_valid(enemy) or not is_instance_valid(target):
+		return false
+	if not enemy.has_meta("pounce_profile"):
+		return false
+	var profile := enemy.get_meta("pounce_profile") as EnemyPounceProfile
+	if profile == null or not bool(enemy.get_meta("alive", false)) or not bool(target.get_meta("alive", false)):
+		return false
+	if target.get_meta("downed", false) or target.get_meta("dead", false) or target.get_meta("pounced", false) or target.has_meta("pounce_reserved_by"):
+		return false
+	if not str(enemy.get_meta("pounce_state", "")).is_empty() or float(enemy.get_meta("pounce_cooldown", 0.0)) > 0.0:
+		return false
+	var flat_distance := enemy.global_position - target.global_position
+	flat_distance.y = 0.0
+	if flat_distance.length() > profile.pounce_range:
+		return false
+	enemy.set_meta("pounce_target", target)
+	enemy.set_meta("pounce_state", "windup")
+	enemy.set_meta("pounce_timer", profile.windup_duration)
+	enemy.set_meta("pounce_tick_timer", profile.damage_tick_interval)
+	enemy.set_meta("pounce_cooldown", profile.cooldown)
+	target.set_meta("pounce_reserved_by", enemy)
+	enemy.velocity = Vector3.ZERO
+	if target != null and is_instance_valid(target):
+		enemy.look_at(target.global_position, Vector3.UP)
+	_set_enemy_color(enemy, Color(0.86, 0.62, 0.22))
+	return true
+
+func _update_enemy_pounce(enemy: CharacterBody3D, delta: float, profile: EnemyPounceProfile) -> void:
+	var target := enemy.get_meta("pounce_target", null) as CharacterBody3D
+	if target == null or not is_instance_valid(target) or target.get_meta("dead", false):
+		_release_enemy_pounce(enemy)
+		return
+
+	var state := str(enemy.get_meta("pounce_state", ""))
+	var to_target := target.global_position - enemy.global_position
+	to_target.y = 0.0
+	if to_target.length_squared() > 0.01:
+		enemy.look_at(target.global_position, Vector3.UP)
+
+	if state == "windup":
+		enemy.velocity.x = 0.0
+		enemy.velocity.z = 0.0
+		enemy.velocity.y -= 18.0 * delta
+		if enemy.is_on_floor() and enemy.velocity.y < 0.0:
+			enemy.velocity.y = 0.0
+		enemy.move_and_slide()
+		var windup_left := float(enemy.get_meta("pounce_timer", 0.0)) - delta
+		enemy.set_meta("pounce_timer", windup_left)
+		if windup_left <= 0.0:
+			enemy.set_meta("pounce_state", "leap")
+			enemy.set_meta("pounce_timer", profile.leap_duration)
+		return
+
+	if state == "leap":
+		if to_target.length() <= profile.grab_distance:
+			_latch_enemy_pounce(enemy, target, profile)
+			return
+		if to_target.length_squared() < 0.01:
+			_release_enemy_pounce(enemy)
+			return
+		var direction := to_target.normalized()
+		enemy.velocity.x = direction.x * profile.leap_speed
+		enemy.velocity.z = direction.z * profile.leap_speed
+		if enemy.is_on_floor():
+			enemy.velocity.y = 2.8
+		enemy.velocity.y -= 18.0 * delta
+		enemy.move_and_slide()
+		var leap_left := float(enemy.get_meta("pounce_timer", 0.0)) - delta
+		enemy.set_meta("pounce_timer", leap_left)
+		if enemy.global_position.distance_to(target.global_position) <= profile.grab_distance:
+			_latch_enemy_pounce(enemy, target, profile)
+		elif leap_left <= 0.0:
+			_release_enemy_pounce(enemy)
+		return
+
+	if state == "tear":
+		var anchor: Vector3 = target.get_meta("pounce_anchor", target.global_position)
+		target.global_position = anchor
+		target.velocity = Vector3.ZERO
+		var rear_offset := target.global_transform.basis.z * 0.72
+		enemy.global_position = target.global_position + rear_offset + Vector3.UP * 0.12
+		enemy.velocity = Vector3.ZERO
+		var tick_left := float(enemy.get_meta("pounce_tick_timer", 0.0)) - delta
+		if tick_left <= 0.0:
+			tick_left = profile.damage_tick_interval
+			game.call("_apply_enemy_pounce_damage", enemy, target, profile.damage_per_tick)
+		enemy.set_meta("pounce_tick_timer", tick_left)
+
+func _latch_enemy_pounce(enemy: CharacterBody3D, target: CharacterBody3D, profile: EnemyPounceProfile) -> void:
+	enemy.set_meta("pounce_state", "tear")
+	enemy.set_meta("pounce_tick_timer", profile.damage_tick_interval)
+	enemy.velocity = Vector3.ZERO
+	target.set_meta("pounced", true)
+	target.set_meta("pounced_by", enemy)
+	target.set_meta("pounce_anchor", target.global_position)
+	target.set_meta("blocking", false)
+	if target.has_meta("pounce_reserved_by") and target.get_meta("pounce_reserved_by") == enemy:
+		target.remove_meta("pounce_reserved_by")
+	if target == game.get("player"):
+		game.set("player_blocking", false)
+
+func _release_enemy_pounce(enemy: CharacterBody3D) -> void:
+	var target := enemy.get_meta("pounce_target", null) as CharacterBody3D
+	if target != null and is_instance_valid(target) and target.has_meta("pounced_by") and target.get_meta("pounced_by") == enemy:
+		target.set_meta("pounced", false)
+		target.remove_meta("pounced_by")
+		target.remove_meta("pounce_anchor")
+	if target != null and is_instance_valid(target) and target.has_meta("pounce_reserved_by") and target.get_meta("pounce_reserved_by") == enemy:
+		target.remove_meta("pounce_reserved_by")
+	enemy.set_meta("pounce_state", "")
+	enemy.set_meta("pounce_target", null)
+	enemy.set_meta("pounce_timer", 0.0)
+	enemy.set_meta("pounce_tick_timer", 0.0)
+	if bool(enemy.get_meta("alive", false)):
+		_set_enemy_color(enemy, enemy.get_meta("body_color", Color.WHITE))
+
+func interrupt_pounce(enemy: CharacterBody3D) -> void:
+	if enemy == null or not is_instance_valid(enemy):
+		return
+	if not enemy.has_meta("pounce_state"):
+		return
+	if str(enemy.get_meta("pounce_state", "")).is_empty():
+		return
+	var profile: EnemyPounceProfile = null
+	if enemy.has_meta("pounce_profile"):
+		profile = enemy.get_meta("pounce_profile") as EnemyPounceProfile
+	if profile != null:
+		enemy.set_meta("pounce_cooldown", profile.cooldown)
+	_release_enemy_pounce(enemy)
+
+func apply_pounce_snapshot(enemy: CharacterBody3D, state: String) -> void:
+	if enemy == null or not is_instance_valid(enemy):
+		return
+	if str(enemy.get_meta("network_pounce_state", "")) == state:
+		return
+	enemy.set_meta("network_pounce_state", state)
+	if state == "windup":
+		_set_enemy_color(enemy, Color(0.86, 0.62, 0.22))
+	elif state in ["leap", "tear"]:
+		_set_enemy_color(enemy, Color(0.82, 0.2, 0.16))
+	else:
+		_set_enemy_color(enemy, enemy.get_meta("body_color", Color.WHITE))
+
+func apply_push(enemy: CharacterBody3D, direction: Vector3, strength: float, stagger_duration: float) -> void:
+	if enemy == null or not is_instance_valid(enemy) or not bool(enemy.get_meta("alive", false)):
+		return
+	interrupt_pounce(enemy)
+	var flat_direction := Vector3(direction.x, 0.0, direction.z)
+	if flat_direction.length_squared() < 0.0001:
+		flat_direction = Vector3.BACK
+	flat_direction = flat_direction.normalized()
+	enemy.velocity.x = flat_direction.x * strength
+	enemy.velocity.z = flat_direction.z * strength
+	enemy.velocity.y = maxf(enemy.velocity.y, 1.0)
+	enemy.set_meta("stagger_timer", maxf(float(enemy.get_meta("stagger_timer", 0.0)), stagger_duration))
+
 ## Elige primero al más cercano que siga de pie; solo si no queda ninguno se
 ## vuelve hacia un derribado.
 func _get_enemy_target(enemy: CharacterBody3D, actors: Array) -> CharacterBody3D:
+	if enemy.has_meta("pounce_profile"):
+		return _get_hunter_target(enemy, actors)
 	var senses = _senses.get(enemy.get_instance_id())
 	var standing_target: CharacterBody3D = null
 	var standing_distance := INF
@@ -571,6 +798,37 @@ func _get_enemy_target(enemy: CharacterBody3D, actors: Array) -> CharacterBody3D
 				downed_target = actor
 		elif distance < standing_distance:
 			standing_distance = distance
+			standing_target = actor
+	return standing_target if standing_target != null else downed_target
+
+func _get_hunter_target(enemy: CharacterBody3D, actors: Array) -> CharacterBody3D:
+	var senses = _senses.get(enemy.get_instance_id())
+	var standing_target: CharacterBody3D = null
+	var standing_score := -INF
+	var downed_target: CharacterBody3D = null
+	var downed_score := -INF
+	for actor in actors:
+		if actor == null or not is_instance_valid(actor) or actor.get_meta("dead", false):
+			continue
+		if senses != null and not senses.knows(actor):
+			continue
+		var nearest_party_distance := INF
+		for other in actors:
+			if other == actor or other == null or not is_instance_valid(other):
+				continue
+			if other.get_meta("downed", false) or other.get_meta("dead", false):
+				continue
+			nearest_party_distance = minf(nearest_party_distance, actor.global_position.distance_to(other.global_position))
+		if is_inf(nearest_party_distance):
+			nearest_party_distance = 0.0
+		var enemy_distance := enemy.global_position.distance_to(actor.global_position)
+		var score := nearest_party_distance * 0.75 - enemy_distance * 0.25
+		if actor.get_meta("downed", false):
+			if score > downed_score:
+				downed_score = score
+				downed_target = actor
+		elif score > standing_score:
+			standing_score = score
 			standing_target = actor
 	return standing_target if standing_target != null else downed_target
 
@@ -716,6 +974,14 @@ func _boss_ai(delta: float) -> void:
 		return
 	if float(game.get("enemy_stagger_timer")) > 0.0:
 		boss_enemy.velocity = Vector3.ZERO
+		boss_enemy.move_and_slide()
+		return
+	var stagger_timer := maxf(0.0, float(boss_enemy.get_meta("stagger_timer", 0.0)) - delta)
+	boss_enemy.set_meta("stagger_timer", stagger_timer)
+	if stagger_timer > 0.0:
+		boss_enemy.velocity.y -= 18.0 * delta
+		if boss_enemy.is_on_floor() and boss_enemy.velocity.y < 0.0:
+			boss_enemy.velocity.y = 0.0
 		boss_enemy.move_and_slide()
 		return
 	var target: CharacterBody3D = null

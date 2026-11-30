@@ -28,6 +28,7 @@ var pause_resume_button: Button
 var pause_retry_button: Button
 var pause_lobby_button: Button
 var current_result_key: String = ""
+var pause_menu_open: bool = false
 var action_progress_panel: PanelContainer
 var action_progress_label: Label
 var action_progress_bar: ProgressBar
@@ -61,16 +62,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if result_panel != null and result_panel.visible:
 		return
-	_set_paused(not get_tree().paused)
+	_set_paused(not pause_menu_open)
 	get_viewport().set_input_as_handled()
 
 func _set_paused(paused: bool) -> void:
-	get_tree().paused = paused
+	pause_menu_open = paused
 	pause_overlay.visible = paused
+	if _is_network_game():
+		# En red el mundo no se detiene: solo se bloquea la entrada local.
+		if game != null:
+			game.set("pause_menu_open", paused)
+	else:
+		get_tree().paused = paused
 	if paused:
 		pause_resume_button.grab_focus()
 	else:
 		get_viewport().gui_release_focus()
+
+func _is_network_game() -> bool:
+	return game != null and game.has_method("_is_network_game") and bool(game.call("_is_network_game"))
 
 func _create_pause_menu() -> void:
 	pause_overlay = ColorRect.new()

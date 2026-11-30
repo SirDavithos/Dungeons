@@ -1,12 +1,14 @@
-[gd_resource type="Resource" script_class="EnemyEquipmentProfile" load_steps=5 format=3]
+[gd_resource type="Resource" script_class="EnemyEquipmentProfile" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/Gameplay/Enemies/EnemyEquipmentProfile.gd" id="1_profile"]
 [ext_resource type="Resource" path="res://resources/items/weapons/melee/weapon_club_wood.tres" id="2_weapon"]
 [ext_resource type="Resource" path="res://resources/items/shields/shield_wood_cracked.tres" id="3_shield"]
 [ext_resource type="Resource" path="res://resources/items/armor/torso/armor_chest_leather_ragged.tres" id="4_body"]
+[ext_resource type="Resource" path="res://resources/items/armor/head/armor_helmet_leather.tres" id="5_head"]
 
 [resource]
 script = ExtResource("1_profile")
 weapon = ExtResource("2_weapon")
 shield = ExtResource("3_shield")
 body = ExtResource("4_body")
+head = ExtResource("5_head")

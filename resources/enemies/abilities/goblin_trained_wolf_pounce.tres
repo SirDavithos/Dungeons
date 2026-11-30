@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EnemyPounceProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Gameplay/Enemies/EnemyPounceProfile.gd" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+pounce_range = 6.0
+windup_duration = 0.55
+leap_speed = 9.0
+leap_duration = 0.6
+grab_distance = 1.25
+damage_per_tick = 6.0
+damage_tick_interval = 0.5
+cooldown = 5.0

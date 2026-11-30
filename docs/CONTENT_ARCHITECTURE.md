@@ -528,6 +528,7 @@ Las contramedidas deben variar según la habilidad del enemigo:
 - Interrumpir una habilidad.
 - Esquivar un ataque.
 - Liberar a un compañero capturado o inmovilizado.
+- Empujar al enemigo con bloqueo mantenido y ataque: cono frontal definido por el arma, desplazamiento e interrupción/aturdimiento sin daño, y cooldown propio. El escudo abre un cono más amplio que la espada; el alcance inicial es común y queda pendiente de balance.
 - Aprovechar una ventana de vulnerabilidad.
 - Utilizar el entorno para evitar o neutralizar una amenaza, cuando el diseño lo permita.
 
@@ -561,6 +562,8 @@ Cada enemigo especial debe conservar su identidad mecánica independientemente d
 
 Por ejemplo, un enemigo especializado en capturar jugadores seguirá necesitando las condiciones apropiadas para iniciar una captura, mientras que uno especializado en ataques de área deberá respetar las reglas de preparación, alcance, impacto y recuperación.
 
+El primer caso será el **Animal entrenado: Lobo**: la IA cooperativa solicitará el mismo ataque normal y la misma habilidad pounce que podrá solicitar un controlador humano en el futuro. En el control humano, el ataque normal usa clic derecho y el pounce clic izquierdo. El pounce mantiene inmovilizada a la víctima y causa daño gradual hasta que un aliado empuja o mata al lobo; sin ayuda, el daño y el sangrado pueden matarla. El empujón libera a la víctima.
+
 La arquitectura debe permitir que el controlador humano gestione aspectos como:
 
 - Movimiento y posicionamiento.
@@ -582,6 +585,8 @@ También deben conservarse las contramedidas definidas para cada mecánica, como
 
 Esto permite que las habilidades sigan siendo reconocibles y contrarrestables sin importar quién controle al enemigo.
 
+La entrada humana futura solo seleccionará la acción: no sustituirá su validación ni su ejecución compartida. En el cooperativo actual, la IA toma esa decisión; no se implementa todavía el modo versus ni el control humano de especiales.
+
 ###### 5.5.4. Integración con la red
 
 La arquitectura existente utiliza ENet y autoridad del anfitrión. Se propone conservar el anfitrión como autoridad sobre el estado del enemigo, el daño y los resultados de sus habilidades.
@@ -589,6 +594,8 @@ La arquitectura existente utiliza ENet y autoridad del anfitrión. Se propone co
 Cuando un jugador controle un especial, sus entradas deberán convertirse en solicitudes de acciones que el anfitrión pueda validar. Los clientes recibirán los cambios de estado necesarios para representar correctamente el movimiento, las animaciones y los efectos.
 
 La implementación debe evitar que el cliente pueda declarar por sí mismo impactos, capturas, daño o interrupciones no válidas.
+
+Para el inventario de cada peer se acepta una instantánea completa del cliente como estado inicial de la sesión. El anfitrión valida definiciones, ranuras, durabilidad, munición, cantidades, peso y contenidos de faltiqueras, mantiene la copia autoritativa en `RoomManager` incluso al cambiar de misión y la elimina al desconectar el peer o cerrar la sala. También valida las redistribuciones de objetos antes de replicarlas. Los ataques y empujones toman las propiedades del equipo del anfitrión, que autoriza el gasto de munición, durabilidad y recursos; consumibles, vendas y botín modifican esa misma copia. Las instantáneas se fragmentan para respetar el tamaño de paquete. Como los perfiles se guardan localmente y no hay backend de cuentas, esta regla no autentica la procedencia del inventario inicial. La prueba en dos procesos sigue pendiente.
 
 En cooperativo, el controlador del especial es la IA; en versus, lo controla un jugador humano. La criatura y sus habilidades son las mismas: cambia quién decide sus acciones. La asignación del control, la transferencia entre controladores y los detalles de incorporación al modo versus siguen pendientes de implementación.
 
@@ -890,16 +897,19 @@ Pendiente en esta línea: pasar los valores a `EnemyDefinition`, sospecha/invest
 
 ##### 7.8. Contrato de `EnemyDefinition`, equipo, botín y patrullas
 
-`EnemyDefinition`, su catálogo y el equipo real ya existen para los tres comunes del primer roster. El botín está implementado provisionalmente mediante cadáveres saqueables, pero el diseño final acordado reemplaza ese flujo por pickups de equipo y objetos del mundo; la migración sigue pendiente. El resto del contrato (patrullas, perfiles de IA y Director) continúa en desarrollo.
+`EnemyDefinition`, su catálogo y el equipo real ya existen para los tres comunes del primer roster. El botín está implementado en parte: el arma y el escudo caen siempre al suelo como `GroundWeapon` y el resto del equipo queda en un `EnemyCorpse`; el arma caída se cambia automáticamente al mantener `E` y el cadáver abre el menú de equipo. El diseño final acordado reemplaza ese cadáver por pickups de equipo y objetos del mundo; la migración sigue pendiente. El resto del contrato (patrullas, perfiles de IA y Director) continúa en desarrollo.
 
 **`EnemyDefinition` (`.tres` en `resources/enemies/`, catálogo `EnemyCatalog.gd`)**
 
 - Implementado: `id`, `category` (`common`, `elite`, `boss`, `special`), stats (`max_health`, `power`, `resistance`, `move_speed`), `damage_type_id` del ataque natural, aspecto (`body_size`, `body_color`), sentidos y `equipment_profile`. `spawn_enemy()` recibe el id; un id desconocido avisa y cae a `goblin_melee`.
 - El daño total es `power + daño del arma`; la armadura, la protección y el bloqueo salen del equipo. La definición ya no declara `damage`, `armor`, `block_cost_factor` ni `blocks`.
 - `equipment_profile` (`EnemyEquipmentProfile`, `.tres` en `resources/enemies/equipment/`): ranura → `ItemDefinition` (`weapon_1_1`, `weapon_1_2`, `body`, `head`). El spawn crea `ItemInstance` propias con `ItemCatalog.create_instance()`, así que dos enemigos del mismo tipo no comparten durabilidad ni munición. Bloquea quien lleva escudo.
-- Roster inicial: `goblin_melee` (palo), `goblin_warrior` (palo, escudo agrietado y cuero raído) y `goblin_archer` (arco corto y cuero raído). Los objetos son de calidad baja y no entran en tienda.
+- Roster inicial: `goblin_melee` (palo, ropa común y capucha acolchada), `goblin_warrior` (palo, escudo agrietado, cuero raído y gorro de cuero) y `goblin_archer` (arco corto, cuero raído y capucha acolchada). Los objetos son de calidad baja y no entran en tienda.
 - Cooldown y alcance salen del arma: cada enemigo lleva su propio `attack_cooldown` (`1.0 / attack_speed`) y golpea dentro de `attack_range`; no hay temporizador global, así que varios comunes pueden atacar a la vez. Un arma con `attack_mode` distinto de `melee` dispara un `Projectile` real que viaja a `projectile_speed` y resuelve el daño al impactar, así que se puede esquivar y no se puede parar.
 - `special` identifica un rol de amenaza que puede usar un controlador distinto según el modo: IA en cooperativo y jugador humano en versus. La criatura y sus habilidades no se duplican; el anfitrión mantiene la autoridad de red. Los roles especiales no se asignan a las demás categorías.
+- Primer especial del roster: **Animal entrenado: Lobo**, cazador que usa un pounce sostenido sobre un jugador y causa daño gradual. Empujar al lobo desde el cono frontal del arma o matarlo termina el agarre; sin ayuda, la víctima puede morir. Sus parámetros de daño/cadencia y los valores del empujón quedan ajustables para balance. En cooperativo lo controla la IA; el jugador humano y el versus quedan pendientes, pero deberán invocar la misma ejecución de acciones.
+- La habilidad del Lobo se configura con `EnemyPounceProfile` en `resources/enemies/abilities/` y se referencia desde `EnemyDefinition.pounce_profile`. El controlador de IA comparte `GameEnemySystem.try_start_pounce()` y la ejecución de windup, salto, agarre, daño por ticks e interrupción. Durante el agarre se conserva la posición de la víctima y se anula su velocidad para que la colisión entre actores no la arrastre fuera del nivel; al liberar se elimina el anclaje. Además del spawn de depuración, su aparición se prueba provisionalmente en `GharokLevel`: tras derrotar a los enemigos iniciales del pasillo, aparece en `GharokWolfSpawn`, antes de completar la misión; no forma parte del Director ni de las oleadas de campaña.
+- `GharokLevel.tscn` usa suelo y paredes CSG y no tiene datos de Terrain3D. No debe declarar un nodo Terrain3D apuntando a `res://terrain_data`, ruta inexistente que provoca errores al cargar la misión; los niveles del bosque goblin sí mantienen sus datos Terrain3D propios por misión.
 - `ai_profile` (`EnemyAIProfile`, `.tres` en `resources/enemies/ai/`): comportamiento de espera de quien ataca a distancia. `preferred_distance`, `retreat_distance`, `reposition_interval` y `reposition_speed_factor` deciden si se acerca, retrocede o rodea; sin perfil se acerca hasta su alcance de arma, como un melee.
 - Pendiente: `name_key`/`description_key` cuando un enemigo muestre nombre, `faction` y los jefes como definición (hoy conservan su propia función de spawn).
 - `loot`: no se añade una tabla de recompensa paralela. La regla final acordada para la muerte es soltar únicamente las instancias intactas del equipo equipado; otros drops de enemigos requieren una decisión explícita aparte.
@@ -907,7 +917,8 @@ Pendiente en esta línea: pasar los valores a `EnemyDefinition`, sospecha/invest
 
 **Equipo y objetos del mundo**
 
-- **Implementación actual provisional:** al morir, un enemigo con equipo genera un `EnemyCorpse` saqueable (`scripts/Gameplay/Enemies/EnemyCorpse.gd`) que conserva las instancias; el anfitrión posee el botín y el cofre es local por jugador.
+- **Implementación actual:** al morir, un enemigo con equipo genera contenedores del mundo (`loot_id`, `display_ids`, grupo `loot_containers`): `EnemyCorpse` (`scripts/Gameplay/Enemies/EnemyCorpse.gd`) conserva la ropa y el equipo (cuerpo, cabeza) del tipo de goblin, y `GroundWeapon` (`scripts/Gameplay/Items/GroundWeapon.gd`) representa cada arma o escudo, que siempre cae al suelo. El anfitrión posee las instancias y el cofre es local por jugador; los clientes solo reciben ids.
+- **Cambio y botín implementados:** toda arma o escudo cae siempre al suelo y se retira del cadáver, que conserva la ropa y el equipo del tipo de goblin. Mantener `E` sobre un `GroundWeapon` hace el cambio automático: el arma va a la mano principal del set activo y el escudo a la secundaria, para no reemplazar el arma principal; lo sustituido queda en el mismo montón (o en otro al lado si el objeto ocupaba dos ranuras). Mantener `E` sobre un `EnemyCorpse` abre el menú de equipo (pausa el árbol solo en un jugador); el jugador arrastra una pieza a una ranura compatible y el anfitrión la coloca con `InventorySystem.replace_in_slot()`, devolviendo al cadáver lo que ocupaba la ranura. Nada entra al cofre en misión, un contenedor vacío desaparece y el anfitrión resuelve la petición del cliente.
 - **Diseño final acordado:** al morir, cada instancia intacta de equipo equipado pasa a un pickup del mundo y el cadáver desaparece. El objeto conserva su estado real; una pieza que ocupa varios slots produce un solo pickup. Los pickups permanecen hasta recogerse o terminar la misión. Un enemigo sin equipo recuperable no genera pickups de equipo.
 - Los objetos soltados manualmente por jugadores y los suministros del mapa usan el mismo modelo de instancia, representación y recogida. No se crea una recompensa paralela por enemigo.
 - La rotura destruye inmediatamente cualquier instancia, de jugador o enemigo; no existe después como equipo, material, reparación, drop ni pickup. El código actual aún conserva instancias rotas y debe migrarse.
@@ -1117,7 +1128,7 @@ Los especiales aparecen en rutas o encuentros clave para incentivar el juego coo
 
 - **Trasgo con cuerno (`horde-puller`):** al detectar al grupo, sopla el cuerno para atraer una horda y abrir presión por otros flancos. El sonido advierte del peligro; el equipo puede intentar interrumpirlo antes de que complete la llamada.
 - **Trasgo domador de bestias (`grabber`, propuesta):** captura, inmoviliza o arrastra a un jugador y trata de separarlo del grupo. Los aliados deben liberarlo; el agarrón necesita anticipación y una oportunidad clara de rescate.
-- **Animal cazador (`hunter`, propuesta):** el lobo u otra bestia leal a los trasgos caza a integrantes separados del equipo. Prioriza el aislamiento y el rescate cooperativo, pero no persigue indefinidamente a un jugador sin posibilidad de respuesta. El papel del domador frente a este cazador (mismo rol amplio o roles distintos) sigue por definir.
+- **Animal entrenado: Lobo (`hunter`):** se abalanza sobre un jugador y lo desgarra mientras lo mantiene inmovilizado. El daño continúa hasta que un aliado lo empuja con bloqueo+ataque o mata al lobo; si no intervienen, la víctima puede morir por daño/sangrado. El empujón es un cono frontal definido por el arma, con alcance común provisional, apertura mayor con escudo, desplazamiento/aturdimiento sin daño y cooldown propio. En cooperativo el controlador es la IA; el futuro controlador humano utilizará los mismos ataques (normal con clic derecho y pounce con clic izquierdo). La cadencia, señales y balance del pounce siguen pendientes.
 - **Incendiario (`fire-lighter / igniter`):** rol posible para un trasgo con antorcha/brea o para una criatura que escupe fuego. Obliga al equipo a abandonar una zona segura o reposicionarse; el fuego debe tener señales y rutas de salida legibles.
 - **Disruptor (`disruptor`):** enemigo especializado en cortar una ruta, bloquear una puerta o interferir con un objetivo/evacuación. Es un rol funcional aún sin criatura asignada; puede usarse en encuentros donde el objetivo necesite presión específica.
 - **Dragón joven (`Tank`):** especial de amenaza pesada disponible durante la campaña y también como aparición guionizada en el Climax. No es un jefe. Puede golpear cuerpo a cuerpo, lanzar fuego y dar un gran salto para cerrar distancia; sus ataques se telegráfian y ofrecen ventanas para esquivar, interrumpir o reposicionarse.
@@ -1363,7 +1374,7 @@ Los bots leen el equipo guardado del perfil que el lobby les asigna y, si aún n
 
 ## Pausa durante Gameplay
 
-`ui_cancel`/Escape alterna una pausa de partida y un overlay de HUD con `Continuar`, `Reintentar misión` y `Volver al lobby`. La pausa detiene gameplay, IA y física; el HUD permanece en procesamiento siempre activo para recibir Escape y operar los botones. El menú no debe reemplazar ni abrirse sobre el panel de resultado. Validar Escape, foco de teclado, reanudar y ambas transiciones de escena durante una partida real.
+`ui_cancel`/Escape alterna una pausa de partida y un overlay de HUD con `Continuar`, `Reintentar misión` y `Volver al lobby`. En un jugador la pausa detiene gameplay, IA y física; en red ningún menú pausa el árbol: el menú de pausa y el de botín solo bloquean la entrada del jugador local (`Game.pause_menu_open`, `Game.inventory_open`) y el anfitrión sigue simulando el mundo. El HUD permanece en procesamiento siempre activo para recibir Escape y operar los botones. El menú no debe reemplazar ni abrirse sobre el panel de resultado. Validar Escape, foco de teclado, reanudar y ambas transiciones de escena durante una partida real.
 
 ## Habilidades y árbol de talentos
 

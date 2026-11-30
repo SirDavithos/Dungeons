@@ -1,5 +1,8 @@
 extends "res://scripts/Gameplay/Game.gd"
 
+var gharok_wolf_spawned: bool = false
+var gharok_wolf: CharacterBody3D
+
 func _ready() -> void:
 	current_mission_id = "gharok"
 	current_mission_name = "Minas de Gharok"
@@ -16,6 +19,8 @@ func _ready() -> void:
 func _start_wave() -> void:
 	if not _simulates_enemies():
 		return
+	gharok_wolf_spawned = false
+	gharok_wolf = null
 	for enemy in enemies:
 		if enemy != null and is_instance_valid(enemy):
 			enemy.queue_free()
@@ -34,3 +39,22 @@ func _start_wave() -> void:
 	if objective_label != null:
 		objective_label.text = tr("UI_GHAROK_REACH_FINAL_ROOM")
 	goal_reached = false
+
+func _check_mission_end() -> void:
+	if not gharok_wolf_spawned and _all_level_enemies_defeated():
+		var spawn_marker := get_node("GharokWolfSpawn") as Marker3D
+		gharok_wolf = _spawn_enemy("goblin_trained_wolf", enemies.size(), spawn_marker.position)
+		if gharok_wolf != null:
+			enemies.append(gharok_wolf)
+			gharok_wolf_spawned = true
+	if gharok_wolf != null and is_instance_valid(gharok_wolf) and bool(gharok_wolf.get_meta("alive", false)):
+		return
+	super._check_mission_end()
+
+func _all_level_enemies_defeated() -> bool:
+	if enemies.is_empty():
+		return false
+	for enemy in enemies:
+		if enemy != null and is_instance_valid(enemy) and bool(enemy.get_meta("alive", false)):
+			return false
+	return true

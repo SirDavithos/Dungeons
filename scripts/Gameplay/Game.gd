@@ -7,6 +7,7 @@ const CampaignCatalogSystem = preload("res://scripts/Campaign/CampaignCatalog.gd
 const GameEnemySystemScript = preload("res://scripts/Gameplay/Enemies/GameEnemySystem.gd")
 const EnemyCatalogScript = preload("res://scripts/Gameplay/Enemies/EnemyCatalog.gd")
 const EnemyCorpseScript = preload("res://scripts/Gameplay/Enemies/EnemyCorpse.gd")
+const GroundWeaponScript = preload("res://scripts/Gameplay/Items/GroundWeapon.gd")
 const MissionFlowScript = preload("res://scripts/Gameplay/Missions/MissionFlow.gd")
 const GameVisualsScript = preload("res://scripts/Gameplay/Systems/GameVisuals.gd")
 const DamageTypeCatalog = preload("res://scripts/Gameplay/Combat/DamageTypeCatalog.gd")
@@ -66,6 +67,8 @@ const ATTACK_NOISE_RADIUS: float = 12.0
 # El MTU de ENet es de 1392 bytes: los paquetes mayores se fragmentan y pierden
 # información, así que las instantáneas (enemigos y party) van por trozos.
 const NETWORK_SNAPSHOT_CHUNK_BYTES: int = 1000
+const NETWORK_INVENTORY_CHUNK_BYTES: int = 800
+const NETWORK_INVENTORY_MAX_CHUNKS: int = 256
 # Margen para detectar que el contador de lotes del anfitrión se reinició.
 const SNAPSHOT_BATCH_RESET_THRESHOLD: int = 1000
 const INVENTORY_SCENE_PATH: String = "res://scenes/Gameplay/Inventory.tscn"
@@ -79,6 +82,13 @@ var player: CharacterBody3D
 var enemies: Array[CharacterBody3D] = []
 var allied_bots: Array[CharacterBody3D] = []
 var remote_players: Dictionary = {}
+var remote_inventories: Dictionary = {}
+var network_inventory_receive_states: Dictionary = {}
+var network_inventory_transfer_id: int = 0
+var network_authoritative_inventory_transfer_id: int = 0
+var network_inventory_retry_timer: float = 0.0
+var network_inventory_ready: bool = false
+var applying_network_inventory_state: bool = false
 var bot_replicas: Dictionary = {}
 var network_player_sync_timer: float = 0.0
 # Canal aparte para el estado de la party (salud, derribado/crítico/muerto y
@@ -96,6 +106,8 @@ var network_snapshot_chunks: Dictionary = {}
 var network_snapshot_seen: Dictionary = {}
 # Última petición de daño aceptada por peer, para limitar la cadencia.
 var network_attack_times: Dictionary = {}
+var network_push_times: Dictionary = {}
+var network_parry_times: Dictionary = {}
 var last_session_state: Dictionary = {}
 var network_session_state_timer: float = 0.0
 var player_health: float = 100.0
@@ -111,6 +123,7 @@ var player_attack_power: float = 5.0
 var player_move_speed: float = 5.5
 var player_talent_bonuses: Dictionary = {}
 var player_attack_cooldown: float = 0.0
+var player_push_cooldown: float = 0.0
 var boss_attack_timer: float = 0.0
 var player_parry_timer: float = 0.0
 var enemy_stagger_timer: float = 0.0
@@ -164,7 +177,10 @@ var bandage_target: CharacterBody3D
 var interaction_target: Node3D
 var interaction_progress: float = 0.0
 var interaction_wait_for_release: bool = false
-var corpse_sequence: int = 0
+var loot_sequence: int = 0
+## Contenedor del mundo cuyo botín está abierto en el menú de equipo.
+var loot_container: Node3D = null
+var loot_items: Array[ItemInstance] = []
 var temporary_power_bonus: float = 0.0
 var temporary_speed_bonus: float = 0.0
 var temporary_buff_time: float = 0.0
@@ -176,7 +192,11 @@ var death_cam_target: CharacterBody3D
 var wall_occlusion: GameWallOcclusion = GameWallOcclusion.new()
 var health_orb_system: GameHealthOrbs = GameHealthOrbs.new()
 var inventory_overlay: CanvasLayer
+var inventory_overlay_screen: Control
 var inventory_open: bool = false
+## Menú de pausa abierto. En red no pausa el árbol, solo bloquea la entrada
+## del jugador local; el anfitrión sigue simulando el mundo.
+var pause_menu_open: bool = false
 var inventory_reopen_guard_until: int = 0
 
 func _ready() -> void:
@@ -293,7 +313,9 @@ func _simulates_enemies() -> bool:
 	return not _is_network_game() or _is_network_server()
 
 func _process(delta: float) -> void:
-	if inventory_open:
+	# En red ningún menú pausa: el anfitrión debe seguir simulando el mundo
+	# aunque el menú de botín o el de pausa estén abiertos.
+	if inventory_open and not _is_network_game():
 		return
 	# Durante un cambio de escena el nivel puede recibir un último fotograma
 	# fuera del árbol. El jugador y su mundo ya no son válidos: no simular.
@@ -301,20 +323,25 @@ func _process(delta: float) -> void:
 		return
 
 	_update_network_player_sync(delta)
+	_update_network_inventory_sync(delta)
 	_update_temporary_buffs(delta)
-	_update_player_resources(delta)
+	if _simulates_enemies():
+		_update_player_resources(delta)
 	_update_all_status_effects(delta)
 	player_attack_cooldown = max(0.0, player_attack_cooldown - delta)
+	player_push_cooldown = maxf(0.0, player_push_cooldown - delta)
 	player_parry_timer = max(0.0, player_parry_timer - delta)
 	enemy_stagger_timer = max(0.0, enemy_stagger_timer - delta)
 	for ally in allied_bots:
 		if ally != null and is_instance_valid(ally):
 			var ally_cooldown = float(ally.get_meta("attack_cooldown", 0.0))
 			ally.set_meta("attack_cooldown", max(0.0, ally_cooldown - delta))
-			if not ally.get_meta("network_player", false) and not ally.get_meta("bot_replica", false):
+			if _simulates_enemies() and not ally.get_meta("bot_replica", false):
 				_update_actor_resources(ally, delta)
 			if ally.has_meta("blocking"):
 				ally.set_meta("blocking", bool(ally.get_meta("blocking", false)))
+			var parry_timer := maxf(0.0, float(ally.get_meta("parry_timer", 0.0)) - delta)
+			ally.set_meta("parry_timer", parry_timer)
 
 	if _simulates_enemies():
 		_update_party_bleed(delta)
@@ -386,6 +413,11 @@ func _update_actor_resources(actor: CharacterBody3D, delta: float) -> void:
 	var max_mana := float(actor.get_meta("max_mana", 0.0))
 	if mana_delay <= 0.0 and mana < max_mana:
 		actor.set_meta("mana", minf(max_mana, mana + MANA_REGEN_PER_SECOND * delta))
+	var buff_time := maxf(0.0, float(actor.get_meta("temporary_buff_time", 0.0)) - delta)
+	actor.set_meta("temporary_buff_time", buff_time)
+	if buff_time <= 0.0:
+		actor.set_meta("temporary_power_bonus", 0.0)
+		actor.set_meta("temporary_speed_bonus", 0.0)
 	var energy_delay := maxf(0.0, float(actor.get_meta("energy_regen_delay", 0.0)) - delta)
 	actor.set_meta("energy_regen_delay", energy_delay)
 	var energy := float(actor.get_meta("energy", 0.0))
@@ -527,6 +559,16 @@ func _get_total_waves_for_mission() -> int:
 func _handle_player_input(delta: float) -> void:
 	if not is_inside_tree() or player == null or not is_instance_valid(player) or not player.is_inside_tree():
 		return
+	if inventory_open or pause_menu_open:
+		# El menú no pausa en red: el jugador sigue cayendo pero no se mueve,
+		# no gira hacia el ratón ni ataca.
+		player.velocity.x = 0.0
+		player.velocity.z = 0.0
+		player.velocity.y -= 18.0 * delta
+		if player.is_on_floor() and player.velocity.y < 0.0:
+			player.velocity.y = 0.0
+		player.move_and_slide()
+		return
 	if _is_dev_console_open():
 		# La consola captura el teclado: el jugador no debe moverse ni atacar.
 		player.velocity.x = 0.0
@@ -544,19 +586,28 @@ func _handle_player_input(delta: float) -> void:
 			player.velocity.y = 0.0
 		player.move_and_slide()
 		return
+	if player.get_meta("pounced", false):
+		player.velocity.x = 0.0
+		player.velocity.z = 0.0
+		player.velocity.y -= 18.0 * delta
+		if player.is_on_floor() and player.velocity.y < 0.0:
+			player.velocity.y = 0.0
+		player.move_and_slide()
+		return
 	_update_player_facing()
 	_handle_quick_inventory_input()
-	if inventory_open:
+	var push_requested := Input.is_action_pressed("defend_parry") and Input.is_action_just_pressed("attack_primary")
+	if push_requested:
+		_perform_push()
+	elif _handle_bandage_input(delta):
 		return
-	if _handle_bandage_input(delta):
-		return
-	if _handle_interaction_input(delta):
+	if not push_requested and _handle_interaction_input(delta):
 		player.velocity = Vector3.ZERO
 		player.move_and_slide()
 		return
-	if Input.is_action_just_pressed("attack_primary"):
+	if Input.is_action_just_pressed("attack_primary") and not push_requested:
 		_perform_attack()
-	if Input.is_action_just_pressed("defend_parry"):
+	if Input.is_action_just_pressed("defend_parry") and not push_requested:
 		_start_parry()
 	if Input.is_action_just_pressed("jump") and player.is_on_floor():
 		player.velocity.y = CHARACTER_JUMP_SPEED
@@ -572,8 +623,12 @@ func _handle_player_input(delta: float) -> void:
 	if player.is_on_floor() and player.velocity.y < 0.0:
 		player.velocity.y = 0.0
 
-	var move_input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var direction = Vector3(move_input.x, 0.0, move_input.y)
+	var move_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	# WASD relativo a la cámara isométrica: W avanza hacia arriba en pantalla.
+	var camera_basis := camera_3d.global_transform.basis
+	var camera_right := Vector3(camera_basis.x.x, 0.0, camera_basis.x.z).normalized()
+	var camera_forward := Vector3(-camera_basis.z.x, 0.0, -camera_basis.z.z).normalized()
+	var direction := (camera_right * move_input.x - camera_forward * move_input.y).normalized()
 	var active_speed = (player_move_speed + temporary_speed_bonus) * (0.55 if player_blocking else 1.0)
 	if direction.length() > 0.01:
 		player.velocity.x = direction.x * active_speed
@@ -612,8 +667,13 @@ func _handle_bandage_input(delta: float) -> bool:
 	_set_action_progress("UI_ACTION_USING_BANDAGE", bandage_progress / use_time)
 	if bandage_progress >= use_time:
 		var heal_amount := effect.heal if effect != null and effect.heal > 0.0 else 40.0
-		_heal_party_member(target, heal_amount)
-		_consume_quick_item(bandage)
+		if _is_network_game() and not _is_network_server():
+			var target_uid := _party_member_uid(target)
+			if not target_uid.is_empty():
+				_request_bandage_use.rpc_id(1, target_uid)
+		else:
+			_heal_party_member(target, heal_amount)
+			_consume_quick_item(bandage)
 		status_label.text = tr("UI_BANDAGE_COMPLETED")
 		_reset_bandage_progress()
 	return true
@@ -810,6 +870,8 @@ func _update_temporary_buffs(delta: float) -> void:
 		temporary_speed_bonus = 0.0
 
 func _consume_quick_item(item: ItemInstance) -> void:
+	if _is_network_game() and not _is_network_server():
+		return
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller != null:
 		controller.get_inventory_system().consume_pouch_item(item)
@@ -830,7 +892,7 @@ func _handle_quick_inventory_input() -> void:
 # El inventario se abre encima del nivel y lo pausa. Cambiar de escena desde
 # `_process` dejaba al nivel procesando fuera del árbol y además perdía la
 # partida al volver. La pantalla comparte el mismo `Inventory.tscn` del lobby.
-func _open_inventory_overlay() -> void:
+func _open_inventory_overlay(loot: Array[ItemInstance] = [], on_pick: Callable = Callable()) -> void:
 	if inventory_open or not is_inside_tree():
 		return
 	if Time.get_ticks_msec() < inventory_reopen_guard_until:
@@ -843,7 +905,7 @@ func _open_inventory_overlay() -> void:
 	if overlay == null:
 		return
 	if overlay.has_method("setup_gameplay_overlay"):
-		overlay.call("setup_gameplay_overlay", Callable(self, "_close_inventory_overlay"))
+		overlay.call("setup_gameplay_overlay", Callable(self, "_close_inventory_overlay"), loot, on_pick)
 	var layer := CanvasLayer.new()
 	layer.name = "InventoryOverlay"
 	layer.layer = 120
@@ -851,19 +913,25 @@ func _open_inventory_overlay() -> void:
 	layer.add_child(overlay)
 	add_child(layer)
 	inventory_overlay = layer
+	inventory_overlay_screen = overlay as Control
 	inventory_open = true
-	var tree := get_tree()
-	if tree != null:
-		tree.paused = true
+	# En red no se pausa el árbol: el resto de jugadores sigue jugando.
+	if not _is_network_game():
+		var tree := get_tree()
+		if tree != null:
+			tree.paused = true
 
 func _close_inventory_overlay() -> void:
 	if not inventory_open:
 		return
 	inventory_open = false
+	loot_container = null
+	loot_items.clear()
 	inventory_reopen_guard_until = Time.get_ticks_msec() + INVENTORY_REOPEN_GUARD_MS
 	if inventory_overlay != null and is_instance_valid(inventory_overlay):
 		inventory_overlay.queue_free()
 	inventory_overlay = null
+	inventory_overlay_screen = null
 	var tree := get_tree()
 	if tree != null:
 		tree.paused = false
@@ -871,15 +939,18 @@ func _close_inventory_overlay() -> void:
 
 func _exit_tree() -> void:
 	inventory_open = false
+	loot_container = null
+	loot_items.clear()
 	if inventory_overlay != null and is_instance_valid(inventory_overlay):
 		inventory_overlay.queue_free()
 	inventory_overlay = null
+	inventory_overlay_screen = null
 	var tree := get_tree()
 	if tree != null:
 		tree.paused = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if inventory_open or _is_dev_console_open():
+	if inventory_open or pause_menu_open or _is_dev_console_open():
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -1047,6 +1118,46 @@ func _apply_melee_swing(source: CharacterBody3D, aim_direction: Vector3, damage:
 			_kill_enemy(target, true)
 	return hits
 
+func _execute_player_push(source: CharacterBody3D, aim_direction: Vector3, settings: Dictionary) -> void:
+	if source == null or not is_instance_valid(source) or not _simulates_enemies():
+		return
+	var affected := 0
+	var rescued := 0
+	var targets: Array = enemies.duplicate()
+	if boss_enemy != null and is_instance_valid(boss_enemy) and not targets.has(boss_enemy):
+		targets.append(boss_enemy)
+	for enemy in targets:
+		if enemy == null or not is_instance_valid(enemy) or not bool(enemy.get_meta("alive", false)):
+			continue
+		if not _is_in_melee_cone(
+			source.global_position,
+			enemy.global_position,
+			aim_direction,
+			float(settings["range"]),
+			float(settings["arc"])
+		):
+			continue
+		var was_pouncing := not str(enemy.get_meta("pounce_state", "")).is_empty()
+		var knockback_direction: Vector3 = enemy.global_position - source.global_position
+		knockback_direction.y = 0.0
+		enemy_system.apply_push(
+			enemy,
+			knockback_direction,
+			float(settings["knockback"]),
+			float(settings["stagger"])
+		)
+		affected += 1
+		if was_pouncing:
+			rescued += 1
+	if status_label == null:
+		return
+	if rescued > 0:
+		status_label.text = tr("UI_WOLF_RESCUED")
+	elif affected > 0:
+		status_label.text = tr("UI_PUSH_USED") % affected
+	else:
+		status_label.text = tr("UI_PUSH_MISS")
+
 ## Dirección desde la que llega el golpe, medida contra la cara de quien lo
 ## recibe: "Trasero" es un golpe por la espalda. No sirve la cara del atacante,
 ## porque el ratón la fija en el objetivo y todo saldría frontal.
@@ -1096,6 +1207,44 @@ func _show_hit_indicator(enemy: CharacterBody3D, direction_name: String, damage:
 		hit_indicator.visible = false
 	)
 
+func _perform_push() -> void:
+	if player_push_cooldown > 0.0 or victory or defeat:
+		return
+	if player_guard_broken:
+		status_label.text = tr("UI_GUARD_BROKEN")
+		return
+	var weapon := _get_active_weapon()
+	var shield := _get_equipped_shield()
+	var settings := _push_settings(weapon, shield)
+	var aim_direction := _get_mouse_world_direction()
+	if aim_direction.length_squared() < 0.0001:
+		aim_direction = -player.global_transform.basis.z
+	aim_direction.y = 0.0
+	aim_direction = aim_direction.normalized()
+	player_push_cooldown = float(settings["cooldown"])
+	if _simulates_enemies():
+		_execute_player_push(player, aim_direction, settings)
+	else:
+		_request_player_push.rpc_id(1, aim_direction, _active_weapon_slot_group())
+
+func _push_settings(weapon: ItemInstance, shield: ItemInstance) -> Dictionary:
+	var source := weapon if weapon != null else shield
+	if source == null:
+		return {
+			"range": 2.8,
+			"arc": 90.0,
+			"cooldown": 1.2,
+			"knockback": 6.0,
+			"stagger": 0.55,
+		}
+	return {
+		"range": source.get_push_range(),
+		"arc": shield.get_push_arc() if shield != null else source.get_push_arc(),
+		"cooldown": source.get_push_cooldown(),
+		"knockback": source.get_push_knockback(),
+		"stagger": source.get_push_stagger_duration(),
+	}
+
 func _perform_attack() -> void:
 	if player_attack_cooldown > 0.0 or victory or defeat:
 		return
@@ -1140,12 +1289,15 @@ func _perform_attack() -> void:
 		damage_pct = float(player_talent_bonuses.get("melee_damage_pct", 0.0))
 	damage *= 1.0 + damage_pct / 100.0
 	var attack_speed := active_weapon.get_attack_speed()
-	if is_bow:
-		active_weapon.consume_ammo()
-	if mana_cost > 0.0:
-		player_mana = maxf(0.0, player_mana - mana_cost)
-		_notify_actor_resource_spent(player, "mana")
-	_degrade_item(active_weapon)
+	# El cliente predice la visual, pero solo el anfitrión consume estado mutable.
+	var local_player_is_authority := not _is_network_game() or _is_network_server()
+	if local_player_is_authority:
+		if is_bow:
+			active_weapon.consume_ammo()
+		if mana_cost > 0.0:
+			player_mana = maxf(0.0, player_mana - mana_cost)
+			_notify_actor_resource_spent(player, "mana")
+		_degrade_item(active_weapon)
 	var attack_color: Color = active_weapon.get_icon_color() if is_ranged else Color.WHITE
 	var weapon_type_id := active_weapon.get_damage_type_id()
 	if is_magic_ranged:
@@ -1167,7 +1319,7 @@ func _perform_attack() -> void:
 		else:
 			# El cliente ve su proyectil al instante; el anfitrión simula el real.
 			_spawn_projectile(player, endpoint, attack_color, projectile_speed, attack_range)
-			_request_ranged_shot.rpc_id(1, aim_direction, damage, projectile_speed, attack_range, attack_color, weapon_type_id)
+			_request_ranged_shot.rpc_id(1, aim_direction, _active_weapon_slot_group())
 	else:
 		var attack_arc := active_weapon.get_attack_arc()
 		var max_targets := active_weapon.get_max_targets()
@@ -1178,7 +1330,7 @@ func _perform_attack() -> void:
 			# El cliente solo predice a quién alcanza para el mensaje; el daño
 			# lo aplica el anfitrión, dueño de los enemigos y de la party.
 			hits = _melee_targets(player, aim_direction, attack_range, attack_arc, max_targets)
-			_request_melee_swing.rpc_id(1, aim_direction, damage, attack_range, attack_arc, max_targets, weapon_type_id)
+			_request_melee_swing.rpc_id(1, aim_direction, _active_weapon_slot_group())
 		if hits.is_empty():
 			status_label.text = tr("UI_MELEE_MISS")
 		elif hits.size() == 1:
@@ -1291,14 +1443,25 @@ func _kill_enemy(target: CharacterBody3D, defeated_by_player: bool) -> void:
 	# Dos impactos en el mismo tick no deben contar la baja dos veces.
 	if not target.get_meta("alive", true):
 		return
+	if enemy_system != null:
+		enemy_system.interrupt_pounce(target)
 	var corpse_position := target.global_position
 	var corpse_color: Color = target.get_meta("body_color", Color(0.4, 0.5, 0.3))
-	var corpse_items: Array[ItemInstance] = []
 	var equipped_value = target.get_meta("enemy_equipped", {})
-	if equipped_value is Dictionary:
-		for item in equipped_value.values():
-			if item is ItemInstance:
-				corpse_items.append(item as ItemInstance)
+	var equipped: Dictionary = equipped_value if equipped_value is Dictionary else {}
+	# Toda arma o escudo cae al suelo; el cadáver conserva solo la ropa y el
+	# equipo. Un arma de dos huecos ocupa dos ranuras con la misma instancia y
+	# cae una sola vez.
+	var dropped_items: Array[ItemInstance] = []
+	var corpse_items: Array[ItemInstance] = []
+	for slot_name in equipped:
+		var item := equipped[slot_name] as ItemInstance
+		if item == null or dropped_items.has(item) or corpse_items.has(item):
+			continue
+		if str(slot_name).begins_with("weapon"):
+			dropped_items.append(item)
+		else:
+			corpse_items.append(item)
 	target.set_meta("alive", false)
 	target.visible = false
 	target.position.y = -100.0
@@ -1312,79 +1475,175 @@ func _kill_enemy(target: CharacterBody3D, defeated_by_player: bool) -> void:
 		# El jefe queda derrotado de forma permanente, incluso si luego
 		# su cuerpo cae al vacío o lo remata un aliado.
 		_mark_boss_defeated(target)
+	for index in range(dropped_items.size()):
+		_spawn_ground_weapon(corpse_position, dropped_items[index], index)
 	if not corpse_items.is_empty():
 		_spawn_corpse(corpse_position, corpse_color, corpse_items)
 
-## Crea el cadáver en el anfitrión y replica solo el visual a los clientes.
+## Crea el cadáver en el anfitrión y replica a los clientes solo los ids.
 func _spawn_corpse(spawn_position: Vector3, color: Color, items: Array[ItemInstance]) -> void:
-	corpse_sequence += 1
+	loot_sequence += 1
 	var corpse := EnemyCorpseScript.new()
-	corpse.corpse_id = corpse_sequence
+	corpse.loot_id = loot_sequence
 	corpse.items = items
+	for item in items:
+		corpse.display_ids.append(item.definition_id)
 	corpse.setup(color)
 	corpse.position = Vector3(spawn_position.x, maxf(0.2, spawn_position.y - 1.0), spawn_position.z)
 	add_child(corpse)
 	if _is_network_game() and _is_network_server():
-		_spawn_corpse_visual.rpc(corpse.corpse_id, corpse.global_position, color)
+		_spawn_corpse_visual.rpc(corpse.loot_id, corpse.global_position, color, corpse.display_ids)
 
-## Saca del cadáver lo que cabe en el peso libre. Los objetos que no caben se
-## quedan en el cadáver para otro jugador o para más adelante.
-func _take_loot(corpse: EnemyCorpse, free_weight: float) -> Array[ItemInstance]:
-	var taken: Array[ItemInstance] = []
-	if corpse == null or not is_instance_valid(corpse):
-		return taken
-	var remaining: Array[ItemInstance] = []
-	var used := 0.0
-	for item in corpse.items:
-		if item != null and used + item.get_weight() <= free_weight:
-			taken.append(item)
-			used += item.get_weight()
-		else:
-			remaining.append(item)
-	corpse.items = remaining
-	return taken
-
-## Saqueo local en el anfitrión o en partida individual; en un cliente solo
-## envía la petición, porque el botín y el cofre viven en máquinas distintas.
+## Abre el menú de equipo con el botín de un contenedor del mundo. Nada pasa al
+## cofre en partida: el jugador arrastra el objeto a una ranura y lo sustituido
+## vuelve al mismo contenedor.
 func _loot_corpse(corpse: EnemyCorpse, _actor: CharacterBody3D) -> void:
-	if corpse == null or not is_instance_valid(corpse):
+	_open_loot_overlay(corpse)
+
+func _open_loot_overlay(container: Node3D) -> void:
+	if container == null or not is_instance_valid(container) or inventory_open:
 		return
+	var items := _container_loot_items(container)
+	if items.is_empty():
+		return
+	loot_container = container
+	loot_items = items
+	_open_inventory_overlay(items, Callable(self, "_pick_loot"))
+
+## Botín del cadáver para el menú: instancias reales en el anfitrión e
+## instancias de solo lectura en el cliente, que solo conoce los ids. El arma
+## caída no abre menú: se cambia sola al mantener `E`.
+func _container_loot_items(container: Node3D) -> Array[ItemInstance]:
+	var items: Array[ItemInstance] = []
+	if container is EnemyCorpse:
+		var corpse := container as EnemyCorpse
+		if not corpse.items.is_empty():
+			# Copia: el menú no debe compartir el array autoritativo del cadáver.
+			for item in corpse.items:
+				items.append(item)
+			return items
+		return _display_instances(corpse.display_ids)
+	return items
+
+func _display_instances(item_ids: PackedStringArray) -> Array[ItemInstance]:
+	var items: Array[ItemInstance] = []
+	for item_id in item_ids:
+		var item := ItemCatalog.create_instance(item_id)
+		if item != null:
+			items.append(item)
+	return items
+
+## El jugador soltó un objeto del botín en una ranura.
+func _pick_loot(slot_name: String, item_index: int) -> void:
+	if item_index < 0 or item_index >= loot_items.size() or loot_container == null:
+		return
+	var item_id := loot_items[item_index].definition_id
 	if _is_network_game() and not _is_network_server():
-		_request_loot.rpc_id(1, corpse.corpse_id, maxf(0.0, _local_free_chest_weight() - 0.001))
+		_request_loot_swap.rpc_id(1, loot_container.loot_id, item_id, slot_name)
 		return
 	var system := _local_inventory_system()
 	if system == null:
 		return
-	var taken := _take_loot(corpse, maxf(0.0, system.chest_weight_limit - system.get_chest_weight()))
-	var added := 0
-	for item in taken:
-		if system.add_to_chest(item):
-			added += 1
-		else:
-			# No se pierde nada: lo que no entra vuelve al cadáver.
-			corpse.items.append(item)
-	if added > 0:
-		if status_label != null:
-			status_label.text = tr("UI_LOOT_RECEIVED") % added
+	if _swap_loot_into_slot(loot_container, system, item_id, slot_name):
 		_notify_inventory_changed()
-	elif status_label != null:
-		status_label.text = tr("UI_CHEST_FULL")
-	if corpse.items.is_empty():
-		_remove_corpse(corpse)
+	_refresh_loot_overlay()
 
-func _remove_corpse(corpse: EnemyCorpse) -> void:
-	if corpse == null or not is_instance_valid(corpse):
-		return
-	var corpse_id := corpse.corpse_id
-	corpse.queue_free()
-	if _is_network_game() and _is_network_server():
-		_remove_corpse_visual.rpc(corpse_id)
+## Mueve un objeto del contenedor a la ranura pedida y devuelve al contenedor
+## lo que ocupaba. Sin objeto o sin encaje no cambia nada.
+func _swap_loot_into_slot(container: Node3D, system: InventorySystem, item_id: String, slot_name: String) -> bool:
+	var item := _take_container_item(container, item_id)
+	if item == null:
+		return false
+	var removed: Variant = system.replace_in_slot(item, slot_name)
+	if removed == null:
+		_add_container_items(container, [item])
+		return false
+	_add_container_items(container, removed)
+	_refresh_container(container)
+	return true
 
-func _find_corpse(corpse_id: int) -> EnemyCorpse:
-	for node in get_tree().get_nodes_in_group("enemy_corpses"):
-		if node is EnemyCorpse and (node as EnemyCorpse).corpse_id == corpse_id:
-			return node as EnemyCorpse
+func _take_container_item(container: Node3D, item_id: String) -> ItemInstance:
+	if container is GroundWeapon:
+		var ground := container as GroundWeapon
+		if ground.item != null and ground.item.definition_id == item_id:
+			var taken := ground.item
+			ground.item = null
+			return taken
+		return null
+	if container is EnemyCorpse:
+		var corpse := container as EnemyCorpse
+		for index in range(corpse.items.size()):
+			if corpse.items[index].definition_id == item_id:
+				var taken := corpse.items[index]
+				corpse.items.remove_at(index)
+				return taken
+		return null
 	return null
+
+func _add_container_items(container: Node3D, items: Array) -> void:
+	if items.is_empty():
+		return
+	if container is GroundWeapon:
+		var ground := container as GroundWeapon
+		ground.item = items[0] as ItemInstance
+		return
+	if container is EnemyCorpse:
+		var corpse := container as EnemyCorpse
+		for item in items:
+			if item is ItemInstance:
+				corpse.items.append(item as ItemInstance)
+
+## Recalcula los ids visibles, los replica y retira el contenedor si queda vacío.
+## Los ids salen del estado autoritativo del contenedor, no de lo que mostraba.
+func _refresh_container(container: Node3D) -> void:
+	if container == null or not is_instance_valid(container):
+		return
+	var ids := PackedStringArray()
+	if container is GroundWeapon:
+		var ground := container as GroundWeapon
+		if ground.item != null:
+			ids.append(ground.item.definition_id)
+		ground.display_ids = ids
+		ground.set_display_items(ids)
+	elif container is EnemyCorpse:
+		var corpse := container as EnemyCorpse
+		for item in corpse.items:
+			ids.append(item.definition_id)
+		corpse.display_ids = ids
+	if ids.is_empty():
+		_remove_loot_container(container)
+		return
+	if _is_network_game() and _is_network_server():
+		_sync_container_contents.rpc(container.loot_id, ids)
+
+func _remove_loot_container(container: Node3D) -> void:
+	if container == null or not is_instance_valid(container):
+		return
+	var loot_id: int = container.get("loot_id")
+	container.queue_free()
+	if loot_container == container:
+		_close_inventory_overlay()
+	if _is_network_game() and _is_network_server():
+		_remove_loot_container_visual.rpc(loot_id)
+
+func _find_loot_container(loot_id: int) -> Node3D:
+	for node in get_tree().get_nodes_in_group("loot_containers"):
+		if node is Node3D and (node as Node3D).loot_id == loot_id:
+			return node as Node3D
+	return null
+
+## Tras un intercambio, la pantalla abierta muestra lo que queda en el contenedor.
+func _refresh_loot_overlay() -> void:
+	if inventory_overlay_screen == null or not is_instance_valid(inventory_overlay_screen):
+		return
+	if loot_container == null or not is_instance_valid(loot_container):
+		_close_inventory_overlay()
+		return
+	loot_items = _container_loot_items(loot_container)
+	if loot_items.is_empty():
+		_close_inventory_overlay()
+		return
+	inventory_overlay_screen.call("set_pending_items", loot_items)
 
 func _local_inventory_system() -> InventorySystem:
 	var controller = get_node_or_null("/root/InventoryController")
@@ -1392,101 +1651,229 @@ func _local_inventory_system() -> InventorySystem:
 		return null
 	return controller.get_inventory_system()
 
-func _local_free_chest_weight() -> float:
-	var system := _local_inventory_system()
-	if system == null:
-		return 0.0
-	return maxf(0.0, system.chest_weight_limit - system.get_chest_weight())
-
 func _notify_inventory_changed() -> void:
 	var controller = get_node_or_null("/root/InventoryController")
 	if controller != null:
 		controller.notify_inventory_changed()
 
 @rpc("authority", "call_remote", "reliable")
-func _spawn_corpse_visual(corpse_id: int, spawn_position: Vector3, color: Color) -> void:
+func _spawn_corpse_visual(loot_id: int, spawn_position: Vector3, color: Color, item_ids: PackedStringArray) -> void:
 	var api := _network_api()
 	if api == null or api.is_server():
 		return
-	if _find_corpse(corpse_id) != null:
+	if _find_loot_container(loot_id) != null:
 		return
 	var corpse := EnemyCorpseScript.new()
-	corpse.corpse_id = corpse_id
+	corpse.loot_id = loot_id
+	corpse.display_ids = item_ids
 	corpse.setup(color)
 	add_child(corpse)
 	corpse.global_position = spawn_position
 
 @rpc("authority", "call_remote", "reliable")
-func _remove_corpse_visual(corpse_id: int) -> void:
+func _sync_container_contents(loot_id: int, item_ids: PackedStringArray) -> void:
 	var api := _network_api()
 	if api == null or api.is_server():
 		return
-	var corpse := _find_corpse(corpse_id)
-	if corpse != null:
-		corpse.queue_free()
+	var container := _find_loot_container(loot_id)
+	if container == null:
+		return
+	if container is GroundWeapon:
+		var ground := container as GroundWeapon
+		ground.display_ids = item_ids
+		ground.set_display_items(item_ids)
+	else:
+		(container as EnemyCorpse).display_ids = item_ids
+	if loot_container == container:
+		_refresh_loot_overlay()
+
+@rpc("authority", "call_remote", "reliable")
+func _remove_loot_container_visual(loot_id: int) -> void:
+	var api := _network_api()
+	if api == null or api.is_server():
+		return
+	var container := _find_loot_container(loot_id)
+	if container != null:
+		container.queue_free()
 
 @rpc("any_peer", "call_remote", "reliable")
-func _request_loot(corpse_id: int, free_weight: float) -> void:
+func _request_loot_swap(loot_id: int, item_id: String, slot_name: String) -> void:
 	var api := _network_api()
 	if api == null or not api.is_server():
 		return
 	var sender_id := api.get_remote_sender_id()
 	if sender_id <= 1:
 		return
+	var system := remote_inventories.get(sender_id) as InventorySystem
+	if system == null:
+		return
 	var sender_actor := remote_players.get(sender_id) as CharacterBody3D
 	if sender_actor == null or not is_instance_valid(sender_actor) or not sender_actor.is_inside_tree():
 		return
 	if not bool(sender_actor.get_meta("alive", false)) or bool(sender_actor.get_meta("downed", false)) or bool(sender_actor.get_meta("dead", false)):
 		return
-	var corpse := _find_corpse(corpse_id)
-	if corpse == null:
+	if not slot_name in InventorySystem.EQUIPMENT_SLOTS:
 		return
-	if sender_actor.global_position.distance_to(corpse.global_position) > HOLD_INTERACTION_RANGE + 2.0:
+	var container := _find_loot_container(loot_id)
+	if container == null:
 		return
-	var taken := _take_loot(corpse, clampf(free_weight, 0.0, 1000.0))
-	var item_dicts: Array = []
-	for item in taken:
-		item_dicts.append(item.to_save_dict())
-	_receive_loot.rpc_id(sender_id, item_dicts)
-	if corpse.items.is_empty():
-		_remove_corpse(corpse)
+	if sender_actor.global_position.distance_to(container.global_position) > HOLD_INTERACTION_RANGE + 2.0:
+		return
+	if not _swap_loot_into_slot(container, system, item_id, slot_name):
+		_loot_swap_failed.rpc_id(sender_id, "UI_LOOT_SWAP_FAILED")
+		return
+	_update_remote_actor_equipment(sender_actor)
+	_send_authoritative_inventory(sender_id)
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_loot(item_dicts: Array) -> void:
+func _loot_swap_failed(translation_key: String) -> void:
 	var api := _network_api()
 	if api == null or api.is_server():
+		return
+	_show_loot_message(translation_key)
+
+func _show_loot_message(translation_key: String) -> void:
+	if inventory_overlay_screen != null and is_instance_valid(inventory_overlay_screen):
+		inventory_overlay_screen.call("show_message", translation_key)
+	elif status_label != null:
+		status_label.text = tr(translation_key)
+
+## Crea el arma caída en el anfitrión y replica a los clientes solo su id.
+func _spawn_ground_weapon(spawn_position: Vector3, item: ItemInstance, offset_index: int = 0) -> void:
+	if item == null:
+		return
+	loot_sequence += 1
+	var ground := GroundWeaponScript.new()
+	ground.loot_id = loot_sequence
+	ground.item = item
+	ground.display_ids = PackedStringArray([item.definition_id])
+	ground.setup(item.definition_id)
+	var offset := Vector3(0.55 + 0.45 * float(offset_index), 0.0, 0.3 * float(offset_index))
+	ground.position = Vector3(spawn_position.x, maxf(0.2, spawn_position.y - 1.0), spawn_position.z) + offset
+	add_child(ground)
+	if _is_network_game() and _is_network_server():
+		_spawn_ground_weapon_visual.rpc(ground.loot_id, ground.global_position, item.definition_id)
+
+## El arma del suelo se cambia automáticamente: el arma va a la mano principal
+## del set activo y el escudo a la secundaria, para no reemplazar el arma
+## principal. Lo sustituido queda en el mismo montón (o en otro al lado), nunca
+## en el cofre.
+func _take_ground_weapon(ground: GroundWeapon, _actor: CharacterBody3D) -> void:
+	if ground == null or not is_instance_valid(ground):
+		return
+	# En un cliente `ground.item` es null: solo conoce el id.
+	if _is_network_game() and not _is_network_server():
+		_request_ground_weapon_swap.rpc_id(1, ground.loot_id, _active_weapon_slot_group())
+		return
+	if ground.item == null:
 		return
 	var system := _local_inventory_system()
 	if system == null:
 		return
-	var added := 0
-	for entry in item_dicts:
-		if not entry is Dictionary:
-			continue
-		var item := ItemCatalog.instance_from_save_dict(entry as Dictionary)
-		if item != null and system.add_to_chest(item):
-			added += 1
-	if added > 0:
-		if status_label != null:
-			status_label.text = tr("UI_LOOT_RECEIVED") % added
-		_notify_inventory_changed()
-	elif status_label != null:
-		status_label.text = tr("UI_CHEST_FULL")
+	if not _swap_ground_weapon(ground, system):
+		_show_loot_message("UI_WEAPON_SWAP_FAILED")
+
+## Ranura destino del objeto: la secundaria para un escudo, la principal para un
+## arma; si no encaja en el set pedido (el activo por defecto), prueba el otro.
+func _ground_weapon_slot(system: InventorySystem, item: ItemInstance, preferred_set: String = "") -> String:
+	if system == null or item == null:
+		return ""
+	var is_shield := item.get_item_type() == ItemDefinition.TYPE_SHIELD
+	var active := preferred_set if preferred_set in ["weapon_1", "weapon_2"] else _active_weapon_slot_group()
+	var sets := [active, "weapon_2" if active == "weapon_1" else "weapon_1"]
+	for set_group in sets:
+		var slot_name := str(set_group) + ("_2" if is_shield else "_1")
+		if system.can_replace(item, slot_name):
+			return slot_name
+	return ""
+
+## Coloca el objeto del suelo en su ranura y devuelve al montón lo sustituido.
+## Si el objeto ocupaba dos ranuras, el segundo objeto retirado va a otro montón
+## cercano para no perderlo.
+func _swap_ground_weapon(ground: GroundWeapon, system: InventorySystem, preferred_set: String = "") -> bool:
+	if ground == null or not is_instance_valid(ground) or ground.item == null or system == null:
+		return false
+	var item := ground.item
+	var slot_name := _ground_weapon_slot(system, item, preferred_set)
+	if slot_name.is_empty():
+		return false
+	var removed: Variant = system.replace_in_slot(item, slot_name)
+	if removed == null:
+		return false
+	var ground_position := ground.global_position
+	ground.item = null
+	var leftovers: Array = removed
+	if not leftovers.is_empty():
+		ground.item = leftovers[0] as ItemInstance
+		leftovers.remove_at(0)
+	_refresh_container(ground)
+	for index in range(leftovers.size()):
+		_spawn_ground_weapon(ground_position, leftovers[index] as ItemInstance, index + 1)
+	return true
+
+func _get_inventory_weapon_slot(system: InventorySystem, slot_group: String) -> String:
+	if system == null or slot_group not in ["weapon_1", "weapon_2"]:
+		return ""
+	for slot_name in system.equipped.keys():
+		if str(slot_name).begins_with(slot_group) and system.equipped[slot_name] != null:
+			return str(slot_name)
+	return ""
+
+@rpc("authority", "call_remote", "reliable")
+func _spawn_ground_weapon_visual(loot_id: int, spawn_position: Vector3, item_id: String) -> void:
+	var api := _network_api()
+	if api == null or api.is_server():
+		return
+	if _find_loot_container(loot_id) != null:
+		return
+	var ground := GroundWeaponScript.new()
+	ground.loot_id = loot_id
+	ground.display_ids = PackedStringArray([item_id])
+	ground.setup(item_id)
+	add_child(ground)
+	ground.global_position = spawn_position
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_ground_weapon_swap(loot_id: int, set_group: String) -> void:
+	var api := _network_api()
+	if api == null or not api.is_server():
+		return
+	var sender_id := api.get_remote_sender_id()
+	if sender_id <= 1:
+		return
+	var system := remote_inventories.get(sender_id) as InventorySystem
+	if system == null:
+		return
+	var sender_actor := remote_players.get(sender_id) as CharacterBody3D
+	if sender_actor == null or not is_instance_valid(sender_actor) or not sender_actor.is_inside_tree():
+		return
+	if not bool(sender_actor.get_meta("alive", false)) or bool(sender_actor.get_meta("downed", false)) or bool(sender_actor.get_meta("dead", false)):
+		return
+	var ground := _find_loot_container(loot_id) as GroundWeapon
+	if ground == null or ground.item == null:
+		return
+	if sender_actor.global_position.distance_to(ground.global_position) > HOLD_INTERACTION_RANGE + 2.0:
+		return
+	if not _swap_ground_weapon(ground, system, set_group):
+		_loot_swap_failed.rpc_id(sender_id, "UI_WEAPON_SWAP_FAILED")
+		return
+	_update_remote_actor_equipment(sender_actor)
+	_send_authoritative_inventory(sender_id)
 
 func _get_active_weapon() -> ItemInstance:
 	if not is_inside_tree():
 		return null
-	var controller = get_node_or_null("/root/InventoryController")
-	if controller == null:
+	return _get_inventory_weapon(_local_inventory_system(), _active_weapon_slot_group())
+
+func _active_weapon_slot_group() -> String:
+	var category := str(quick_inventory_categories[quick_inventory_category])
+	return category if category in ["weapon_1", "weapon_2"] else "weapon_1"
+
+func _get_inventory_weapon(system: InventorySystem, slot_group: String) -> ItemInstance:
+	var slot_name := _get_inventory_weapon_slot(system, slot_group)
+	if slot_name.is_empty():
 		return null
-	var equipped = controller.get_inventory_system().equipped
-	var category = quick_inventory_categories[quick_inventory_category]
-	if category != "weapon_1" and category != "weapon_2":
-		category = "weapon_1"
-	for slot_name in equipped.keys():
-		if str(slot_name).begins_with(category) and equipped[slot_name] != null:
-			return equipped[slot_name] as ItemInstance
-	return null
+	return system.equipped.get(slot_name) as ItemInstance
 
 func _degrade_equipped_armor() -> void:
 	if not is_inside_tree():
@@ -1514,6 +1901,8 @@ func _start_parry() -> void:
 		return
 	player_parry_timer = 0.18
 	player_blocking = false
+	if _is_network_game() and not _is_network_server():
+		_request_player_parry.rpc_id(1)
 	_update_player_visual_state()
 	status_label.text = tr("UI_PARRY_ACTIVE")
 
@@ -1682,6 +2071,18 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 			target.visible = false
 			target.position.y = -100.0
 
+func _apply_enemy_pounce_damage(enemy: CharacterBody3D, target: CharacterBody3D, damage: float) -> void:
+	if not _simulates_enemies() or enemy == null or target == null:
+		return
+	if not is_instance_valid(enemy) or not is_instance_valid(target):
+		return
+	if not bool(enemy.get_meta("alive", false)) or bool(target.get_meta("dead", false)):
+		return
+	var direction := _relative_hit_direction(enemy, target)
+	_apply_enemy_damage_to_actor(enemy, target, maxf(0.0, damage), direction)
+	if status_label != null:
+		status_label.text = tr("UI_WOLF_PINNING")
+
 ## Dispara el arma a distancia del enemigo. El daño se resuelve al impactar, así
 ## que el jugador puede esquivar la flecha moviéndose.
 func _fire_enemy_projectile(enemy: CharacterBody3D, target: CharacterBody3D) -> void:
@@ -1766,6 +2167,9 @@ func _down_party_member(member: CharacterBody3D) -> void:
 func _kill_party_member(member: CharacterBody3D) -> void:
 	if member == null or not is_instance_valid(member):
 		return
+	var pouncer: CharacterBody3D = (member.get_meta("pounced_by") as CharacterBody3D) if member.has_meta("pounced_by") else null
+	if pouncer != null and is_instance_valid(pouncer) and enemy_system != null:
+		enemy_system.interrupt_pounce(pouncer)
 	if member == player:
 		_start_death_camera(member.position)
 	member.set_meta("downed", false)
@@ -2059,6 +2463,8 @@ func debug_kill_all_enemies() -> int:
 			continue
 		if not bool(enemy.get_meta("alive", false)):
 			continue
+		if enemy_system != null:
+			enemy_system.interrupt_pounce(enemy)
 		enemy.set_meta("alive", false)
 		enemy.visible = false
 		enemy.position.y = -100.0
@@ -2249,6 +2655,8 @@ func _on_inventory_changed() -> void:
 	_update_player_equipment_visuals()
 	_update_weapon_visual()
 	_update_quick_inventory_hud()
+	if not applying_network_inventory_state:
+		_send_inventory_layout_update()
 
 func _update_player_equipment_visuals() -> void:
 	if player == null or not is_instance_valid(player):
@@ -2477,6 +2885,10 @@ func _sync_network_party_players() -> void:
 			allied_bots.erase(remote_actor)
 			remote_actor.queue_free()
 		remote_players.erase(peer_id)
+		remote_inventories.erase(peer_id)
+		network_attack_times.erase(peer_id)
+		network_push_times.erase(peer_id)
+		network_parry_times.erase(peer_id)
 
 func _prune_invalid_allies() -> void:
 	for index in range(allied_bots.size() - 1, -1, -1):
@@ -2499,11 +2911,26 @@ func _spawn_remote_player(peer_id: int, player_info: Dictionary, character_data:
 	remote_actor.set_meta("critical", false)
 	remote_actor.set_meta("dead", false)
 	remote_actor.set_meta("fall_count", 0)
-	remote_actor.set_meta("health", float(character_data.get("max_health", 100.0)))
-	remote_actor.set_meta("max_health", float(character_data.get("max_health", 100.0)))
+	var remote_stats: Dictionary = TalentCatalog.effective_stats(character_data)
+	var remote_talent_bonuses: Dictionary = TalentCatalog.get_bonuses(character_data.get("unlocked_talents", []))
+	var remote_max_health := float(remote_stats.get("max_health", 100.0))
+	remote_actor.set_meta("health", remote_max_health)
+	remote_actor.set_meta("max_health", remote_max_health)
+	remote_actor.set_meta("resistance", float(remote_stats.get("resistance", 0.0)))
+	remote_actor.set_meta("resistances", character_data.get("resistances", {}).duplicate(true))
+	remote_actor.set_meta("attack_power", float(remote_stats.get("power", 10.0)) * 0.2)
+	remote_actor.set_meta("talent_bonuses", remote_talent_bonuses)
+	remote_actor.set_meta("attack_cooldown", 0.0)
+	remote_actor.set_meta("blocking", false)
+	remote_actor.set_meta("parry_timer", 0.0)
+	remote_actor.set_meta("guard_broken", false)
+	remote_actor.set_meta("temporary_power_bonus", 0.0)
+	remote_actor.set_meta("temporary_speed_bonus", 0.0)
+	remote_actor.set_meta("temporary_buff_time", 0.0)
 	var remote_archetype := str(character_data.get("archetype", "físico")).to_lower()
-	var remote_max_mana := float(character_data.get("max_mana", 0.0))
-	var remote_max_energy := float(character_data.get("max_energy", 100.0))
+	remote_actor.set_meta("archetype", remote_archetype)
+	var remote_max_mana := float(remote_stats.get("max_mana", 0.0))
+	var remote_max_energy := float(remote_stats.get("max_energy", 100.0))
 	remote_actor.set_meta("resource_kind", "mana" if remote_archetype in ["mágico", "magical"] else "energy")
 	remote_actor.set_meta("max_mana", remote_max_mana)
 	remote_actor.set_meta("mana", clampf(float(character_data.get("mana", remote_max_mana)), 0.0, remote_max_mana))
@@ -2536,15 +2963,21 @@ func _spawn_remote_player(peer_id: int, player_info: Dictionary, character_data:
 	remote_actor.set_meta("last_safe_position", player.global_position)
 	remote_players[peer_id] = remote_actor
 	allied_bots.append(remote_actor)
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if _is_network_server() and room_manager != null:
+		var saved_inventory: InventorySystem = room_manager.get_authoritative_inventory(peer_id)
+		if saved_inventory != null:
+			remote_inventories[peer_id] = saved_inventory
+	_update_remote_actor_equipment(remote_actor)
 
 # --- Estado autoritativo de la party (anfitrión -> clientes) -----------------
 #
 # El anfitrión simula el combate, así que es la única autoridad sobre la salud y
 # el estado (derribado/crítico/muerto) de todos los miembros: su jugador, sus
-# bots y los avatares de los clientes. Cada entrada del paquete es:
-#   [uid, nombre, salud_max, salud, caídas, flags, x, y, z, yaw, color]
-# donde uid es "peer:<id>" o "bot:<party_slot>" y flags es un bitmask:
-# 1 = derribado, 2 = crítico, 4 = muerto.
+# bots y los avatares de los clientes. Cada entrada incluye identidad, salud,
+# posición, recursos, defensa y buffs; uid es "peer:<id>" o "bot:<party_slot>".
+# flags es un bitmask:
+# 1 = derribado, 2 = crítico, 4 = muerto, 8 = inmovilizado por pounce.
 
 func _party_member_uid(member: CharacterBody3D) -> String:
 	if member == null or not is_instance_valid(member):
@@ -2568,6 +3001,8 @@ func _party_state_flags(member: CharacterBody3D) -> int:
 		flags |= 2
 	if member.get_meta("dead", false):
 		flags |= 4
+	if member.get_meta("pounced", false):
+		flags |= 8
 	return flags
 
 func _local_player_display_name() -> String:
@@ -2607,6 +3042,10 @@ func _party_state_entry(member: CharacterBody3D) -> Array:
 	var member_position := member.global_position
 	var max_health := player_max_health if is_local_player else float(member.get_meta("max_health", 100.0))
 	var health := player_health if is_local_player else float(member.get_meta("health", max_health))
+	var max_mana := player_max_mana if is_local_player else float(member.get_meta("max_mana", 0.0))
+	var mana := player_mana if is_local_player else float(member.get_meta("mana", max_mana))
+	var max_energy := player_max_energy if is_local_player else float(member.get_meta("max_energy", 100.0))
+	var energy := player_energy if is_local_player else float(member.get_meta("energy", max_energy))
 	var body_color: Color = member.get_meta("body_color", Color(0.2, 0.7, 1.0))
 	return [
 		uid,
@@ -2620,6 +3059,16 @@ func _party_state_entry(member: CharacterBody3D) -> Array:
 		member_position.z,
 		member.rotation.y,
 		body_color,
+		max_mana,
+		mana,
+		max_energy,
+		energy,
+		bool(member.get_meta("guard_broken", player_guard_broken if is_local_player else false)),
+		bool(member.get_meta("blocking", player_blocking if is_local_player else false)),
+		float(member.get_meta("parry_timer", player_parry_timer if is_local_player else 0.0)),
+		float(member.get_meta("temporary_power_bonus", temporary_power_bonus if is_local_player else 0.0)),
+		float(member.get_meta("temporary_speed_bonus", temporary_speed_bonus if is_local_player else 0.0)),
+		float(member.get_meta("temporary_buff_time", temporary_buff_time if is_local_player else 0.0)),
 	]
 
 func _send_party_state() -> void:
@@ -2689,6 +3138,16 @@ func _apply_party_state_entry(entry: Variant) -> void:
 	var body_color := Color(0.2, 0.7, 1.0)
 	if values.size() > 10 and typeof(values[10]) == TYPE_COLOR:
 		body_color = values[10]
+	var max_mana := float(values[11]) if values.size() > 11 else 0.0
+	var mana := float(values[12]) if values.size() > 12 else max_mana
+	var max_energy := float(values[13]) if values.size() > 13 else 100.0
+	var energy := float(values[14]) if values.size() > 14 else max_energy
+	var guard_broken := bool(values[15]) if values.size() > 15 else false
+	var blocking := bool(values[16]) if values.size() > 16 else false
+	var parry_timer := float(values[17]) if values.size() > 17 else 0.0
+	var power_bonus := float(values[18]) if values.size() > 18 else 0.0
+	var speed_bonus := float(values[19]) if values.size() > 19 else 0.0
+	var buff_time := float(values[20]) if values.size() > 20 else 0.0
 
 	var is_local_player := uid == "peer:%d" % api.get_unique_id()
 	var actor: CharacterBody3D
@@ -2700,6 +3159,27 @@ func _apply_party_state_entry(entry: Variant) -> void:
 		actor = remote_players.get(int(uid.substr(5))) as CharacterBody3D
 	if actor == null or not is_instance_valid(actor) or not actor.is_inside_tree():
 		return
+	actor.set_meta("max_mana", max_mana)
+	actor.set_meta("mana", clampf(mana, 0.0, max_mana))
+	actor.set_meta("max_energy", max_energy)
+	actor.set_meta("energy", clampf(energy, 0.0, max_energy))
+	actor.set_meta("guard_broken", guard_broken)
+	actor.set_meta("blocking", blocking and not guard_broken)
+	actor.set_meta("parry_timer", maxf(0.0, parry_timer))
+	actor.set_meta("temporary_power_bonus", power_bonus)
+	actor.set_meta("temporary_speed_bonus", speed_bonus)
+	actor.set_meta("temporary_buff_time", maxf(0.0, buff_time))
+	if is_local_player:
+		player_max_mana = max_mana
+		player_mana = clampf(mana, 0.0, max_mana)
+		player_max_energy = max_energy
+		player_energy = clampf(energy, 0.0, max_energy)
+		player_guard_broken = guard_broken
+		player_blocking = blocking and not guard_broken
+		player_parry_timer = maxf(0.0, parry_timer)
+		temporary_power_bonus = power_bonus
+		temporary_speed_bonus = speed_bonus
+		temporary_buff_time = maxf(0.0, buff_time)
 	network_party_seen[uid] = true
 	if not display_name.is_empty():
 		actor.set_meta("display_name", display_name)
@@ -2772,6 +3252,7 @@ func _apply_party_member_state(member: CharacterBody3D, health: float, max_healt
 	var downed := (flags & 1) != 0
 	var critical := (flags & 2) != 0
 	var dead := (flags & 4) != 0
+	var pounced := (flags & 8) != 0
 	var alive := not downed and not dead
 	var applied_max := max_health if max_health > 0.0 else float(member.get_meta("max_health", 100.0))
 	var applied_health := clampf(health, 0.0, maxf(1.0, applied_max))
@@ -2782,6 +3263,9 @@ func _apply_party_member_state(member: CharacterBody3D, health: float, max_healt
 	member.set_meta("critical", critical)
 	member.set_meta("dead", dead)
 	member.set_meta("alive", alive)
+	member.set_meta("pounced", pounced)
+	if pounced:
+		member.velocity = Vector3.ZERO
 	# shortcut: el sangrado no viaja en la instantánea; en clientes la barra del
 	# derribado se queda llena hasta que llega el flag dead.
 	if downed:
@@ -2790,6 +3274,8 @@ func _apply_party_member_state(member: CharacterBody3D, health: float, max_healt
 	if is_local_player:
 		player_max_health = applied_max
 		player_health = applied_health
+		if pounced:
+			player_blocking = false
 		if not alive:
 			player_blocking = false
 			_reset_bandage_progress()
@@ -2879,29 +3365,45 @@ func _heal_party_member(member: CharacterBody3D, amount: float) -> void:
 	if member == null or not is_instance_valid(member) or amount <= 0.0:
 		return
 	if _is_network_game() and not _is_network_server():
-		var uid := _party_member_uid(member)
-		if not uid.is_empty():
-			_request_party_heal.rpc_id(1, uid, amount)
+		push_warning("Clients must request healing through a validated consumable action.")
 		return
 	_apply_party_member_heal(member, amount)
 
 @rpc("any_peer", "call_remote", "reliable")
-func _request_party_heal(uid: String, amount: float) -> void:
+func _request_bandage_use(target_uid: String) -> void:
 	var api := _network_api()
 	if api == null or not api.is_server() or not _is_network_game():
 		return
-	var applied := clampf(amount, 0.0, 200.0)
-	if applied <= 0.0:
+	var peer_id := api.get_remote_sender_id()
+	var sender := remote_players.get(peer_id) as CharacterBody3D
+	var system := remote_inventories.get(peer_id) as InventorySystem
+	var target := _find_party_member_by_uid(target_uid)
+	if sender == null or system == null or target == null:
 		return
-	var member := _find_party_member_by_uid(uid)
-	if member == null or not member.get_meta("alive", false):
+	if not sender.get_meta("alive", false) or sender.get_meta("downed", false) or sender.get_meta("dead", false):
 		return
-	var sender_actor := remote_players.get(api.get_remote_sender_id()) as CharacterBody3D
-	if sender_actor == null or not is_instance_valid(sender_actor):
+	if not target.get_meta("alive", false) or target.get_meta("downed", false) or target.get_meta("dead", false):
 		return
-	if sender_actor.global_position.distance_to(member.global_position) > ALLY_INTERACTION_RANGE * 2.0:
+	if sender.global_position.distance_to(target.global_position) > ALLY_INTERACTION_RANGE:
 		return
-	_apply_party_member_heal(member, applied)
+	var target_health := player_health if target == player else float(target.get_meta("health", 0.0))
+	var target_max_health := player_max_health if target == player else float(target.get_meta("max_health", 100.0))
+	if target_health >= target_max_health:
+		return
+	var bandage: ItemInstance
+	for item in system.get_quick_consumables():
+		if item != null and item.get_item_type() == ItemDefinition.TYPE_BANDAGE:
+			bandage = item
+			break
+	if bandage == null:
+		return
+	var effect := bandage.get_effect()
+	var heal_amount := effect.heal if effect != null and effect.heal > 0.0 else 40.0
+	if not system.consume_pouch_item(bandage):
+		return
+	_apply_party_member_heal(target, heal_amount)
+	_send_authoritative_inventory(peer_id)
+	_send_party_state()
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_party_revive(uid: String) -> void:
@@ -2961,9 +3463,225 @@ func _update_network_player_sync(delta: float) -> void:
 		_send_session_state()
 	var local_peer_id := api.get_unique_id()
 	if room_manager.is_host:
-		_broadcast_player_transform.rpc(local_peer_id, player.global_position, player.rotation.y)
+		_broadcast_player_transform.rpc(local_peer_id, player.global_position, player.rotation.y, player_blocking, player_parry_timer > 0.0)
 	else:
-		_submit_player_transform.rpc_id(1, local_peer_id, player.global_position, player.rotation.y)
+		_submit_player_transform.rpc_id(1, local_peer_id, player.global_position, player.rotation.y, player_blocking)
+
+func _update_network_inventory_sync(delta: float) -> void:
+	if not _is_network_game() or _is_network_server() or network_inventory_ready:
+		return
+	network_inventory_retry_timer -= delta
+	if network_inventory_retry_timer > 0.0:
+		return
+	network_inventory_retry_timer = 1.5
+	var system := _local_inventory_system()
+	if system != null:
+		_send_inventory_snapshot_request(system.to_save_data(), true)
+
+func _send_inventory_layout_update() -> void:
+	if not _is_network_game() or _is_network_server() or not network_inventory_ready:
+		return
+	var system := _local_inventory_system()
+	if system != null:
+		_send_inventory_snapshot_request(system.to_save_data(), false)
+
+func _send_inventory_snapshot_request(save_data: Dictionary, initial: bool) -> void:
+	var api := _network_api()
+	if api == null or api.is_server():
+		return
+	var bytes := var_to_bytes(save_data)
+	var chunk_count := int(ceil(float(bytes.size()) / NETWORK_INVENTORY_CHUNK_BYTES))
+	if chunk_count <= 0 or chunk_count > NETWORK_INVENTORY_MAX_CHUNKS:
+		push_error("Inventory snapshot exceeds the supported network transfer size.")
+		return
+	network_inventory_transfer_id += 1
+	for index in range(chunk_count):
+		var start := index * NETWORK_INVENTORY_CHUNK_BYTES
+		var end := mini(start + NETWORK_INVENTORY_CHUNK_BYTES, bytes.size())
+		_request_inventory_snapshot.rpc_id(
+			1,
+			network_inventory_transfer_id,
+			index,
+			chunk_count,
+			initial,
+			bytes.slice(start, end)
+		)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_inventory_snapshot(transfer_id: int, chunk_index: int, chunk_count: int, initial: bool, chunk: PackedByteArray) -> void:
+	var api := _network_api()
+	if api == null or not api.is_server() or not _is_network_game():
+		return
+	var sender_id := api.get_remote_sender_id()
+	if sender_id <= 1 or not remote_players.has(sender_id):
+		return
+	if (
+		transfer_id < 0
+		or chunk_count <= 0
+		or chunk_count > NETWORK_INVENTORY_MAX_CHUNKS
+		or chunk_index < 0
+		or chunk_index >= chunk_count
+		or chunk.size() > NETWORK_INVENTORY_CHUNK_BYTES
+	):
+		_reject_inventory_snapshot(sender_id, "invalid inventory snapshot chunk")
+		return
+	var key := "peer:%d" % sender_id
+	var decoded: Variant = _accumulate_inventory_chunk(key, transfer_id, chunk_index, chunk_count, initial, chunk)
+	if decoded == null:
+		return
+	if not decoded is Dictionary:
+		_reject_inventory_snapshot(sender_id, "snapshot payload must be a dictionary")
+		return
+	_accept_remote_inventory_snapshot(sender_id, decoded as Dictionary, initial)
+
+func _accept_remote_inventory_snapshot(peer_id: int, save_data: Dictionary, initial: bool) -> void:
+	var candidate := InventorySystem.new()
+	var errors := candidate.validate_network_save_data(save_data)
+	if not errors.is_empty():
+		_reject_inventory_snapshot(peer_id, errors[0])
+		return
+	if not candidate.load_save_data(save_data):
+		_reject_inventory_snapshot(peer_id, "snapshot could not be loaded")
+		return
+	var existing := remote_inventories.get(peer_id) as InventorySystem
+	var room_manager = get_node_or_null("/root/RoomManager")
+	if existing == null and room_manager != null:
+		existing = room_manager.get_authoritative_inventory(peer_id)
+	if initial:
+		if existing != null and not existing.has_same_items_and_state_as(candidate):
+			_reject_inventory_snapshot(peer_id, "session inventory is already established")
+			return
+	elif existing == null:
+		_reject_inventory_snapshot(peer_id, "initial inventory snapshot has not been accepted")
+		return
+	elif not existing.has_same_items_and_state_as(candidate):
+		_reject_inventory_snapshot(peer_id, "inventory update changed item state outside an authorized action")
+		return
+	if room_manager == null or not room_manager.set_authoritative_inventory(peer_id, candidate):
+		_reject_inventory_snapshot(peer_id, "host could not store session inventory")
+		return
+	remote_inventories[peer_id] = candidate
+	var actor := remote_players.get(peer_id) as CharacterBody3D
+	if actor != null and is_instance_valid(actor):
+		_update_remote_actor_equipment(actor)
+	_send_inventory_sync_ack(peer_id, true, "")
+	_send_authoritative_inventory(peer_id)
+
+func _reject_inventory_snapshot(peer_id: int, reason: String) -> void:
+	var safe_reason := reason.left(240)
+	push_warning("Rejected inventory snapshot from peer %d: %s" % [peer_id, safe_reason])
+	_send_inventory_sync_ack(peer_id, false, safe_reason)
+	if remote_inventories.has(peer_id):
+		_send_authoritative_inventory(peer_id)
+
+func _send_inventory_sync_ack(peer_id: int, accepted: bool, reason: String) -> void:
+	_inventory_sync_ack.rpc_id(peer_id, accepted, reason)
+
+@rpc("authority", "call_remote", "reliable")
+func _inventory_sync_ack(accepted: bool, reason: String) -> void:
+	var api := _network_api()
+	if api == null or api.is_server():
+		return
+	if accepted:
+		return
+	elif status_label != null:
+		status_label.text = tr("UI_INVENTORY_SYNC_REJECTED") % reason
+
+func _send_authoritative_inventory(peer_id: int) -> void:
+	var system := remote_inventories.get(peer_id) as InventorySystem
+	if system == null:
+		return
+	var bytes := var_to_bytes(system.to_save_data())
+	var chunk_count := int(ceil(float(bytes.size()) / NETWORK_INVENTORY_CHUNK_BYTES))
+	if chunk_count <= 0 or chunk_count > NETWORK_INVENTORY_MAX_CHUNKS:
+		push_error("Authoritative inventory exceeds the supported network transfer size.")
+		return
+	network_authoritative_inventory_transfer_id += 1
+	var transfer_id := network_authoritative_inventory_transfer_id
+	for index in range(chunk_count):
+		var start := index * NETWORK_INVENTORY_CHUNK_BYTES
+		var end := mini(start + NETWORK_INVENTORY_CHUNK_BYTES, bytes.size())
+		_receive_inventory_snapshot.rpc_id(
+			peer_id,
+			transfer_id,
+			index,
+			chunk_count,
+			bytes.slice(start, end)
+		)
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_inventory_snapshot(transfer_id: int, chunk_index: int, chunk_count: int, chunk: PackedByteArray) -> void:
+	var api := _network_api()
+	if api == null or api.is_server() or not _is_network_game():
+		return
+	var key := "server"
+	var decoded: Variant = _accumulate_inventory_chunk(key, transfer_id, chunk_index, chunk_count, false, chunk)
+	if decoded == null:
+		return
+	if not decoded is Dictionary:
+		push_error("Host sent a non-dictionary inventory snapshot.")
+		return
+	var system := InventorySystem.new()
+	var save_data := decoded as Dictionary
+	var errors := system.validate_network_save_data(save_data)
+	if not errors.is_empty() or not system.load_save_data(save_data):
+		push_error("Host sent an invalid inventory snapshot: %s" % "; ".join(errors))
+		return
+	applying_network_inventory_state = true
+	var controller = get_node_or_null("/root/InventoryController")
+	if controller == null:
+		applying_network_inventory_state = false
+		push_error("Cannot apply host inventory: InventoryController is unavailable.")
+		return
+	if controller.active_character_slot < 0 and not controller.activate_selected_character():
+		applying_network_inventory_state = false
+		push_error("Cannot apply host inventory: no local character profile is active.")
+		return
+	controller.inventory_system = system
+	controller.notify_inventory_changed()
+	applying_network_inventory_state = false
+	network_inventory_ready = true
+	network_inventory_retry_timer = 1.5
+
+func _accumulate_inventory_chunk(
+	key: String,
+	transfer_id: int,
+	chunk_index: int,
+	chunk_count: int,
+	initial: bool,
+	chunk: PackedByteArray
+) -> Variant:
+	if chunk_count <= 0 or chunk_count > NETWORK_INVENTORY_MAX_CHUNKS:
+		network_inventory_receive_states.erase(key)
+		return null
+	if chunk_index < 0 or chunk_index >= chunk_count or chunk.size() > NETWORK_INVENTORY_CHUNK_BYTES:
+		network_inventory_receive_states.erase(key)
+		return null
+	var state := network_inventory_receive_states.get(key, {}) as Dictionary
+	if state.is_empty() or int(state.get("transfer_id", -1)) != transfer_id:
+		state = {
+			"transfer_id": transfer_id,
+			"chunk_count": chunk_count,
+			"initial": initial,
+			"chunks": {},
+		}
+		network_inventory_receive_states[key] = state
+	if int(state.get("chunk_count", -1)) != chunk_count or bool(state.get("initial", false)) != initial:
+		network_inventory_receive_states.erase(key)
+		return null
+	var received := state.get("chunks", {}) as Dictionary
+	received[chunk_index] = chunk
+	if received.size() < chunk_count:
+		return null
+	var bytes := PackedByteArray()
+	for index in range(chunk_count):
+		if not received.has(index):
+			return null
+		bytes.append_array(received[index] as PackedByteArray)
+	network_inventory_receive_states.erase(key)
+	if bytes.size() > NETWORK_INVENTORY_CHUNK_BYTES * NETWORK_INVENTORY_MAX_CHUNKS:
+		return null
+	return bytes_to_var(bytes)
 
 func _send_enemy_snapshot() -> void:
 	var entries: Array = []
@@ -2983,6 +3701,7 @@ func _send_enemy_snapshot() -> void:
 			float(enemy.get_meta("health", 0.0)),
 			float(enemy.get_meta("max_health", 0.0)),
 			bool(enemy.get_meta("alive", false)),
+			str(enemy.get_meta("pounce_state", "")),
 		])
 	var chunks := _split_snapshot_entries(entries)
 	network_snapshot_batch += 1
@@ -3096,6 +3815,8 @@ func _apply_snapshot_entry(entry: Variant) -> void:
 		enemy.set_meta("max_health", reported_max_health)
 	enemy.set_meta("alive", alive)
 	enemy.visible = alive
+	var pounce_state := str(values[8]) if values.size() > 8 else ""
+	enemy_system.apply_pounce_snapshot(enemy, pounce_state)
 	if not alive and boss_enemy == enemy:
 		boss_defeated = true
 
@@ -3176,10 +3897,15 @@ func _validated_attack_sender() -> CharacterBody3D:
 	var sender_actor := remote_players.get(sender_id) as CharacterBody3D
 	if sender_actor == null or not is_instance_valid(sender_actor) or not sender_actor.is_inside_tree():
 		return null
-	if not bool(sender_actor.get_meta("alive", false)) or bool(sender_actor.get_meta("downed", false)) or bool(sender_actor.get_meta("dead", false)):
+	if not remote_inventories.has(sender_id):
+		return null
+	if not bool(sender_actor.get_meta("alive", false)) or bool(sender_actor.get_meta("downed", false)) or bool(sender_actor.get_meta("dead", false)) or bool(sender_actor.get_meta("pounced", false)):
 		return null
 	var now := Time.get_ticks_msec()
-	if now - int(network_attack_times.get(sender_id, 0)) < NETWORK_MIN_ATTACK_INTERVAL_MSEC:
+	if (
+		network_attack_times.has(sender_id)
+		and now - int(network_attack_times[sender_id]) < NETWORK_MIN_ATTACK_INTERVAL_MSEC
+	):
 		return null
 	network_attack_times[sender_id] = now
 	return sender_actor
@@ -3193,46 +3919,121 @@ func _sanitize_aim_direction(direction: Vector3, source: CharacterBody3D) -> Vec
 		return Vector3.FORWARD
 	return flat.normalized()
 
-## Petición de golpe melee de un cliente. El anfitrión resuelve el cono con su
-## propia simulación: el cliente solo predijo a quién alcanzaba para el mensaje.
 @rpc("any_peer", "call_remote", "reliable")
-func _request_melee_swing(aim_direction: Vector3, damage: float, attack_range: float, attack_arc: float, max_targets: int, damage_type_id: String) -> void:
+func _request_player_push(aim_direction: Vector3, weapon_slot: String) -> void:
 	var sender_actor := _validated_attack_sender()
 	if sender_actor == null:
 		return
-	var raw_applied := clampf(damage, 0.0, 250.0)
-	if raw_applied <= 0.0:
+	var system := remote_inventories.get(int(sender_actor.get_meta("peer_id", -1))) as InventorySystem
+	if system == null or weapon_slot not in ["weapon_1", "weapon_2"]:
 		return
-	var direction := _sanitize_aim_direction(aim_direction, sender_actor)
-	# El cliente envía su alcance; el anfitrión lo acota y añade margen para la
-	# latencia, igual que hacía la petición de daño anterior.
-	var allowed_range := clampf(attack_range, 0.0, NETWORK_MAX_ATTACK_RANGE) + 2.0
-	var safe_arc := clampf(attack_arc, 10.0, 360.0)
-	var safe_targets := clampi(max_targets, 1, 8)
-	var safe_type := damage_type_id if not damage_type_id.is_empty() else "slashing"
-	_apply_melee_swing(sender_actor, direction, raw_applied, safe_type, allowed_range, safe_arc, safe_targets)
+	var weapon := _get_inventory_weapon(system, weapon_slot)
+	var shield: ItemInstance
+	for entry in system.equipped.values():
+		var item := entry as ItemInstance
+		if item != null and item.get_item_type() == ItemDefinition.TYPE_SHIELD:
+			shield = item
+			break
+	var settings := _push_settings(weapon, shield)
+	var api := _network_api()
+	var sender_id := api.get_remote_sender_id() if api != null else -1
+	var now := Time.get_ticks_msec()
+	if (
+		network_push_times.has(sender_id)
+		and now - int(network_push_times[sender_id]) < int(float(settings["cooldown"]) * 1000.0)
+	):
+		return
+	network_push_times[sender_id] = now
+	_execute_player_push(sender_actor, _sanitize_aim_direction(aim_direction, sender_actor), settings)
+
+## Petición de golpe melee de un cliente. El anfitrión resuelve el cono con su
+## propia simulación y deriva alcance, daño y coste desde el inventario.
+@rpc("any_peer", "call_remote", "reliable")
+func _request_melee_swing(aim_direction: Vector3, weapon_slot: String) -> void:
+	var sender_actor := _validated_attack_sender()
+	if sender_actor == null:
+		return
+	_resolve_remote_player_attack(sender_actor, aim_direction, weapon_slot, false)
 
 ## Petición de disparo de un cliente. Es fuego libre: el anfitrión simula el
-## proyectil real en la dirección pedida y resuelve el daño al impactar.
+## proyectil real y deriva sus propiedades desde el inventario.
 @rpc("any_peer", "call_remote", "reliable")
-func _request_ranged_shot(aim_direction: Vector3, damage: float, projectile_speed: float, max_distance: float, attack_color: Color, damage_type_id: String) -> void:
+func _request_ranged_shot(aim_direction: Vector3, weapon_slot: String) -> void:
 	var sender_actor := _validated_attack_sender()
 	if sender_actor == null:
 		return
-	var raw_applied := clampf(damage, 0.0, 250.0)
-	if raw_applied <= 0.0:
+	_resolve_remote_player_attack(sender_actor, aim_direction, weapon_slot, true)
+
+func _resolve_remote_player_attack(sender: CharacterBody3D, aim_direction: Vector3, weapon_slot: String, expect_ranged: bool) -> void:
+	if sender == null or not is_instance_valid(sender) or weapon_slot not in ["weapon_1", "weapon_2"]:
 		return
-	var direction := _sanitize_aim_direction(aim_direction, sender_actor)
-	var allowed_range := clampf(max_distance, 0.0, NETWORK_MAX_ATTACK_RANGE) + 2.0
-	var safe_speed := clampf(projectile_speed, 5.0, 60.0)
-	var safe_type := damage_type_id if not damage_type_id.is_empty() else "piercing"
-	var endpoint := sender_actor.global_position + direction * allowed_range
-	var on_hit := _on_party_projectile_hit.bind(raw_applied, safe_type, true, true, sender_actor)
-	_spawn_projectile(sender_actor, endpoint, attack_color, safe_speed, allowed_range, on_hit)
-	# El tirador ya dibujó su proyectil al disparar: se excluye de la réplica.
-	var api := _network_api()
-	var shooter_id := api.get_remote_sender_id() if api != null else 0
-	_broadcast_projectile_visual(sender_actor.global_position, endpoint, attack_color, safe_speed, allowed_range, shooter_id)
+	var peer_id := int(sender.get_meta("peer_id", -1))
+	var system := remote_inventories.get(peer_id) as InventorySystem
+	if system == null:
+		return
+	var weapon := _get_inventory_weapon(system, weapon_slot)
+	if weapon == null or weapon.is_broken() or weapon.get_item_type() not in [
+		ItemDefinition.TYPE_WEAPON,
+		ItemDefinition.TYPE_FOCUS,
+		ItemDefinition.TYPE_SHIELD,
+	]:
+		return
+	if float(sender.get_meta("attack_cooldown", 0.0)) > 0.0:
+		return
+	var archetype := str(sender.get_meta("archetype", "físico")).to_lower()
+	var is_mage := archetype in ["mágico", "magical"]
+	var is_bow := weapon.get_attack_mode() == "bow"
+	var is_magic_ranged := weapon.get_attack_mode() == "arcane_focus" and is_mage
+	var is_ranged := is_bow or is_magic_ranged
+	if is_ranged != expect_ranged or (is_bow and archetype not in ["físico", "physical"]):
+		return
+	if is_bow and weapon.ammo <= 0:
+		return
+	var mana_cost := weapon.get_mana_cost() if is_magic_ranged else 0.0
+	var mana := float(sender.get_meta("mana", 0.0))
+	if mana < mana_cost:
+		return
+	var attack_range := minf(weapon.get_attack_range(), NETWORK_MAX_ATTACK_RANGE)
+	var attack_direction := _sanitize_aim_direction(aim_direction, sender)
+	var attack_power := float(sender.get_meta("attack_power", 0.0))
+	var temporary_power := float(sender.get_meta("temporary_power_bonus", 0.0))
+	var talent_bonuses := sender.get_meta("talent_bonuses", {}) as Dictionary
+	var weapon_damage := weapon.get_damage()
+	var raw_damage := attack_power + temporary_power + weapon_damage
+	var damage_bonus_key := "ranged_damage_pct" if is_bow else "magic_damage_pct" if is_magic_ranged else "melee_damage_pct"
+	raw_damage *= 1.0 + float(talent_bonuses.get(damage_bonus_key, 0.0)) / 100.0
+	var damage_type_id := weapon.get_damage_type_id()
+	if is_magic_ranged:
+		damage_type_id = "arcane"
+	elif damage_type_id.is_empty():
+		damage_type_id = "piercing" if is_bow else "slashing"
+	if is_bow:
+		weapon.consume_ammo()
+	if mana_cost > 0.0:
+		sender.set_meta("mana", maxf(0.0, mana - mana_cost))
+		_notify_actor_resource_spent(sender, "mana")
+	_degrade_item(weapon)
+	sender.set_meta("attack_cooldown", 0.45 / maxf(0.25, weapon.get_attack_speed()))
+	if is_ranged:
+		var endpoint := sender.global_position + attack_direction * attack_range
+		var projectile_speed := weapon.get_projectile_speed()
+		var attack_color := weapon.get_icon_color()
+		var on_hit := _on_party_projectile_hit.bind(raw_damage, damage_type_id, true, true, sender)
+		_spawn_projectile(sender, endpoint, attack_color, projectile_speed, attack_range, on_hit)
+		var api := _network_api()
+		_broadcast_projectile_visual(sender.global_position, endpoint, attack_color, projectile_speed, attack_range, api.get_remote_sender_id() if api != null else 0)
+	else:
+		_apply_melee_swing(
+			sender,
+			attack_direction,
+			raw_damage,
+			damage_type_id,
+			attack_range,
+			weapon.get_attack_arc(),
+			weapon.get_max_targets()
+		)
+	_send_authoritative_inventory(peer_id)
+	_send_party_state()
 
 @rpc("authority", "call_remote", "unreliable")
 func _sync_attack_visual(enemy_id: int, direction: String, damage: float) -> void:
@@ -3245,18 +4046,47 @@ func _sync_attack_visual(enemy_id: int, direction: String, damage: float) -> voi
 	_show_hit_indicator(enemy, direction, damage)
 
 @rpc("any_peer", "call_remote", "unreliable")
-func _submit_player_transform(peer_id: int, new_position: Vector3, yaw: float) -> void:
+func _submit_player_transform(peer_id: int, new_position: Vector3, yaw: float, blocking: bool) -> void:
 	var api := _network_api()
 	if api == null or not api.is_server() or api.get_remote_sender_id() != peer_id:
 		return
-	_apply_remote_player_transform(peer_id, new_position, yaw)
-	_broadcast_player_transform.rpc(peer_id, new_position, yaw)
+	_apply_remote_player_transform(peer_id, new_position, yaw, blocking, false)
+	var remote_actor := remote_players.get(peer_id) as CharacterBody3D
+	if remote_actor != null and is_instance_valid(remote_actor):
+		_broadcast_player_transform.rpc(
+			peer_id,
+			remote_actor.global_position,
+			remote_actor.rotation.y,
+			bool(remote_actor.get_meta("blocking", false)),
+			float(remote_actor.get_meta("parry_timer", 0.0)) > 0.0
+		)
 
 @rpc("authority", "call_remote", "unreliable")
-func _broadcast_player_transform(peer_id: int, new_position: Vector3, yaw: float) -> void:
-	_apply_remote_player_transform(peer_id, new_position, yaw)
+func _broadcast_player_transform(peer_id: int, new_position: Vector3, yaw: float, blocking: bool, parrying: bool) -> void:
+	_apply_remote_player_transform(peer_id, new_position, yaw, blocking, parrying)
 
-func _apply_remote_player_transform(peer_id: int, new_position: Vector3, yaw: float) -> void:
+@rpc("any_peer", "call_remote", "reliable")
+func _request_player_parry() -> void:
+	var api := _network_api()
+	if api == null or not api.is_server() or not _is_network_game():
+		return
+	var peer_id := api.get_remote_sender_id()
+	var actor := remote_players.get(peer_id) as CharacterBody3D
+	if actor == null or not is_instance_valid(actor) or not remote_inventories.has(peer_id):
+		return
+	if not actor.get_meta("alive", false) or actor.get_meta("downed", false) or actor.get_meta("dead", false) or actor.get_meta("pounced", false) or actor.get_meta("guard_broken", false):
+		return
+	var now := Time.get_ticks_msec()
+	if (
+		network_parry_times.has(peer_id)
+		and now - int(network_parry_times[peer_id]) < 180
+	):
+		return
+	network_parry_times[peer_id] = now
+	actor.set_meta("blocking", false)
+	actor.set_meta("parry_timer", 0.18)
+
+func _apply_remote_player_transform(peer_id: int, new_position: Vector3, yaw: float, blocking: bool, parrying: bool) -> void:
 	if not is_inside_tree():
 		return
 	if not remote_players.has(peer_id):
@@ -3265,6 +4095,12 @@ func _apply_remote_player_transform(peer_id: int, new_position: Vector3, yaw: fl
 	if remote_actor == null or not is_instance_valid(remote_actor):
 		return
 	if not remote_actor.is_inside_tree() or remote_actor.is_queued_for_deletion():
+		return
+	remote_actor.set_meta("blocking", blocking and not bool(remote_actor.get_meta("guard_broken", false)))
+	if parrying:
+		remote_actor.set_meta("parry_timer", maxf(0.18, float(remote_actor.get_meta("parry_timer", 0.0))))
+	if bool(remote_actor.get_meta("pounced", false)):
+		remote_actor.velocity = Vector3.ZERO
 		return
 	remote_actor.global_position = new_position
 	remote_actor.rotation.y = yaw
@@ -3361,6 +4197,10 @@ func _use_quick_inventory_item(index: int) -> void:
 	if item_type not in ["potion", "scroll"]:
 		quick_inventory_message.text = tr("UI_QUICK_SLOT_SELECTED") % _localized_item_name(item)
 		return
+	if _is_network_game() and not _is_network_server():
+		_request_consumable_use.rpc_id(1, item.definition_id)
+		quick_inventory_message.text = tr("UI_CONSUMABLE_USE_REQUESTED")
+		return
 	if _apply_consumable_effect(item):
 		_consume_quick_item(item)
 		quick_inventory_message.text = tr("UI_QUICK_ITEM_USED") % _localized_item_name(item)
@@ -3394,6 +4234,59 @@ func _apply_consumable_effect(item: ItemInstance) -> bool:
 			_localized_item_name(item),
 			temporary_buff_time,
 		]
+		applied = true
+	return applied
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_consumable_use(definition_id: String) -> void:
+	var api := _network_api()
+	if api == null or not api.is_server() or not _is_network_game():
+		return
+	var peer_id := api.get_remote_sender_id()
+	var actor := remote_players.get(peer_id) as CharacterBody3D
+	var system := remote_inventories.get(peer_id) as InventorySystem
+	if actor == null or system == null or actor.get_meta("downed", false) or actor.get_meta("dead", false):
+		return
+	var consumable: ItemInstance
+	for item in system.get_quick_consumables():
+		if item != null and item.definition_id == definition_id and item.get_item_type() in ["potion", "scroll"]:
+			consumable = item
+			break
+	if consumable == null or not _apply_remote_consumable_effect(actor, consumable):
+		return
+	if not system.consume_pouch_item(consumable):
+		push_error("Validated remote consumable was no longer present in its pouch.")
+		return
+	_send_authoritative_inventory(peer_id)
+	_send_party_state()
+
+func _apply_remote_consumable_effect(actor: CharacterBody3D, item: ItemInstance) -> bool:
+	var effect := item.get_effect()
+	if effect == null or actor.get_meta("downed", false) or actor.get_meta("dead", false):
+		return false
+	var applied := false
+	var health := float(actor.get_meta("health", 0.0))
+	var max_health := float(actor.get_meta("max_health", 0.0))
+	if effect.heal > 0.0 and health < max_health:
+		_apply_party_member_heal(actor, effect.heal)
+		applied = true
+	var resource_kind := str(actor.get_meta("resource_kind", "energy"))
+	if effect.mana > 0.0 and resource_kind == "mana":
+		var mana := float(actor.get_meta("mana", 0.0))
+		var max_mana := float(actor.get_meta("max_mana", 0.0))
+		if mana < max_mana:
+			actor.set_meta("mana", minf(max_mana, mana + effect.mana))
+			applied = true
+	if effect.energy > 0.0 and resource_kind == "energy":
+		var energy := float(actor.get_meta("energy", 0.0))
+		var max_energy := float(actor.get_meta("max_energy", 0.0))
+		if energy < max_energy:
+			actor.set_meta("energy", minf(max_energy, energy + effect.energy))
+			applied = true
+	if effect.power > 0.0 or effect.agility > 0.0:
+		actor.set_meta("temporary_power_bonus", effect.power)
+		actor.set_meta("temporary_speed_bonus", effect.agility * 0.15)
+		actor.set_meta("temporary_buff_time", effect.duration)
 		applied = true
 	return applied
 
@@ -3597,9 +4490,15 @@ func _get_player_combat_profile() -> ActorCombatProfile:
 	return profile
 
 func _get_bot_equipped_dict(bot: CharacterBody3D) -> Dictionary:
-	if bot == null or not bot.has_meta("bot_equipped"):
+	if bot == null:
 		var empty_dict: Dictionary = {}
 		return empty_dict
+	if bot.get_meta("network_player", false):
+		var remote_system := remote_inventories.get(int(bot.get_meta("peer_id", -1))) as InventorySystem
+		return remote_system.equipped if remote_system != null else {}
+	if not bot.has_meta("bot_equipped"):
+		var missing_equipment: Dictionary = {}
+		return missing_equipment
 	var equipped_value = bot.get_meta("bot_equipped")
 	if equipped_value is Dictionary:
 		return equipped_value
@@ -3630,6 +4529,40 @@ func _get_actor_combat_profile(actor: CharacterBody3D) -> ActorCombatProfile:
 			bot_profile.protection = profile.protection
 			profile = bot_profile
 	return profile
+
+func _update_remote_actor_equipment(actor: CharacterBody3D) -> void:
+	if actor == null or not is_instance_valid(actor):
+		return
+	var system := remote_inventories.get(int(actor.get_meta("peer_id", -1))) as InventorySystem
+	if system == null:
+		return
+	var block_cost_factor := NO_SHIELD_BLOCK_COST_FACTOR
+	for entry in system.equipped.values():
+		var item := entry as ItemInstance
+		if item != null and item.get_item_type() == ItemDefinition.TYPE_SHIELD and not item.is_broken():
+			block_cost_factor = clampf(item.get_block_cost_factor(), 0.05, 1.0)
+			break
+	actor.set_meta("block_cost_factor", block_cost_factor)
+
+func _degrade_actor_equipment(actor: CharacterBody3D) -> void:
+	if actor == null or not is_instance_valid(actor):
+		return
+	var system: InventorySystem
+	if actor.get_meta("network_player", false):
+		system = remote_inventories.get(int(actor.get_meta("peer_id", -1))) as InventorySystem
+	elif actor == player:
+		system = _local_inventory_system()
+	if system == null:
+		return
+	var degraded: Array[ItemInstance] = []
+	for item_value in system.equipped.values():
+		var item := item_value as ItemInstance
+		if item != null and item.get_item_type() in ["armor", "shield"] and not degraded.has(item):
+			_degrade_item(item)
+			degraded.append(item)
+	if actor.get_meta("network_player", false):
+		_update_remote_actor_equipment(actor)
+		_send_authoritative_inventory(int(actor.get_meta("peer_id", -1)))
 
 func _build_player_defense() -> Dictionary:
 	_update_player_block_cost_factor()
@@ -3690,6 +4623,8 @@ func _apply_damage_result(target_actor: CharacterBody3D, result: DamageResult) -
 			if result.guard_broken:
 				target_actor.set_meta("guard_broken", true)
 				target_actor.set_meta("energy", 0.0)
+				target_actor.set_meta("blocking", false)
+				target_actor.set_meta("parry_timer", 0.0)
 		elif target_actor.has_meta("energy"):
 			target_actor.set_meta("energy", maxf(0.0, result.energy_after))
 			if result.guard_broken:
@@ -3702,6 +4637,8 @@ func _apply_damage_result(target_actor: CharacterBody3D, result: DamageResult) -
 	if target_actor == player:
 		_apply_party_member_damage(player, result.final_damage)
 	elif target_actor.get_meta("ally", false):
+		if target_actor.get_meta("network_player", false):
+			_degrade_actor_equipment(target_actor)
 		_apply_party_member_damage(target_actor, result.final_damage)
 	else:
 		var health := float(target_actor.get_meta("health", 12.0)) - result.final_damage
@@ -3711,11 +4648,12 @@ func _apply_player_damage_to_enemy(target: CharacterBody3D, raw_damage: float, d
 	if target == null or not is_instance_valid(target):
 		return 0.0
 	var attacker := source if source != null else player
-	# Daño posicional: por la espalda duele más. El talento de puñalada solo
-	# suma al jugador local, que es quien tiene sus bonus calculados.
+	# Daño posicional: por la espalda duele más. Cada atacante usa sus propios
+	# bonus; el anfitrión guarda los del jugador remoto junto a su réplica.
 	var final_raw := raw_damage * _damage_multiplier_for_direction(direction)
-	if direction == "Trasero" and attacker == player:
-		final_raw *= 1.0 + float(player_talent_bonuses.get("backstab_damage_pct", 0.0)) / 100.0
+	var talent_bonuses := player_talent_bonuses if attacker == player else attacker.get_meta("talent_bonuses", {}) as Dictionary
+	if direction == "Trasero":
+		final_raw *= 1.0 + float(talent_bonuses.get("backstab_damage_pct", 0.0)) / 100.0
 	var context := DamageContext.new()
 	context.source = attacker
 	context.target = target

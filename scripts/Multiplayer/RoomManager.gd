@@ -20,6 +20,7 @@ var room_capacity: int = MAX_PLAYERS
 var is_host: bool = false
 var room_players: Array[Dictionary] = []
 var party_slots: Array[Dictionary] = []
+var authoritative_inventories: Dictionary = {}
 var rooms: Array[Dictionary] = []
 var last_error: String = ""
 
@@ -162,6 +163,15 @@ func join_room(address: String, port: int = DEFAULT_PORT) -> bool:
 
 func leave_room() -> void:
 	_leave_session(true)
+
+func set_authoritative_inventory(peer_id: int, inventory: InventorySystem) -> bool:
+	if not is_host or peer_id <= 1 or inventory == null:
+		return false
+	authoritative_inventories[peer_id] = inventory
+	return true
+
+func get_authoritative_inventory(peer_id: int) -> InventorySystem:
+	return authoritative_inventories.get(peer_id) as InventorySystem
 
 func is_session_active() -> bool:
 	if multiplayer.multiplayer_peer == null:
@@ -327,6 +337,7 @@ func _leave_session(emit_ended: bool) -> void:
 	is_host = false
 	room_players.clear()
 	party_slots.clear()
+	authoritative_inventories.clear()
 	room_players_changed.emit()
 	if emit_ended:
 		session_ended.emit()
@@ -436,6 +447,7 @@ func _on_peer_connected(peer_id: int) -> void:
 func _on_peer_disconnected(peer_id: int) -> void:
 	if not is_host:
 		return
+	authoritative_inventories.erase(peer_id)
 	for index in range(room_players.size() - 1, -1, -1):
 		if int(room_players[index].get("peer_id", -1)) == peer_id:
 			var party_slot_index := int(room_players[index].get("party_slot", -1))

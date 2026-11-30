@@ -120,3 +120,12 @@ instrucción marcial: todos pueden hacer un poder marcial extra
 
 ## especiales
  brujo que interrumpe curaciones
+
+
+
+
+
+
+
+ Jamp'atu"La criatura que llega dando saltos."
+ color verde, narizón y "cuqui"
