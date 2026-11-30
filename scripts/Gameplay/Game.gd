@@ -636,6 +636,9 @@ func _handle_player_input(delta: float) -> void:
 	else:
 		player.velocity.x = move_toward(player.velocity.x, 0.0, 10.0)
 		player.velocity.z = move_toward(player.velocity.z, 0.0, 10.0)
+	var pounce_knockback := _consume_pounce_knockback(player, delta)
+	player.velocity.x += pounce_knockback.x
+	player.velocity.z += pounce_knockback.z
 	player.move_and_slide()
 
 func _handle_bandage_input(delta: float) -> bool:
@@ -2082,6 +2085,44 @@ func _apply_enemy_pounce_damage(enemy: CharacterBody3D, target: CharacterBody3D,
 	_apply_enemy_damage_to_actor(enemy, target, maxf(0.0, damage), direction)
 	if status_label != null:
 		status_label.text = tr("UI_WOLF_PINNING")
+
+func _apply_pounce_knockback(actor: CharacterBody3D, direction: Vector3, strength: float) -> void:
+	if actor == null or not is_instance_valid(actor) or actor.get_meta("dead", false) or actor.get_meta("downed", false):
+		return
+	var flat_direction := Vector3(direction.x, 0.0, direction.z)
+	if flat_direction.length_squared() < 0.0001:
+		return
+	flat_direction = flat_direction.normalized()
+	if _is_network_game() and _is_network_server() and bool(actor.get_meta("network_player", false)):
+		var peer_id := int(actor.get_meta("peer_id", -1))
+		if peer_id > 1:
+			_sync_pounce_knockback.rpc_id(peer_id, flat_direction, strength)
+		return
+	_queue_pounce_knockback(actor, flat_direction * strength)
+
+func _queue_pounce_knockback(actor: CharacterBody3D, velocity: Vector3) -> void:
+	var current: Vector3 = actor.get_meta("pounce_knockback_velocity", Vector3.ZERO)
+	actor.set_meta("pounce_knockback_velocity", current + velocity)
+
+func _consume_pounce_knockback(actor: CharacterBody3D, delta: float) -> Vector3:
+	var velocity: Vector3 = actor.get_meta("pounce_knockback_velocity", Vector3.ZERO)
+	if velocity.length_squared() <= 0.0001:
+		actor.set_meta("pounce_knockback_velocity", Vector3.ZERO)
+		return Vector3.ZERO
+	actor.set_meta("pounce_knockback_velocity", velocity.move_toward(Vector3.ZERO, 18.0 * delta))
+	return velocity
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_pounce_knockback(direction: Vector3, strength: float) -> void:
+	var api := _network_api()
+	if api == null or api.is_server() or not _is_network_game():
+		return
+	if player == null or not is_instance_valid(player) or player.get_meta("dead", false) or player.get_meta("downed", false):
+		return
+	var flat_direction := Vector3(direction.x, 0.0, direction.z)
+	if flat_direction.length_squared() < 0.0001:
+		return
+	_queue_pounce_knockback(player, flat_direction.normalized() * strength)
 
 ## Dispara el arma a distancia del enemigo. El daño se resuelve al impactar, así
 ## que el jugador puede esquivar la flecha moviéndose.

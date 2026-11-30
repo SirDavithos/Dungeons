@@ -238,6 +238,7 @@ func _initialize_pounce_state(enemy: CharacterBody3D, profile: EnemyPounceProfil
 	enemy.set_meta("pounce_profile", profile)
 	enemy.set_meta("pounce_state", "")
 	enemy.set_meta("pounce_target", null)
+	enemy.set_meta("pounce_direction", Vector3.ZERO)
 	enemy.set_meta("pounce_timer", 0.0)
 	enemy.set_meta("pounce_tick_timer", 0.0)
 	enemy.set_meta("pounce_cooldown", 0.0)
@@ -429,6 +430,9 @@ func handle_allied_ai(delta: float) -> void:
 		ally.velocity.y -= 18.0 * delta
 		if ally.is_on_floor() and ally.velocity.y < 0.0:
 			ally.velocity.y = 0.0
+		var knockback: Vector3 = game.call("_consume_pounce_knockback", ally, delta)
+		ally.velocity.x += knockback.x
+		ally.velocity.z += knockback.z
 		ally.move_and_slide()
 		if target_enemy != null and is_instance_valid(target_enemy):
 			nearest_dist = ally.global_position.distance_to(target_enemy.global_position)
@@ -631,35 +635,55 @@ func try_start_pounce(enemy: CharacterBody3D, target: CharacterBody3D) -> bool:
 		return false
 	if not str(enemy.get_meta("pounce_state", "")).is_empty() or float(enemy.get_meta("pounce_cooldown", 0.0)) > 0.0:
 		return false
-	var flat_distance := enemy.global_position - target.global_position
-	flat_distance.y = 0.0
-	if flat_distance.length() > profile.pounce_range:
+	var to_target := target.global_position - enemy.global_position
+	to_target.y = 0.0
+	if to_target.length() > profile.pounce_range:
 		return false
-	enemy.set_meta("pounce_target", target)
+	if to_target.length_squared() < 0.01:
+		to_target = -enemy.global_transform.basis.z
+		to_target.y = 0.0
+	enemy.set_meta("pounce_target", null)
+	enemy.set_meta("pounce_direction", to_target.normalized())
 	enemy.set_meta("pounce_state", "windup")
 	enemy.set_meta("pounce_timer", profile.windup_duration)
 	enemy.set_meta("pounce_tick_timer", profile.damage_tick_interval)
 	enemy.set_meta("pounce_cooldown", profile.cooldown)
-	target.set_meta("pounce_reserved_by", enemy)
 	enemy.velocity = Vector3.ZERO
-	if target != null and is_instance_valid(target):
-		enemy.look_at(target.global_position, Vector3.UP)
+	enemy.look_at(enemy.global_position + to_target, Vector3.UP)
 	_set_enemy_color(enemy, Color(0.86, 0.62, 0.22))
 	return true
 
 func _update_enemy_pounce(enemy: CharacterBody3D, delta: float, profile: EnemyPounceProfile) -> void:
-	var target := enemy.get_meta("pounce_target", null) as CharacterBody3D
-	if target == null or not is_instance_valid(target) or target.get_meta("dead", false):
-		_release_enemy_pounce(enemy)
+	var state := str(enemy.get_meta("pounce_state", ""))
+	if state == "tear":
+		var target: CharacterBody3D = null
+		if enemy.has_meta("pounce_target"):
+			target = enemy.get_meta("pounce_target") as CharacterBody3D
+		if target == null or not is_instance_valid(target) or target.get_meta("dead", false):
+			_release_enemy_pounce(enemy)
+			return
+		var anchor: Vector3 = target.get_meta("pounce_anchor", target.global_position)
+		target.global_position = anchor
+		target.velocity = Vector3.ZERO
+		var rear_offset := target.global_transform.basis.z * 0.72
+		enemy.global_position = target.global_position + rear_offset + Vector3.UP * 0.12
+		enemy.velocity = Vector3.ZERO
+		var tick_left := float(enemy.get_meta("pounce_tick_timer", 0.0)) - delta
+		if tick_left <= 0.0:
+			tick_left = profile.damage_tick_interval
+			game.call("_apply_enemy_pounce_damage", enemy, target, profile.damage_per_tick)
+		enemy.set_meta("pounce_tick_timer", tick_left)
 		return
 
-	var state := str(enemy.get_meta("pounce_state", ""))
-	var to_target := target.global_position - enemy.global_position
-	to_target.y = 0.0
-	if to_target.length_squared() > 0.01:
-		enemy.look_at(target.global_position, Vector3.UP)
+	var direction: Vector3 = enemy.get_meta("pounce_direction", Vector3.ZERO)
+	direction.y = 0.0
+	if direction.length_squared() < 0.0001:
+		_release_enemy_pounce(enemy)
+		return
+	direction = direction.normalized()
 
 	if state == "windup":
+		enemy.look_at(enemy.global_position + direction, Vector3.UP)
 		enemy.velocity.x = 0.0
 		enemy.velocity.z = 0.0
 		enemy.velocity.y -= 18.0 * delta
@@ -674,39 +698,56 @@ func _update_enemy_pounce(enemy: CharacterBody3D, delta: float, profile: EnemyPo
 		return
 
 	if state == "leap":
-		if to_target.length() <= profile.grab_distance:
-			_latch_enemy_pounce(enemy, target, profile)
-			return
-		if to_target.length_squared() < 0.01:
-			_release_enemy_pounce(enemy)
-			return
-		var direction := to_target.normalized()
+		enemy.look_at(enemy.global_position + direction, Vector3.UP)
+		var previous_position := enemy.global_position
 		enemy.velocity.x = direction.x * profile.leap_speed
 		enemy.velocity.z = direction.z * profile.leap_speed
 		if enemy.is_on_floor():
 			enemy.velocity.y = 2.8
 		enemy.velocity.y -= 18.0 * delta
 		enemy.move_and_slide()
+		var target := _first_pounce_target_on_segment(
+			enemy,
+			previous_position,
+			enemy.global_position,
+			profile.grab_distance
+		)
+		if target != null:
+			enemy.set_meta("pounce_target", target)
+			_latch_enemy_pounce(enemy, target, profile)
+			return
 		var leap_left := float(enemy.get_meta("pounce_timer", 0.0)) - delta
 		enemy.set_meta("pounce_timer", leap_left)
-		if enemy.global_position.distance_to(target.global_position) <= profile.grab_distance:
-			_latch_enemy_pounce(enemy, target, profile)
-		elif leap_left <= 0.0:
+		if leap_left <= 0.0:
 			_release_enemy_pounce(enemy)
-		return
 
-	if state == "tear":
-		var anchor: Vector3 = target.get_meta("pounce_anchor", target.global_position)
-		target.global_position = anchor
-		target.velocity = Vector3.ZERO
-		var rear_offset := target.global_transform.basis.z * 0.72
-		enemy.global_position = target.global_position + rear_offset + Vector3.UP * 0.12
-		enemy.velocity = Vector3.ZERO
-		var tick_left := float(enemy.get_meta("pounce_tick_timer", 0.0)) - delta
-		if tick_left <= 0.0:
-			tick_left = profile.damage_tick_interval
-			game.call("_apply_enemy_pounce_damage", enemy, target, profile.damage_per_tick)
-		enemy.set_meta("pounce_tick_timer", tick_left)
+func _first_pounce_target_on_segment(
+	enemy: CharacterBody3D,
+	segment_start: Vector3,
+	segment_end: Vector3,
+	hit_radius: float
+) -> CharacterBody3D:
+	var segment := segment_end - segment_start
+	var segment_length_squared := segment.length_squared()
+	if segment_length_squared < 0.0001:
+		return null
+	var first_target: CharacterBody3D = null
+	var first_progress := INF
+	for actor in _party_actors():
+		if actor == null or actor == enemy or not is_instance_valid(actor) or not actor.is_inside_tree():
+			continue
+		if not bool(actor.get_meta("alive", false)) or actor.get_meta("downed", false) or actor.get_meta("dead", false):
+			continue
+		if actor.get_meta("pounced", false) or actor.has_meta("pounce_reserved_by"):
+			continue
+		var progress := clampf((actor.global_position - segment_start).dot(segment) / segment_length_squared, 0.0, 1.0)
+		var closest_point := segment_start + segment * progress
+		if closest_point.distance_squared_to(actor.global_position) > hit_radius * hit_radius:
+			continue
+		if progress < first_progress:
+			first_progress = progress
+			first_target = actor
+	return first_target
 
 func _latch_enemy_pounce(enemy: CharacterBody3D, target: CharacterBody3D, profile: EnemyPounceProfile) -> void:
 	enemy.set_meta("pounce_state", "tear")
@@ -716,21 +757,36 @@ func _latch_enemy_pounce(enemy: CharacterBody3D, target: CharacterBody3D, profil
 	target.set_meta("pounced_by", enemy)
 	target.set_meta("pounce_anchor", target.global_position)
 	target.set_meta("blocking", false)
-	if target.has_meta("pounce_reserved_by") and target.get_meta("pounce_reserved_by") == enemy:
-		target.remove_meta("pounce_reserved_by")
 	if target == game.get("player"):
 		game.set("player_blocking", false)
+	_apply_pounce_area_knockback(target, profile)
+
+func _apply_pounce_area_knockback(victim: CharacterBody3D, profile: EnemyPounceProfile) -> void:
+	for actor in _party_actors():
+		if actor == null or actor == victim or not is_instance_valid(actor) or not actor.is_inside_tree():
+			continue
+		if not bool(actor.get_meta("alive", false)) or actor.get_meta("downed", false) or actor.get_meta("dead", false):
+			continue
+		if actor.get_meta("pounced", false):
+			continue
+		var direction: Vector3 = actor.global_position - victim.global_position
+		direction.y = 0.0
+		var distance: float = direction.length()
+		if distance <= 0.001 or distance > profile.knockback_radius:
+			continue
+		game.call("_apply_pounce_knockback", actor, direction / distance, profile.knockback_strength)
 
 func _release_enemy_pounce(enemy: CharacterBody3D) -> void:
-	var target := enemy.get_meta("pounce_target", null) as CharacterBody3D
+	var target: CharacterBody3D = null
+	if enemy.has_meta("pounce_target"):
+		target = enemy.get_meta("pounce_target") as CharacterBody3D
 	if target != null and is_instance_valid(target) and target.has_meta("pounced_by") and target.get_meta("pounced_by") == enemy:
 		target.set_meta("pounced", false)
 		target.remove_meta("pounced_by")
 		target.remove_meta("pounce_anchor")
-	if target != null and is_instance_valid(target) and target.has_meta("pounce_reserved_by") and target.get_meta("pounce_reserved_by") == enemy:
-		target.remove_meta("pounce_reserved_by")
 	enemy.set_meta("pounce_state", "")
 	enemy.set_meta("pounce_target", null)
+	enemy.set_meta("pounce_direction", Vector3.ZERO)
 	enemy.set_meta("pounce_timer", 0.0)
 	enemy.set_meta("pounce_tick_timer", 0.0)
 	if bool(enemy.get_meta("alive", false)):
@@ -779,7 +835,10 @@ func apply_push(enemy: CharacterBody3D, direction: Vector3, strength: float, sta
 ## Elige primero al más cercano que siga de pie; solo si no queda ninguno se
 ## vuelve hacia un derribado.
 func _get_enemy_target(enemy: CharacterBody3D, actors: Array) -> CharacterBody3D:
+	var pounce_profile: EnemyPounceProfile = null
 	if enemy.has_meta("pounce_profile"):
+		pounce_profile = enemy.get_meta("pounce_profile") as EnemyPounceProfile
+	if pounce_profile != null:
 		return _get_hunter_target(enemy, actors)
 	var senses = _senses.get(enemy.get_instance_id())
 	var standing_target: CharacterBody3D = null

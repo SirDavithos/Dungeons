@@ -11,4 +11,6 @@ leap_duration = 0.6
 grab_distance = 1.25
 damage_per_tick = 6.0
 damage_tick_interval = 0.5
+knockback_radius = 3.0
+knockback_strength = 5.0
 cooldown = 5.0
