@@ -1,5 +1,7 @@
 extends Control
 
+const PouchRowScene = preload("res://scenes/Gameplay/Items/PouchRow.tscn")
+
 @onready var left_slots: VBoxContainer = %LeftSlots
 @onready var right_items: VBoxContainer = %RightItems
 @onready var capacity_label: Label = $Margin/VBox/CapacityLabel
@@ -184,17 +186,12 @@ func _add_pouch_section() -> void:
 
 func _add_pouch_row(slot_name: String) -> void:
 	var pouch := inventory_system.get_pouch_in_slot(slot_name)
-	var row_area = InventoryDropArea.new()
+	var row_area := PouchRowScene.instantiate() as InventoryDropArea
 	row_area.setup(["chest"])
-	row_area.custom_minimum_size = Vector2(0.0, 52.0)
 	row_area.tooltip_text = tr("UI_POUCH_LOAD_HINT")
 	row_area.add_theme_stylebox_override("panel", RpgScreenStyle.panel_style())
-	var row = HBoxContainer.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 8)
-	var label = Label.new()
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var label := row_area.get_node("HBox/Label") as Label
+	var clear_button := row_area.get_node("HBox/ClearButton") as Button
 	if pouch == null:
 		label.text = tr("UI_POUCH_NO_POUCH")
 		label.modulate = Color(0.62, 0.6, 0.56)
@@ -202,16 +199,11 @@ func _add_pouch_row(slot_name: String) -> void:
 		var content := pouch.contained_item
 		var content_name := tr("UI_POUCH_EMPTY") if content == null else content.get_display_name()
 		label.text = tr("UI_POUCH_CONTENT_LINE") % [pouch.get_display_name(), content_name]
-	row.add_child(label)
 	if pouch != null and pouch.contained_item != null:
-		var clear_button = Button.new()
+		clear_button.visible = true
 		clear_button.text = tr("UI_POUCH_CLEAR")
 		RpgScreenStyle.style_button(clear_button)
-		clear_button.custom_minimum_size = Vector2(88.0, 34.0)
-		clear_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 		clear_button.pressed.connect(func(): _on_pouch_clear(slot_name))
-		row.add_child(clear_button)
-	row_area.add_child(row)
 	row_area.item_dropped.connect(func(data): _on_pouch_drop(slot_name, data))
 	right_items.add_child(row_area)
 
