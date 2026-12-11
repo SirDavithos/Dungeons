@@ -2,6 +2,15 @@
 
 [ext_resource type="Script" uid="uid://byn6b13xy36es" path="res://scripts/Gameplay/GharokLevel.gd" id="1"]
 
+[sub_resource type="SphereMesh" id="GoalMarkerMesh"]
+radius = 1.2
+height = 2.4
+
+[sub_resource type="StandardMaterial3D" id="GoalMarkerMaterial"]
+albedo_color = Color(0.9, 0.75, 0.2, 1)
+emission_enabled = true
+emission = Color(0.9, 0.75, 0.2, 1)
+
 [node name="GharokLevel" type="Node3D" unique_id=773389471]
 script = ExtResource("1")
 
@@ -50,3 +59,8 @@ size = Vector3(8, 4, 0.8)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
 text = "Minas de Gharok"
 font_size = 64
+
+[node name="GoalMarker" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.1229803, -29.986837)
+material_override = SubResource("GoalMarkerMaterial")
+mesh = SubResource("GoalMarkerMesh")

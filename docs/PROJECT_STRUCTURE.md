@@ -28,7 +28,18 @@ scenes/                         Escenas Godot organizadas por flujo o dominio
   Campaign/                     Flujo de campaña, lobby, misiones y equipo
   Character/                    Creación, selección y ficha con árbol de talentos
   Gameplay/                     Escenas de niveles y juego
+    Actors/                     Prefabs de actores de party
+      PartyActor.tscn           Cuerpo, flecha, barra de vida y cubo de arma del jugador, bots y réplicas
+    Combat/                     Efectos de combate
+      Projectile.tscn           Esfera del proyectil; el runtime solo aplica color y trayectoria
+    Enemies/                    Enemigos y botín
+      EnemyCorpse.tscn          Cadáver con botín
     GoblinForest/               Niveles del slice goblin y datos de Terrain3D por misión
+    HUD/                        Estructura estática del HUD de partida
+    Items/                      Objetos del mundo
+      GroundWeapon.tscn         Arma o escudo caído
+    Systems/                    Objetos auxiliares de partida
+      HealthOrb.tscn            Orbe de salud físico
   Menu/                         Menú principal y extras
   Multiplayer/                  Salas y selección multijugador
   Settings/                     Pantallas de configuración
@@ -243,7 +254,7 @@ Los mapas declaran puntos de suministro tipados para armas, munición y consumib
 | Arquitectura final pendiente: crea, valida y recoge objetos del mundo | Responsabilidad compartida: `GameEnemySystem.gd` para drops de enemigos, `GameDirector.gd` para suministros, coordinación de nivel para drops/recogidas; no se ha fijado un script nuevo | Una única instancia y flujo compartido; autoridad del host en red |
 | Define un tipo de enemigo y lo resuelve por id | `scripts/Gameplay/Enemies/` y `resources/enemies/` | `EnemyDefinition.gd`, `EnemyCatalog.gd`, `goblin_melee.tres`, `goblin_warrior.tres`, `goblin_archer.tres`, `goblin_trained_wolf.tres` |
 | Decide qué enemigo ve u oye a cada jugador y deriva su estado de consciencia | `scripts/Gameplay/Enemies/EnemySenses.gd`, `scripts/Gameplay/Systems/NoiseSystem.gd` | `perceive()`, `can_see()`, `can_hear()`, `emit()`, `consume()` |
-| Gestiona el HUD y los paneles de misión | `scripts/Gameplay/HUD/` | `GameplayHUD.gd` |
+| Gestiona el HUD y los paneles de misión | `scenes/Gameplay/HUD/`, `scripts/Gameplay/HUD/` | `GameplayHUD.tscn`, `GameplayHUD.gd` |
 | Gestiona objetivos y reglas por misión | `scripts/Gameplay/Missions/` | `MissionFlow.gd`, `LevelEventDefinition.gd`, `CampaignTwistDefinition.gd` |
 | Es comportamiento visual/físico auxiliar | `scripts/Gameplay/Systems/` | `GameVisuals.gd`, `GameCamera.gd`, `GameWallOcclusion.gd`, `GameHealthOrbs.gd`, `NoiseSystem.gd` |
 | Resuelve daño, estados, habilidades y reacciones compartidas entre actores | `scripts/Gameplay/Combat/` | `DamageResolver.gd`, `StatusEffectController.gd`, `ActorReactionController.gd`, `ActorAnimationAdapter.gd`, `AbilityExecutor.gd`, `TalentController.gd` |
@@ -259,11 +270,12 @@ Los mapas declaran puntos de suministro tipados para armas, munición y consumib
 | Convierte y presenta monedas | `scripts/Systems/CurrencySystem.gd` | `add_coins()`, `normalize()`, `can_afford()`, `spend()` |
 | Es un control genérico, reutilizable y sin reglas de dominio | `scripts/UI/` | `InventoryDropArea.gd`, `RpgScreenStyle.gd` |
 | Define contenido editable de objetos, kits, presets, talentos o surtido | `resources/items/`, `resources/characters/`, `resources/talents/`, `resources/shop/` | `weapon_sword_short.tres`, `pouch_bandage.tres`, `default_kit.tres`, `aelrin.tres`, `arcano_raiz.tres`, `bastion_stock.tres` |
-| Es el árbol, layout, geometría fija o punto de entrada de una escena | `scenes/<dominio>/` | `PlayerSpawn`, `Floor`, `GharokFinalRoom`, `RitualBase` |
+| Es el árbol, layout, geometría fija o punto de entrada de una escena | `scenes/<dominio>/` | `PlayerSpawn`, `Floor`, `GharokFinalRoom`, `GoalMarker`, `RitualBase` |
 
 **Reglas prácticas**
 
 - Mantener la geometría estática, los `Marker3D` y la composición visual fija en `.tscn`; el script consulta esos nodos por nombre. No reconstruir en GDScript una pared, plataforma o spawn que ya pertenece a la escena.
+- Los prefabs reutilizables viven en `scenes/Gameplay/` (`Actors/PartyActor.tscn`, `Enemies/EnemyCorpse.tscn`, `Items/GroundWeapon.tscn`, `Systems/HealthOrb.tscn`, `Combat/Projectile.tscn`); el runtime solo los instancia, les pasa datos y ajusta color o escala. Los grupos que identifican esos objetos se declaran en el `.tscn`, no en `_ready()`.
 - `Game.gd` coordina sistemas y estado de partida, pero debe delegar comportamiento específico a los módulos propios de dominio.
 - El `GameDirector.gd` no debe conocer detalles de cada arma, sino solo la presión, el control del objetivo, la composición de enemigos y la fase actual del nivel. La lógica de decisiones de ataque y horda vive en el Director; la lógica de ataque de cada unidad vive en el enemigo o en la IA.
 - Un sistema auxiliar debe tener una responsabilidad clara y una API pública pequeña. Ponerlo junto al dominio que lo usa; no crear carpetas genéricas como `Utils` sin un dueño concreto.
@@ -284,13 +296,13 @@ El refactor ya ha dejado implantadas varias extracciones clave:
 - Los sentidos son por enemigo (`EnemySenses.gd`) y el ruido del grupo se emite a una cola por tick (`NoiseSystem.gd`); `GameEnemySystem` deriva el estado `oculto`/`encontrado`/`buscado` de cada jugador a partir de cuántos enemigos vivos lo conocen.
 - Los tipos de enemigo son data-driven: `EnemyCatalog.gd` indexa los `EnemyDefinition` de `resources/enemies/` y `spawn_enemy()` pide un id; niveles, consola y red usan ese id.
 - El Lobo especial (`goblin_trained_wolf`) declara su pounce en `resources/enemies/abilities/`; la IA coop usa `try_start_pounce()` y la ejecución compartida gestiona salto, agarre, daño gradual e interrupción. El empujón se configura por arma/escudo en `ItemDefinition`; el modo versus y el Director dinámico siguen pendientes.
-- El HUD de partida vive en `GameplayHUD.gd`.
+- El HUD de partida vive en `scenes/Gameplay/HUD/GameplayHUD.tscn`; `GameplayHUD.gd` solo conecta botones, rellena textos y barras, y reconstruye las filas de party.
 - El visual de arma/cubo en jugador y enemigos se recrea con `GameVisuals.gd` y el sistema de enemigos, evitando que desaparezca durante la actualización visual.
 - El catálogo de objetos es data-driven: `ItemCatalog.gd` indexa los `ItemDefinition` de `resources/items/`, `InventorySystem`/`Shop`/`Game.gd` consumen `ItemInstance` y los kits, presets y surtido viven en `.tres`.
 - El catálogo de talentos sigue el mismo patrón: `TalentCatalog.gd` indexa `TalentDefinition` y `TalentTreeDefinition` de `resources/talents/`, y `CharacterData`/`TalentTreeView.gd`/`CharacterSheet.gd`/`Game.gd` consumen sus bonus; añadir contenido no requiere un `match` por id.
 - El protocolo de red (transform de jugadores, instantáneas de enemigos y party, estado de sesión, peticiones de cliente y cambio de escena) sigue dentro de `Game.gd`. Es la principal deuda de extracción del coordinador: si crece, mover esos RPC a un módulo de red manteniendo los mismos canales y lotes.
 
-Todavía no está todo migrado a una arquitectura totalmente limpia: `Game.gd` sigue manejando parte de la geometría y del ciclo de juego, y la geometría fija de algunos niveles puede seguir repartida entre escena y runtime. La intención es mantener la estructura modular ya aplicada y seguir reduciendo la dependencia directa de `Game.gd` sin romper el flujo de prototipo.
+Todavía no está todo migrado a una arquitectura totalmente limpia: `Game.gd` sigue manejando parte del ciclo de juego y decide cuándo instanciar los prefabs de party y de objetos del mundo. El HUD, la geometría fija de los niveles y los prefabs de actores y objetos ya viven en escenas; los enemigos comunes y los jefes todavía se construyen en runtime. La intención es mantener la estructura modular ya aplicada y seguir reduciendo la dependencia directa de `Game.gd` sin romper el flujo de prototipo.
 
 ## Índice de funciones
 
@@ -312,9 +324,9 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 | IA, spawn y composición de enemigos | [`GameEnemySystem.gd`](../scripts/Gameplay/Enemies/GameEnemySystem.gd): `spawn_enemy()`, `spawn_final_boss()`, `handle_enemy_ai()` |
 | Tipos de enemigo, habilidades, catálogo y equipo por id | [`EnemyDefinition.gd`](../scripts/Gameplay/Enemies/EnemyDefinition.gd), [`EnemyPounceProfile.gd`](../scripts/Gameplay/Enemies/EnemyPounceProfile.gd), [`EnemyEquipmentProfile.gd`](../scripts/Gameplay/Enemies/EnemyEquipmentProfile.gd), [`EnemyCatalog.gd`](../scripts/Gameplay/Enemies/EnemyCatalog.gd): `validate()`, `to_slot_definitions()`, `get_definition()`, `get_enemy_ids()` |
 | Sentidos por enemigo, ruido y estado de consciencia por jugador | [`EnemySenses.gd`](../scripts/Gameplay/Enemies/EnemySenses.gd): `perceive()`, `can_see()`, `can_hear()`; [`NoiseSystem.gd`](../scripts/Gameplay/Systems/NoiseSystem.gd): `emit()`, `consume()`; [`GameEnemySystem.gd`](../scripts/Gameplay/Enemies/GameEnemySystem.gd): `_update_enemy_knowledge()`, `get_actor_awareness()`, `describe_awareness()`; [`Game.gd`](../scripts/Gameplay/Game.gd): `_emit_party_noise()`, `_actor_armor_weight()` |
-| Objetivos de misión y reglas por nivel | [`MissionFlow.gd`](../scripts/Gameplay/Missions/MissionFlow.gd): `update_objective()`, `setup_level_geometry()`, `is_mission_complete()` |
-| HUD de partida y result panel | [`GameplayHUD.gd`](../scripts/Gameplay/HUD/GameplayHUD.gd): `setup()`, `_create_hud()`, `refresh()`, `_on_next_mission_pressed()` |
-| Apariencia de actores, barras y color de arma | [`GameVisuals.gd`](../scripts/Gameplay/Systems/GameVisuals.gd): `add_player_visuals()`, `add_enemy_visuals()`, `update_weapon_visual()`, `update_combatant_attack_visual()` |
+| Objetivos de misión y reglas por nivel | [`MissionFlow.gd`](../scripts/Gameplay/Missions/MissionFlow.gd): `update_objective()`, `is_mission_complete()` |
+| HUD de partida y result panel | [`GameplayHUD.tscn`](../scenes/Gameplay/HUD/GameplayHUD.tscn), [`GameplayHUD.gd`](../scripts/Gameplay/HUD/GameplayHUD.gd): nodos `%ObjectiveLabel`, `%PartyPanel`, `%QuickPanel`, `%PauseOverlay`; `setup()`, `refresh()`, `show_result()` |
+| Apariencia de actores y color de arma | [`GameVisuals.gd`](../scripts/Gameplay/Systems/GameVisuals.gd): `update_weapon_visual()`, `update_combatant_attack_visual()`, `update_player_equipment_visuals()`, `set_body_color()` |
 | Cámara, orbes y oclusión | [`GameCamera.gd`](../scripts/Gameplay/Systems/GameCamera.gd), [`GameHealthOrbs.gd`](../scripts/Gameplay/Systems/GameHealthOrbs.gd), [`GameWallOcclusion.gd`](../scripts/Gameplay/Systems/GameWallOcclusion.gd) |
 | Caída, rescate, vendas y estados de party | [`Game.gd`](../scripts/Gameplay/Game.gd): `_apply_party_member_damage()`, `_down_party_member()`, `_revive_party_member()`, `_handle_bandage_input()`, `_request_party_heal()`, `_request_party_revive()`, `_request_party_fall()`; [`GameEnemySystem.gd`](../scripts/Gameplay/Enemies/GameEnemySystem.gd): `handle_allied_ai()`; [`GameHealthOrbs.gd`](../scripts/Gameplay/Systems/GameHealthOrbs.gd): `process_pickups()` |
 | Sincronización de red (autoridad del anfitrión) | [`Game.gd`](../scripts/Gameplay/Game.gd): `_update_network_player_sync()`, `_request_inventory_snapshot()`, `_receive_inventory_snapshot()`, `_request_melee_swing()`, `_request_ranged_shot()`, `_request_player_push()`, `_request_player_parry()`, `_request_consumable_use()`, `_request_bandage_use()`, `_request_loot_swap()`, snapshots de party/enemigos/escena; [`RoomManager.gd`](../scripts/Multiplayer/RoomManager.gd): `create_room()`, `discover_lan()`, `join_room()`, `start_mission()`, `set_authoritative_inventory()`, `get_authoritative_inventory()`, `_start_mission_on_peers()` |

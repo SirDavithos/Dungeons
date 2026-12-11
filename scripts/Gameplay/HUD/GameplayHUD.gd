@@ -5,46 +5,56 @@ const CampaignRouterSystem = preload("res://scripts/Campaign/CampaignRouter.gd")
 
 var game: Node
 var mission_kill_target: float = 10.0
-var player_health_bar: ProgressBar
-var enemy_health_bar: ProgressBar
-var player_label: Label
-var enemy_label: Label
-var objective_label: Label
-var status_label: Label
-var result_panel: PanelContainer
-var result_label: Label
-var next_mission_button: Button
-var return_button: Button
-var player_health_value_label: Label
-var enemy_health_value_label: Label
-var party_panel: VBoxContainer
+@onready var player_health_bar: ProgressBar = %PlayerHealthBar
+@onready var enemy_health_bar: ProgressBar = %EnemyHealthBar
+@onready var player_label: Label = %PlayerLabel
+@onready var enemy_label: Label = %EnemyLabel
+@onready var objective_label: Label = %ObjectiveLabel
+@onready var status_label: Label = %StatusLabel
+@onready var result_panel: PanelContainer = %ResultPanel
+@onready var result_label: Label = %ResultLabel
+@onready var next_mission_button: Button = %NextMissionButton
+@onready var return_button: Button = %ReturnButton
+@onready var result_retry_button: Button = %RetryButton
+@onready var player_health_value_label: Label = %PlayerHealthValue
+@onready var enemy_health_value_label: Label = %EnemyHealthValue
+@onready var party_panel: VBoxContainer = %PartyPanel
 var party_hud_members: Array = []
-var quick_inventory_panel: HBoxContainer
+@onready var quick_inventory_panel: HBoxContainer = %QuickPanel
 var quick_inventory_slots: Array[Button] = []
-var quick_inventory_message: Label
-var pause_overlay: ColorRect
-var pause_title_label: Label
-var pause_resume_button: Button
-var pause_retry_button: Button
-var pause_lobby_button: Button
+@onready var quick_inventory_message: Label = %QuickMessage
+@onready var pause_overlay: ColorRect = %PauseOverlay
+@onready var pause_title_label: Label = %PauseTitleLabel
+@onready var pause_resume_button: Button = %PauseResumeButton
+@onready var pause_retry_button: Button = %PauseRetryButton
+@onready var pause_lobby_button: Button = %PauseLobbyButton
 var current_result_key: String = ""
 var pause_menu_open: bool = false
-var action_progress_panel: PanelContainer
-var action_progress_label: Label
-var action_progress_bar: ProgressBar
+@onready var action_progress_panel: PanelContainer = %ActionProgress
+@onready var action_progress_label: Label = %ActionProgressLabel
+@onready var action_progress_bar: ProgressBar = %ActionProgressBar
 var action_progress_key: String = ""
 var action_progress_args: Array = []
 
 func setup(game_owner: Node, kill_target: float) -> void:
 	game = game_owner
 	mission_kill_target = kill_target
-	process_mode = Node.PROCESS_MODE_ALWAYS
 	game.add_child(self)
-	_create_party_hud()
-	_create_quick_inventory_hud()
-	_create_hud()
-	_create_action_progress()
-	_create_pause_menu()
+	pause_resume_button.pressed.connect(func(): _set_paused(false))
+	pause_retry_button.pressed.connect(_retry_from_pause)
+	pause_lobby_button.pressed.connect(_return_to_lobby_from_pause)
+	next_mission_button.pressed.connect(func(): game.call("_on_next_mission_pressed"))
+	return_button.pressed.connect(func(): game.call("_on_return_to_lobby"))
+	result_retry_button.pressed.connect(func(): game.call("_on_retry_pressed"))
+	quick_inventory_slots.assign([%QuickSlot1, %QuickSlot2, %QuickSlot3, %QuickSlot4])
+	for index in range(quick_inventory_slots.size()):
+		quick_inventory_slots[index].pressed.connect(func(): game.call("_use_quick_inventory_item", index))
+	game.set("objective_label", objective_label)
+	game.set("status_label", status_label)
+	game.set("quick_inventory_message", quick_inventory_message)
+	var controller = game.get_node_or_null("/root/InventoryController")
+	if controller != null:
+		game.set("quick_inventory_items", controller.get_inventory_system().get_quick_consumables())
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)
@@ -82,44 +92,6 @@ func _set_paused(paused: bool) -> void:
 func _is_network_game() -> bool:
 	return game != null and game.has_method("_is_network_game") and bool(game.call("_is_network_game"))
 
-func _create_pause_menu() -> void:
-	pause_overlay = ColorRect.new()
-	pause_overlay.name = "PauseOverlay"
-	pause_overlay.color = Color(0.015, 0.02, 0.025, 0.82)
-	pause_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pause_overlay.visible = false
-	pause_overlay.z_index = 100
-	add_child(pause_overlay)
-
-	var center = CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pause_overlay.add_child(center)
-
-	var panel = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(360.0, 0.0)
-	center.add_child(panel)
-
-	var content = VBoxContainer.new()
-	content.add_theme_constant_override("separation", 14)
-	panel.add_child(content)
-
-	pause_title_label = Label.new()
-	pause_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pause_title_label.add_theme_font_size_override("font_size", 30)
-	content.add_child(pause_title_label)
-
-	pause_resume_button = _make_pause_button("")
-	pause_resume_button.pressed.connect(func(): _set_paused(false))
-	content.add_child(pause_resume_button)
-
-	pause_retry_button = _make_pause_button("")
-	pause_retry_button.pressed.connect(_retry_from_pause)
-	content.add_child(pause_retry_button)
-
-	pause_lobby_button = _make_pause_button("")
-	pause_lobby_button.pressed.connect(_return_to_lobby_from_pause)
-	content.add_child(pause_lobby_button)
-
 func _apply_language_labels() -> void:
 	if pause_title_label == null:
 		return
@@ -129,7 +101,7 @@ func _apply_language_labels() -> void:
 	pause_lobby_button.text = tr("UI_RETURN_TO_LOBBY")
 	next_mission_button.text = tr("UI_NEXT_LEVEL")
 	return_button.text = tr("UI_RETURN_TO_LOBBY")
-	result_panel.get_meta("retry_button").text = tr("UI_RETRY_MISSION")
+	result_retry_button.text = tr("UI_RETRY_MISSION")
 	if player_label != null:
 		player_label.text = tr("UI_PLAYER")
 	if enemy_label != null:
@@ -139,12 +111,6 @@ func _apply_language_labels() -> void:
 	if current_result_key != "":
 		result_label.text = tr(current_result_key)
 
-func _make_pause_button(button_text: String) -> Button:
-	var button = Button.new()
-	button.text = button_text
-	button.custom_minimum_size = Vector2(0.0, 48.0)
-	return button
-
 func _retry_from_pause() -> void:
 	_set_paused(false)
 	game.call("_on_retry_pressed")
@@ -152,32 +118,6 @@ func _retry_from_pause() -> void:
 func _return_to_lobby_from_pause() -> void:
 	_set_paused(false)
 	game.call("_on_return_to_lobby")
-
-func _create_action_progress() -> void:
-	action_progress_panel = PanelContainer.new()
-	action_progress_panel.name = "ActionProgress"
-	action_progress_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	# Si el texto necesita más espacio que el rect configurado, crece hacia los
-	# lados y hacia arriba para no salirse por el borde inferior de la ventana.
-	action_progress_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	action_progress_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	action_progress_panel.offset_left = -180.0
-	action_progress_panel.offset_top = -126.0
-	action_progress_panel.offset_right = 180.0
-	action_progress_panel.offset_bottom = -72.0
-	action_progress_panel.visible = false
-	action_progress_panel.z_index = 20
-	add_child(action_progress_panel)
-	var content = VBoxContainer.new()
-	content.add_theme_constant_override("separation", 4)
-	action_progress_panel.add_child(content)
-	action_progress_label = Label.new()
-	action_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content.add_child(action_progress_label)
-	action_progress_bar = ProgressBar.new()
-	action_progress_bar.show_percentage = false
-	action_progress_bar.custom_minimum_size = Vector2(300.0, 16.0)
-	content.add_child(action_progress_bar)
 
 func set_action_progress(action_key: String, progress: float, format_args: Array = []) -> void:
 	action_progress_key = action_key
@@ -197,111 +137,6 @@ func clear_action_progress() -> void:
 		action_progress_panel.visible = false
 	action_progress_key = ""
 	action_progress_args.clear()
-
-func _create_hud() -> void:
-	var root = MarginContainer.new()
-	root.offset_left = 20
-	root.offset_top = 178
-	root.offset_right = -20
-	root.offset_bottom = -20
-	add_child(root)
-
-	var vbox = VBoxContainer.new()
-	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(vbox)
-
-	objective_label = Label.new()
-	objective_label.text = tr("UI_DEFEAT_INVADERS")
-	objective_label.add_theme_font_size_override("font_size", 18)
-	vbox.add_child(objective_label)
-	game.set("objective_label", objective_label)
-
-	var battle_row = HBoxContainer.new()
-	battle_row.add_theme_constant_override("separation", 20)
-	vbox.add_child(battle_row)
-
-	var player_box = VBoxContainer.new()
-	player_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	player_box.add_theme_constant_override("separation", 6)
-	player_label = Label.new()
-	player_label.text = tr("UI_PLAYER")
-	player_box.add_child(player_label)
-	player_health_bar = ProgressBar.new()
-	player_health_bar.max_value = float(game.get("player_max_health"))
-	player_health_bar.value = float(game.get("player_health"))
-	player_health_bar.custom_minimum_size = Vector2(220, 20)
-	player_box.add_child(player_health_bar)
-	player_health_value_label = Label.new()
-	player_health_value_label.add_theme_font_size_override("font_size", 14)
-	player_box.add_child(player_health_value_label)
-	battle_row.add_child(player_box)
-	player_box.visible = false
-
-	var enemy_box = VBoxContainer.new()
-	enemy_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	enemy_box.add_theme_constant_override("separation", 6)
-	enemy_label = Label.new()
-	enemy_label.text = tr("UI_WAVE")
-	enemy_box.add_child(enemy_label)
-	enemy_health_bar = ProgressBar.new()
-	enemy_health_bar.max_value = mission_kill_target
-	enemy_health_bar.value = 0.0
-	enemy_health_bar.custom_minimum_size = Vector2(220, 20)
-	enemy_box.add_child(enemy_health_bar)
-	enemy_health_value_label = Label.new()
-	enemy_health_value_label.add_theme_font_size_override("font_size", 14)
-	enemy_box.add_child(enemy_health_value_label)
-	battle_row.add_child(enemy_box)
-
-	status_label = Label.new()
-	status_label.text = tr("UI_DEFEAT_INVADERS")
-	status_label.add_theme_font_size_override("font_size", 16)
-	vbox.add_child(status_label)
-	game.set("status_label", status_label)
-
-	result_panel = PanelContainer.new()
-	result_panel.visible = false
-	result_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	result_panel.custom_minimum_size = Vector2(260, 120)
-	vbox.add_child(result_panel)
-
-	var result_vbox = VBoxContainer.new()
-	result_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	result_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	result_panel.add_child(result_vbox)
-
-	result_label = Label.new()
-	result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	result_label.add_theme_font_size_override("font_size", 24)
-	result_vbox.add_child(result_label)
-
-	next_mission_button = Button.new()
-	next_mission_button.visible = false
-	next_mission_button.pressed.connect(func(): game.call("_on_next_mission_pressed"))
-	result_vbox.add_child(next_mission_button)
-
-	return_button = Button.new()
-	return_button.visible = false
-	return_button.pressed.connect(func(): game.call("_on_return_to_lobby"))
-	result_vbox.add_child(return_button)
-
-	var retry_button = Button.new()
-	retry_button.visible = false
-	retry_button.pressed.connect(func(): game.call("_on_retry_pressed"))
-	result_vbox.add_child(retry_button)
-	result_panel.set_meta("retry_button", retry_button)
-
-func _create_party_hud() -> void:
-	var party_root = PanelContainer.new()
-	party_root.position = Vector2(18.0, 18.0)
-	party_root.custom_minimum_size = Vector2(310.0, 0.0)
-	party_root.add_theme_stylebox_override("panel", _make_hud_panel_style())
-	add_child(party_root)
-	party_panel = VBoxContainer.new()
-	party_panel.add_theme_constant_override("separation", 6)
-	party_root.add_child(party_panel)
-	_rebuild_party_hud()
 
 func _rebuild_party_hud() -> void:
 	if party_panel == null:
@@ -402,66 +237,6 @@ func _get_party_item_summary(character: CharacterBody3D, is_player: bool) -> Str
 		return tr("UI_PARTY_PLAYER_ITEM_SUMMARY") % weapon_name
 	var bot_slot = int(character.get_meta("bot_slot", -1))
 	return tr("UI_PARTY_ALLY_EQUIPMENT_SUMMARY") if bot_slot >= 0 else tr("UI_PARTY_ALLY_WEAPON_SUMMARY")
-
-func _make_hud_panel_style() -> StyleBoxFlat:
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.035, 0.04, 0.055, 0.9)
-	style.border_color = Color(0.45, 0.38, 0.25, 0.9)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(3)
-	style.content_margin_left = 10.0
-	style.content_margin_right = 10.0
-	style.content_margin_top = 8.0
-	style.content_margin_bottom = 8.0
-	return style
-
-func _create_quick_inventory_hud() -> void:
-	var quick_root = MarginContainer.new()
-	quick_root.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	# El panel se ancla a la esquina inferior derecha: si el contenido (nombres
-	# de objeto largos, textos traducidos) supera el tamaño configurado, debe
-	# crecer hacia la izquierda y hacia arriba, nunca fuera de la ventana.
-	quick_root.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	quick_root.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	quick_root.offset_left = -360.0
-	quick_root.offset_top = -86.0
-	quick_root.offset_right = -14.0
-	quick_root.offset_bottom = -14.0
-	quick_root.add_theme_constant_override("margin_left", 4)
-	quick_root.add_theme_constant_override("margin_top", 4)
-	quick_root.add_theme_constant_override("margin_right", 4)
-	quick_root.add_theme_constant_override("margin_bottom", 4)
-	quick_root.z_index = 10
-	add_child(quick_root)
-	quick_inventory_panel = HBoxContainer.new()
-	quick_inventory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	quick_inventory_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	quick_inventory_panel.add_theme_constant_override("separation", 6)
-	quick_root.add_child(quick_inventory_panel)
-	quick_inventory_message = Label.new()
-	quick_inventory_message.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	quick_inventory_message.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	quick_inventory_message.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	quick_inventory_message.z_index = 10
-	quick_inventory_message.offset_left = -360.0
-	quick_inventory_message.offset_top = -124.0
-	quick_inventory_message.offset_right = -14.0
-	quick_inventory_message.offset_bottom = -100.0
-	quick_inventory_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(quick_inventory_message)
-	game.set("quick_inventory_message", quick_inventory_message)
-	var controller = game.get_node_or_null("/root/InventoryController")
-	if controller != null:
-		game.set("quick_inventory_items", controller.get_inventory_system().get_quick_consumables())
-	for index in range(4):
-		var slot = Button.new()
-		slot.custom_minimum_size = Vector2(0.0, 62.0)
-		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slot.focus_mode = Control.FOCUS_NONE
-		slot.pressed.connect(func(): game.call("_use_quick_inventory_item", index))
-		quick_inventory_panel.add_child(slot)
-		quick_inventory_slots.append(slot)
-	_update_quick_inventory_hud()
 
 func refresh() -> void:
 	_update_party_hud()
@@ -587,8 +362,7 @@ func show_result(result: String) -> void:
 	var game_state = game.get_node_or_null("/root/GameState")
 	next_mission_button.visible = bool(game.get("victory")) and CampaignRouterSystem.has_next_mission(game_state)
 	return_button.visible = true
-	var retry_button = result_panel.get_meta("retry_button")
-	retry_button.visible = true
+	result_retry_button.visible = true
 
 func _update_party_hud() -> void:
 	# El roster puede crecer después de crear el HUD (réplicas de bots del

@@ -9,7 +9,6 @@ extends Node3D
 ## `shortcut: la trayectoria es recta y sin caída; si hace falta arco o
 ## penetración, se añade aquí y no en cada arma.
 
-const RADIUS: float = 0.12
 ## Margen solo para el proyectil visual (sin callback): el cliente no conoce el
 ## RID del tirador remoto y el visual no debe detenerse en su cuerpo. Los
 ## proyectiles con daño excluyen al tirador y comprueban desde el primer frame.
@@ -32,20 +31,9 @@ func setup(origin: Vector3, travel_direction: Vector3, travel_speed: float, dist
 	_on_hit = on_hit
 	_exclude = exclude
 	global_position = origin
-	_apply_visual(color)
-
-func _apply_visual(color: Color) -> void:
-	var orb := SphereMesh.new()
-	orb.radius = RADIUS
-	orb.height = RADIUS * 2.0
-	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.mesh = orb
-	var material := StandardMaterial3D.new()
+	var material := (get_node("Mesh") as MeshInstance3D).material_override as StandardMaterial3D
 	material.albedo_color = color
-	material.emission_enabled = true
 	material.emission = color
-	mesh_instance.material_override = material
-	add_child(mesh_instance)
 
 func _physics_process(delta: float) -> void:
 	var step := direction * speed * delta

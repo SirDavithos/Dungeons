@@ -106,3 +106,9 @@ metadata/_edit_group_ = true
 script = ExtResource("3")
 definition = ExtResource("4")
 auto_start = true
+
+[node name="Label3D" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
+billboard = 1
+text = "Entrada al bosque"
+font_size = 64

@@ -9,22 +9,11 @@ var loot_id: int = 0
 var items: Array[ItemInstance] = []
 var display_ids: PackedStringArray = []
 
-func _ready() -> void:
-	add_to_group("hold_interactables")
-	add_to_group("enemy_corpses")
-	add_to_group("loot_containers")
-
 func setup(color: Color) -> void:
 	set_meta("interaction_duration", 0.8)
 	set_meta("interaction_label", "UI_ACTION_LOOTING")
-	var mesh_instance := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.9, 0.35, 0.9)
-	mesh_instance.mesh = box
-	var material := StandardMaterial3D.new()
+	var material := (get_node("Mesh") as MeshInstance3D).material_override as StandardMaterial3D
 	material.albedo_color = color
-	mesh_instance.material_override = material
-	add_child(mesh_instance)
 
 ## El padre es el nivel (`Game`), que decide entre intercambio local o petición
 ## al anfitrión.

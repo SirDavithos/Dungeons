@@ -1,0 +1,89 @@
+[gd_scene load_steps=14 format=3]
+
+[sub_resource type="CapsuleMesh" id="BodyCapsule"]
+radius = 0.5
+height = 1.6
+
+[sub_resource type="StandardMaterial3D" id="BodyMaterial"]
+resource_local_to_scene = true
+
+[sub_resource type="BoxMesh" id="CubeMesh"]
+size = Vector3(0.28, 0.28, 0.28)
+
+[sub_resource type="StandardMaterial3D" id="CubeMaterial"]
+resource_local_to_scene = true
+emission_enabled = true
+
+[sub_resource type="CapsuleShape3D" id="BodyShape"]
+radius = 0.5
+height = 1.6
+
+[sub_resource type="CylinderMesh" id="ShaftMesh"]
+top_radius = 0.04
+bottom_radius = 0.04
+height = 1.1
+
+[sub_resource type="StandardMaterial3D" id="ShaftMaterial"]
+resource_local_to_scene = true
+emission_enabled = true
+
+[sub_resource type="BoxMesh" id="TipMesh"]
+size = Vector3(0.18, 0.18, 0.28)
+
+[sub_resource type="StandardMaterial3D" id="TipMaterial"]
+resource_local_to_scene = true
+emission_enabled = true
+
+[sub_resource type="BoxMesh" id="HealthBarBgMesh"]
+size = Vector3(1.25, 0.14, 0.04)
+
+[sub_resource type="StandardMaterial3D" id="HealthBarBgMaterial"]
+albedo_color = Color(0.1, 0.1, 0.1, 0.9)
+
+[sub_resource type="BoxMesh" id="HealthBarFillMesh"]
+size = Vector3(1.15, 0.09, 0.03)
+
+[sub_resource type="StandardMaterial3D" id="HealthBarFillMaterial"]
+resource_local_to_scene = true
+albedo_color = Color(0.2, 0.85, 0.35, 1)
+
+[node name="PartyActor" type="CharacterBody3D"]
+
+[node name="BodyMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("BodyCapsule")
+material_override = SubResource("BodyMaterial")
+
+[node name="WeaponColorCube" type="MeshInstance3D" parent="."]
+visible = false
+position = Vector3(0.58, 0, -0.3)
+mesh = SubResource("CubeMesh")
+material_override = SubResource("CubeMaterial")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BodyShape")
+
+[node name="FacingIndicator" type="Node3D" parent="."]
+position = Vector3(0, 1.8, 0)
+
+[node name="Shaft" type="MeshInstance3D" parent="FacingIndicator"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+mesh = SubResource("ShaftMesh")
+material_override = SubResource("ShaftMaterial")
+
+[node name="Tip" type="MeshInstance3D" parent="FacingIndicator"]
+position = Vector3(0, 0, -0.8)
+mesh = SubResource("TipMesh")
+material_override = SubResource("TipMaterial")
+
+[node name="HealthBar" type="Node3D" parent="."]
+visible = false
+position = Vector3(0, 2.05, 0)
+
+[node name="Background" type="MeshInstance3D" parent="HealthBar"]
+mesh = SubResource("HealthBarBgMesh")
+material_override = SubResource("HealthBarBgMaterial")
+
+[node name="Fill" type="MeshInstance3D" parent="HealthBar"]
+position = Vector3(-0.025, 0, 0.02)
+mesh = SubResource("HealthBarFillMesh")
+material_override = SubResource("HealthBarFillMaterial")

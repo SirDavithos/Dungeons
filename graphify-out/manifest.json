@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "scenes/Gameplay/GharokLevel.tscn": {
-    "mtime": 1794495023.057102,
-    "seen": 1795131052.019789,
-    "ast_hash": "fcf40b26e4f73946c6cedc7685fc69fe",
+    "mtime": 1796954226.562798,
+    "seen": 1796956164.8317819,
+    "ast_hash": "ca26d37525039a5fc377f74dbff90dc8",
     "semantic_hash": ""
   },
   "scenes/Gameplay/Inventory.tscn": {
@@ -264,15 +264,15 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Game.gd": {
-    "mtime": 1795134787.1113386,
-    "seen": 1795135063.025722,
-    "ast_hash": "4d9422b70bf201c1f3f6c7dbbeb43298",
+    "mtime": 1796956039.2170827,
+    "seen": 1796956164.8320396,
+    "ast_hash": "3042e653bc02f16b2a7d87608052c284",
     "semantic_hash": ""
   },
   "scripts/Gameplay/GharokLevel.gd": {
-    "mtime": 1794494455.9994295,
-    "seen": 1795131052.0199363,
-    "ast_hash": "2b3c1f5082a31e52ef4fdb4a4d058d54",
+    "mtime": 1796954153.1408024,
+    "seen": 1796956164.8320441,
+    "ast_hash": "683bcf970c88c7bbb3518f5837fad80c",
     "semantic_hash": ""
   },
   "scripts/Gameplay/TempleLevel.gd": {
@@ -282,21 +282,21 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Enemies/GameEnemySystem.gd": {
-    "mtime": 1795130769.5622406,
-    "seen": 1795131052.0199313,
-    "ast_hash": "d38d01a15c5b537a86e11a4758ff9844",
+    "mtime": 1795142386.0562663,
+    "seen": 1796956164.8320355,
+    "ast_hash": "49f8ae23581901a63ff0d5259a0e795b",
     "semantic_hash": ""
   },
   "scripts/Gameplay/HUD/GameplayHUD.gd": {
-    "mtime": 1794485775.867684,
-    "seen": 1794489180.406626,
-    "ast_hash": "9c9bfc5628063ff6f5907af71d87885f",
+    "mtime": 1796954922.2293916,
+    "seen": 1796956164.8320525,
+    "ast_hash": "fa927df0a35c2244a78c481c7ca379a4",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Missions/MissionFlow.gd": {
-    "mtime": 1794485775.876684,
-    "seen": 1794489180.4066305,
-    "ast_hash": "7a1eab5bc30a39c5dd5efd65ef5b1f3c",
+    "mtime": 1796954195.549211,
+    "seen": 1796956164.8320692,
+    "ast_hash": "85e27c17d3887a238cbd02928bffda64",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Systems/GameCamera.gd": {
@@ -306,15 +306,15 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Systems/GameHealthOrbs.gd": {
-    "mtime": 1794485775.8842795,
-    "seen": 1794489180.4066343,
-    "ast_hash": "1d55776c73c7f20c3fd42921b3909788",
+    "mtime": 1796955514.9528484,
+    "seen": 1796956164.8320825,
+    "ast_hash": "b8ed1fbeafde525323ae9ad68983037b",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Systems/GameVisuals.gd": {
-    "mtime": 1794485775.8852782,
-    "seen": 1794489180.406636,
-    "ast_hash": "888f44ccd603d424917b467f6ebd0c5b",
+    "mtime": 1796956045.8938923,
+    "seen": 1796956164.8320866,
+    "ast_hash": "a022fc761658c85765c051a5286d5057",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Systems/GameWallOcclusion.gd": {
@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1795135040.1847167,
-    "seen": 1795135063.0258794,
-    "ast_hash": "dc68a0bfc60edd2c44baf893bc7caf41",
+    "mtime": 1795141245.4526968,
+    "seen": 1796956164.8322518,
+    "ast_hash": "22be40669af6e2410ecc1c01fa250c0e",
     "semantic_hash": ""
   },
   "README.md": {
@@ -462,15 +462,15 @@
     "semantic_hash": ""
   },
   "docs/CONTENT_ARCHITECTURE.md": {
-    "mtime": 1795135029.9558475,
-    "seen": 1795135063.0258853,
-    "ast_hash": "fa1a3cc4f72e152db6c9e919d5ff2e34",
+    "mtime": 1795141217.0039217,
+    "seen": 1796956164.8322592,
+    "ast_hash": "4aa24f63e9caa418115e5785324321bb",
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_ROADMAP.md": {
-    "mtime": 1795135020.9758992,
-    "seen": 1795135063.025888,
-    "ast_hash": "35117b280285aabbb4e58c429a20252b",
+    "mtime": 1796956146.9988568,
+    "seen": 1796956164.8322628,
+    "ast_hash": "5cb013ec492af95790e1e010af346888",
     "semantic_hash": ""
   },
   "docs/LORE_IDEAS_SUELTAS.MD": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "docs/PROJECT_STRUCTURE.md": {
-    "mtime": 1795135009.1459298,
-    "seen": 1795135063.0258944,
-    "ast_hash": "14dc0eb9522dddffc5619628a96b10f0",
+    "mtime": 1796956136.859814,
+    "seen": 1796956164.8322709,
+    "ast_hash": "7e35dba1be87bf8e6d795ae40f669ec9",
     "semantic_hash": ""
   },
   "extras/README.md": {
@@ -1302,39 +1302,39 @@
     "semantic_hash": ""
   },
   "resources/enemies/equipment/goblin_archer_kit.tres": {
-    "mtime": 1794485775.5754464,
-    "seen": 1794489180.406329,
-    "ast_hash": "e0b0654ef63d90c6590c825c5c63511d",
+    "mtime": 1795137091.8696406,
+    "seen": 1796956164.8312726,
+    "ast_hash": "3fc0232abbf74b0d37c32e1555604925",
     "semantic_hash": ""
   },
   "resources/enemies/equipment/goblin_melee_kit.tres": {
-    "mtime": 1794485775.5770388,
-    "seen": 1794489180.4063308,
-    "ast_hash": "347437af0f35782ff606f97efd71891b",
+    "mtime": 1795137091.868565,
+    "seen": 1796956164.8312778,
+    "ast_hash": "026e77b8e1ccff30212929e5dc7d4c8d",
     "semantic_hash": ""
   },
   "resources/enemies/equipment/goblin_warrior_kit.tres": {
-    "mtime": 1794485775.5770388,
-    "seen": 1794489180.4063332,
-    "ast_hash": "c0e6de65adfe426ec1fb881bfe01af10",
+    "mtime": 1795137091.8674898,
+    "seen": 1796956164.8312821,
+    "ast_hash": "432b308405a71e20ad365798ea3bbc64",
     "semantic_hash": ""
   },
   "resources/enemies/goblin_archer.tres": {
-    "mtime": 1795130753.012893,
-    "seen": 1795131052.0194721,
-    "ast_hash": "d479ea9757980a18817bac90c28498c5",
+    "mtime": 1795137103.0972095,
+    "seen": 1796956164.8312864,
+    "ast_hash": "458deda7d13e8ba17ed0c20651a74675",
     "semantic_hash": ""
   },
   "resources/enemies/goblin_melee.tres": {
-    "mtime": 1795130753.012893,
-    "seen": 1795131052.0194764,
-    "ast_hash": "19f3f5228b89e5197cfa7570666bc2e8",
+    "mtime": 1795137103.0977056,
+    "seen": 1796956164.8312907,
+    "ast_hash": "d60d29482a53ee98f2627e64657b8ba9",
     "semantic_hash": ""
   },
   "resources/enemies/goblin_warrior.tres": {
-    "mtime": 1795130753.011896,
-    "seen": 1795131052.0194824,
-    "ast_hash": "6f9074bd2d738e92f95022ce949e461b",
+    "mtime": 1795137106.479753,
+    "seen": 1796956164.831299,
+    "ast_hash": "9e6c6c6b7b753bbeea28c704e7f5722b",
     "semantic_hash": ""
   },
   "resources/items/armor/torso/armor_chest_leather_ragged.tres": {
@@ -1362,9 +1362,9 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Combat/Projectile.gd": {
-    "mtime": 1794485775.843445,
-    "seen": 1794489180.4066076,
-    "ast_hash": "72473ad59c0919d54f3ed76c73e1bee3",
+    "mtime": 1796955495.447415,
+    "seen": 1796956164.8320007,
+    "ast_hash": "806abf91c716d0026fb4324c6fa612b9",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Enemies/EnemyAIProfile.gd": {
@@ -1380,15 +1380,15 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Enemies/EnemyCorpse.gd": {
-    "mtime": 1795134546.7818358,
-    "seen": 1795135063.0256996,
-    "ast_hash": "e4eed6f53275e9288d29f1fbe22dcc7d",
+    "mtime": 1796955508.1077325,
+    "seen": 1796956164.8320134,
+    "ast_hash": "73e4f16c9086baf81a698944671f0bdf",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Enemies/EnemyDefinition.gd": {
-    "mtime": 1795130748.8910017,
-    "seen": 1795131052.0199208,
-    "ast_hash": "a30a3f68bae5618fba4db4c4b921e2f5",
+    "mtime": 1795137082.344092,
+    "seen": 1796956164.8320172,
+    "ast_hash": "36a9e8f238342c317470199cdfdb0362",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Enemies/EnemyEquipmentProfile.gd": {
@@ -1446,27 +1446,27 @@
     "semantic_hash": ""
   },
   "scenes/Gameplay/GoblinForest/ArrivalToTheForest.tscn": {
-    "mtime": 1794485775.7336617,
-    "seen": 1794489180.4065373,
-    "ast_hash": "8428f566aec5367646952fd3b8e535d6",
+    "mtime": 1796954219.1963925,
+    "seen": 1796956164.8317857,
+    "ast_hash": "d8aefb707bd520dac9ee5c24babd2079",
     "semantic_hash": ""
   },
   "scenes/Gameplay/GoblinForest/GoblinCave.tscn": {
-    "mtime": 1794485775.7336617,
-    "seen": 1794489180.4065385,
-    "ast_hash": "6bedb551bf6084c8869d7923ee9d236b",
+    "mtime": 1796954219.1960733,
+    "seen": 1796956164.8317897,
+    "ast_hash": "8ef7b527a8fba30703eae06d15e2d32a",
     "semantic_hash": ""
   },
   "scenes/Gameplay/GoblinForest/OccupiedRuins.tscn": {
-    "mtime": 1794485775.7336617,
-    "seen": 1794489180.4065397,
-    "ast_hash": "c3ee2a9839eca1aa414961dcdc03ceda",
+    "mtime": 1796954219.1963925,
+    "seen": 1796956164.8317935,
+    "ast_hash": "8f1c2812c9420830270b247f8b41fe96",
     "semantic_hash": ""
   },
   "scenes/Gameplay/GoblinForest/PrisonerRescue.tscn": {
-    "mtime": 1794485775.7357454,
-    "seen": 1794489180.4065413,
-    "ast_hash": "86eecd95cafd2c0c1107f7fe6f6e50a8",
+    "mtime": 1796954219.1963925,
+    "seen": 1796956164.831798,
+    "ast_hash": "9f8605a9fc0e1420eb48f37a97352c93",
     "semantic_hash": ""
   },
   "scripts/Gameplay/GoblinForestLevel.gd": {
@@ -1518,9 +1518,9 @@
     "semantic_hash": ""
   },
   "resources/enemies/abilities/goblin_trained_wolf_pounce.tres": {
-    "mtime": 1794488522.5767493,
-    "seen": 1794489180.406323,
-    "ast_hash": "b1e30b7b57722f18c91dbf4bc12ec9bf",
+    "mtime": 1795140952.7394469,
+    "seen": 1796956164.8312628,
+    "ast_hash": "3fb0353a7d555332372e07f0ccf6fcc3",
     "semantic_hash": ""
   },
   "resources/enemies/goblin_trained_wolf.tres": {
@@ -1536,15 +1536,51 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Enemies/EnemyPounceProfile.gd": {
-    "mtime": 1794489376.4772713,
-    "seen": 1794492929.1751394,
-    "ast_hash": "3cf0b169127cb10d736a1c8f69895192",
+    "mtime": 1795140952.714934,
+    "seen": 1796956164.8320253,
+    "ast_hash": "88ba22fc5cdb5cde795942fde5bca556",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Items/GroundWeapon.gd": {
-    "mtime": 1795135040.1847167,
-    "seen": 1795135063.025735,
-    "ast_hash": "b7c37baf1a17cfb2814c9671e43cc02c",
+    "mtime": 1796955503.1383462,
+    "seen": 1796956164.8320563,
+    "ast_hash": "7b25df07cf4364a9d574a16ad3e4eaeb",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Actors/PartyActor.tscn": {
+    "mtime": 1796955971.4169726,
+    "seen": 1796956164.83176,
+    "ast_hash": "608e3d50e7e1567022b0979d054a8c73",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Combat/Projectile.tscn": {
+    "mtime": 1796955461.9287636,
+    "seen": 1796956164.8317688,
+    "ast_hash": "7aeafb9e27d065c9f48da8ddbf4c2d90",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Enemies/EnemyCorpse.tscn": {
+    "mtime": 1796955471.0760334,
+    "seen": 1796956164.8317733,
+    "ast_hash": "b2aae9a2e753d4358f04bbb507b5987f",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/HUD/GameplayHUD.tscn": {
+    "mtime": 1796954883.4963467,
+    "seen": 1796956164.8318017,
+    "ast_hash": "a454e475100c015ecab0d06ccbc75102",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Items/GroundWeapon.tscn": {
+    "mtime": 1796955475.599923,
+    "seen": 1796956164.8318105,
+    "ast_hash": "6465b96ef3e6d84fd1507005f376ea7f",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Systems/HealthOrb.tscn": {
+    "mtime": 1796955466.7720296,
+    "seen": 1796956164.831819,
+    "ast_hash": "5a944780395ad6ca4e027fa13486e1fb",
     "semantic_hash": ""
   }
 }

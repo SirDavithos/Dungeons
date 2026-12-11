@@ -1,0 +1,287 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://vf0jkwrgimmb" path="res://scripts/Gameplay/HUD/GameplayHUD.gd" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="PartyPanelStyle"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+bg_color = Color(0.035, 0.04, 0.055, 0.9)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.45, 0.38, 0.25, 0.9)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[node name="GameplayHUD" type="CanvasLayer"]
+process_mode = 3
+script = ExtResource("1")
+
+[node name="PartyRoot" type="PanelContainer" parent="."]
+layout_mode = 3
+offset_left = 18.0
+offset_top = 18.0
+custom_minimum_size = Vector2(310, 0)
+theme_override_styles/panel = SubResource("PartyPanelStyle")
+
+[node name="PartyPanel" type="VBoxContainer" parent="PartyRoot"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="QuickRoot" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+z_index = 10
+layout_mode = 3
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -360.0
+offset_top = -86.0
+offset_right = -14.0
+offset_bottom = -14.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 4
+
+[node name="QuickPanel" type="HBoxContainer" parent="QuickRoot"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="QuickSlot1" type="Button" parent="QuickRoot/QuickPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 62)
+focus_mode = 0
+
+[node name="QuickSlot2" type="Button" parent="QuickRoot/QuickPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 62)
+focus_mode = 0
+
+[node name="QuickSlot3" type="Button" parent="QuickRoot/QuickPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 62)
+focus_mode = 0
+
+[node name="QuickSlot4" type="Button" parent="QuickRoot/QuickPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 62)
+focus_mode = 0
+
+[node name="QuickMessage" type="Label" parent="."]
+unique_name_in_owner = true
+z_index = 10
+layout_mode = 3
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -360.0
+offset_top = -124.0
+offset_right = -14.0
+offset_bottom = -100.0
+grow_horizontal = 0
+grow_vertical = 0
+horizontal_alignment = 2
+
+[node name="HudRoot" type="MarginContainer" parent="."]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 20.0
+offset_top = 178.0
+offset_right = -20.0
+offset_bottom = -20.0
+
+[node name="HUDVBox" type="VBoxContainer" parent="HudRoot"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ObjectiveLabel" type="Label" parent="HudRoot/HUDVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+
+[node name="BattleRow" type="HBoxContainer" parent="HudRoot/HUDVBox"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="PlayerBox" type="VBoxContainer" parent="HudRoot/HUDVBox/BattleRow"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="PlayerLabel" type="Label" parent="HudRoot/HUDVBox/BattleRow/PlayerBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PlayerHealthBar" type="ProgressBar" parent="HudRoot/HUDVBox/BattleRow/PlayerBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(220, 20)
+
+[node name="PlayerHealthValue" type="Label" parent="HudRoot/HUDVBox/BattleRow/PlayerBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+
+[node name="EnemyBox" type="VBoxContainer" parent="HudRoot/HUDVBox/BattleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="EnemyLabel" type="Label" parent="HudRoot/HUDVBox/BattleRow/EnemyBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="EnemyHealthBar" type="ProgressBar" parent="HudRoot/HUDVBox/BattleRow/EnemyBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(220, 20)
+
+[node name="EnemyHealthValue" type="Label" parent="HudRoot/HUDVBox/BattleRow/EnemyBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+
+[node name="StatusLabel" type="Label" parent="HudRoot/HUDVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+
+[node name="ResultPanel" type="PanelContainer" parent="HudRoot/HUDVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(260, 120)
+
+[node name="ResultVBox" type="VBoxContainer" parent="HudRoot/HUDVBox/ResultPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ResultLabel" type="Label" parent="HudRoot/HUDVBox/ResultPanel/ResultVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+
+[node name="NextMissionButton" type="Button" parent="HudRoot/HUDVBox/ResultPanel/ResultVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="ReturnButton" type="Button" parent="HudRoot/HUDVBox/ResultPanel/ResultVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="RetryButton" type="Button" parent="HudRoot/HUDVBox/ResultPanel/ResultVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="ActionProgress" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 20
+layout_mode = 3
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -180.0
+offset_top = -126.0
+offset_right = 180.0
+offset_bottom = -72.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="ActionProgressVBox" type="VBoxContainer" parent="ActionProgress"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ActionProgressLabel" type="Label" parent="ActionProgress/ActionProgressVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+
+[node name="ActionProgressBar" type="ProgressBar" parent="ActionProgress/ActionProgressVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(300, 16)
+show_percentage = false
+
+[node name="PauseOverlay" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 100
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.015, 0.02, 0.025, 0.82)
+
+[node name="PauseCenter" type="CenterContainer" parent="PauseOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PausePanel" type="PanelContainer" parent="PauseOverlay/PauseCenter"]
+layout_mode = 2
+custom_minimum_size = Vector2(360, 0)
+
+[node name="PauseVBox" type="VBoxContainer" parent="PauseOverlay/PauseCenter/PausePanel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="PauseTitleLabel" type="Label" parent="PauseOverlay/PauseCenter/PausePanel/PauseVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+
+[node name="PauseResumeButton" type="Button" parent="PauseOverlay/PauseCenter/PausePanel/PauseVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
+
+[node name="PauseRetryButton" type="Button" parent="PauseOverlay/PauseCenter/PausePanel/PauseVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
+
+[node name="PauseLobbyButton" type="Button" parent="PauseOverlay/PauseCenter/PausePanel/PauseVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 48)

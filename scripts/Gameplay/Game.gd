@@ -1,13 +1,14 @@
 class_name Game
 extends Node3D
 
-const GameplayHUDSystem = preload("res://scripts/Gameplay/HUD/GameplayHUD.gd")
+const GameplayHUDScene = preload("res://scenes/Gameplay/HUD/GameplayHUD.tscn")
+const PartyActorScene = preload("res://scenes/Gameplay/Actors/PartyActor.tscn")
 const CampaignRouterSystem = preload("res://scripts/Campaign/CampaignRouter.gd")
 const CampaignCatalogSystem = preload("res://scripts/Campaign/CampaignCatalog.gd")
 const GameEnemySystemScript = preload("res://scripts/Gameplay/Enemies/GameEnemySystem.gd")
 const EnemyCatalogScript = preload("res://scripts/Gameplay/Enemies/EnemyCatalog.gd")
-const EnemyCorpseScript = preload("res://scripts/Gameplay/Enemies/EnemyCorpse.gd")
-const GroundWeaponScript = preload("res://scripts/Gameplay/Items/GroundWeapon.gd")
+const EnemyCorpseScene = preload("res://scenes/Gameplay/Enemies/EnemyCorpse.tscn")
+const GroundWeaponScene = preload("res://scenes/Gameplay/Items/GroundWeapon.tscn")
 const MissionFlowScript = preload("res://scripts/Gameplay/Missions/MissionFlow.gd")
 const GameVisualsScript = preload("res://scripts/Gameplay/Systems/GameVisuals.gd")
 const DamageTypeCatalog = preload("res://scripts/Gameplay/Combat/DamageTypeCatalog.gd")
@@ -15,7 +16,7 @@ const ActorCombatProfile = preload("res://scripts/Gameplay/Combat/ActorCombatPro
 const DamageContext = preload("res://scripts/Gameplay/Combat/DamageContext.gd")
 const CurrencySystem = preload("res://scripts/Systems/CurrencySystem.gd")
 const DamageResolver = preload("res://scripts/Gameplay/Combat/DamageResolver.gd")
-const ProjectileScript = preload("res://scripts/Gameplay/Combat/Projectile.gd")
+const ProjectileScene = preload("res://scenes/Gameplay/Combat/Projectile.tscn")
 const DamageResult = preload("res://scripts/Gameplay/Combat/DamageResult.gd")
 const FireHazard = preload("res://scripts/Gameplay/Systems/FireHazard.gd")
 const NoiseSystemScript = preload("res://scripts/Gameplay/Systems/NoiseSystem.gd")
@@ -147,7 +148,7 @@ var wave_transition_timer: float = 0.0
 var wave_transition_active: bool = false
 var current_mission_name: String = "La caída del bastión"
 var current_mission_id: String = "bastion"
-var goal_marker: MeshInstance3D
+@onready var goal_marker: MeshInstance3D = get_node_or_null("GoalMarker")
 var goal_position: Vector3 = Vector3(0.0, 1.2, -18.0)
 var goal_reached: bool = false
 var boss_enemy: CharacterBody3D
@@ -216,16 +217,8 @@ func _ready() -> void:
 		current_mission_name = game_state.selected_mission_name
 	current_mission_name = _resolve_mission_name(current_mission_id, current_mission_name)
 	mission_total_waves = 4 if current_mission_id == "temple" else TOTAL_WAVES
-	if world_label == null:
-		world_label = Label3D.new()
-		world_label.position = Vector3(0.0, 5.0, 0.0)
-		world_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		world_label.font_size = 64
-		add_child(world_label)
-	_setup_level_geometry()
 	mission_flow = MissionFlowScript.new()
 	mission_flow.setup(self)
-	mission_flow.setup_level_geometry()
 	_apply_selected_character_stats()
 	var inventory_controller = get_node_or_null("/root/InventoryController")
 	if game_state != null:
@@ -1355,8 +1348,8 @@ func _perform_attack() -> void:
 
 ## Crea el proyectil en la posición del tirador. Sin callback es solo visual
 ## (clientes); con callback, el anfitrión aplica el daño al impactar.
-func _spawn_projectile(source: CharacterBody3D, target_position: Vector3, color: Color, speed: float, max_distance: float, on_hit: Callable = Callable()) -> ProjectileScript:
-	var projectile := ProjectileScript.new()
+func _spawn_projectile(source: CharacterBody3D, target_position: Vector3, color: Color, speed: float, max_distance: float, on_hit: Callable = Callable()) -> Projectile:
+	var projectile := ProjectileScene.instantiate() as Projectile
 	add_child(projectile)
 	# El origen y el objetivo ya son centros de cuerpo: no se les suma altura o
 	# el proyectil pasa por encima de la cabeza del enemigo.
@@ -1382,7 +1375,7 @@ func _sync_projectile_visual(origin: Vector3, direction: Vector3, color: Color, 
 	if shooter_peer_id > 0 and shooter_peer_id == api.get_unique_id():
 		# El tirador ya dibujó su proyectil al disparar.
 		return
-	var projectile := ProjectileScript.new()
+	var projectile := ProjectileScene.instantiate() as Projectile
 	add_child(projectile)
 	projectile.setup(origin, direction, speed, max_distance, color)
 
@@ -1486,7 +1479,7 @@ func _kill_enemy(target: CharacterBody3D, defeated_by_player: bool) -> void:
 ## Crea el cadáver en el anfitrión y replica a los clientes solo los ids.
 func _spawn_corpse(spawn_position: Vector3, color: Color, items: Array[ItemInstance]) -> void:
 	loot_sequence += 1
-	var corpse := EnemyCorpseScript.new()
+	var corpse := EnemyCorpseScene.instantiate() as EnemyCorpse
 	corpse.loot_id = loot_sequence
 	corpse.items = items
 	for item in items:
@@ -1666,7 +1659,7 @@ func _spawn_corpse_visual(loot_id: int, spawn_position: Vector3, color: Color, i
 		return
 	if _find_loot_container(loot_id) != null:
 		return
-	var corpse := EnemyCorpseScript.new()
+	var corpse := EnemyCorpseScene.instantiate() as EnemyCorpse
 	corpse.loot_id = loot_id
 	corpse.display_ids = item_ids
 	corpse.setup(color)
@@ -1746,7 +1739,7 @@ func _spawn_ground_weapon(spawn_position: Vector3, item: ItemInstance, offset_in
 	if item == null:
 		return
 	loot_sequence += 1
-	var ground := GroundWeaponScript.new()
+	var ground := GroundWeaponScene.instantiate() as GroundWeapon
 	ground.loot_id = loot_sequence
 	ground.item = item
 	ground.display_ids = PackedStringArray([item.definition_id])
@@ -1829,7 +1822,7 @@ func _spawn_ground_weapon_visual(loot_id: int, spawn_position: Vector3, item_id:
 		return
 	if _find_loot_container(loot_id) != null:
 		return
-	var ground := GroundWeaponScript.new()
+	var ground := GroundWeaponScene.instantiate() as GroundWeapon
 	ground.loot_id = loot_id
 	ground.display_ids = PackedStringArray([item_id])
 	ground.setup(item_id)
@@ -2337,86 +2330,6 @@ func _check_mission_end() -> void:
 		status_label.text = tr("UI_PREPARING_NEXT_WAVE")
 		return
 
-
-
-func _setup_level_geometry() -> void:
-	var arena_floor = get_node_or_null("Floor")
-	if arena_floor != null and arena_floor is CSGBox3D:
-		arena_floor.size = Vector3(36.0, 1.0, 36.0)
-	var castle = get_node_or_null("Castle")
-	if castle != null and castle is CSGBox3D:
-		castle.position = Vector3(0.0, 2.0, 0.0)
-
-	if current_mission_id == "gharok":
-		for child in get_children():
-			if child.name.begins_with("GharokWall_"):
-				child.queue_free()
-
-		var gharok_final_room = get_node_or_null("GharokFinalRoom")
-		if goal_marker != null and goal_marker is MeshInstance3D:
-			goal_position = goal_marker.global_position
-		elif gharok_final_room != null and gharok_final_room is CSGBox3D:
-			goal_position = gharok_final_room.global_position + Vector3(0.0, 1.2, -1.5)
-		else:
-			goal_position = Vector3(0.0, 1.2, -30.0)
-
-		if arena_floor != null and arena_floor is CSGBox3D:
-			arena_floor.size = Vector3(8.0, 1.0, 42.0)
-			arena_floor.position = Vector3(0.0, 0.0, 0.0)
-
-		var left_wall = get_node_or_null("GharokLeftWall")
-		if left_wall == null:
-			left_wall = CSGBox3D.new()
-			left_wall.name = "GharokLeftWall"
-			add_child(left_wall)
-		if left_wall is CSGBox3D:
-			left_wall.size = Vector3(0.9, 4.0, 42.0)
-			left_wall.position = Vector3(-4.2, 2.0, 0.0)
-			if left_wall.material == null or not left_wall.material is StandardMaterial3D:
-				left_wall.material = StandardMaterial3D.new()
-			var left_wall_material = left_wall.material as StandardMaterial3D
-			left_wall_material.albedo_color = Color(0.28, 0.24, 0.22, 1.0)
-
-		var right_wall = get_node_or_null("GharokRightWall")
-		if right_wall == null:
-			right_wall = CSGBox3D.new()
-			right_wall.name = "GharokRightWall"
-			add_child(right_wall)
-		if right_wall is CSGBox3D:
-			right_wall.size = Vector3(0.9, 4.0, 42.0)
-			right_wall.position = Vector3(4.2, 2.0, 0.0)
-			if right_wall.material == null or not right_wall.material is StandardMaterial3D:
-				right_wall.material = StandardMaterial3D.new()
-			var right_wall_material = right_wall.material as StandardMaterial3D
-			right_wall_material.albedo_color = Color(0.28, 0.24, 0.22, 1.0)
-
-		if gharok_final_room != null and gharok_final_room is CSGBox3D:
-			gharok_final_room.position = Vector3(0.0, 1.92, -28.5)
-			gharok_final_room.size = Vector3(14.0, 1.0, 12.0)
-
-		var boss_door = get_node_or_null("GharokBossDoor")
-		if boss_door != null and boss_door is CSGBox3D:
-			boss_door.position = Vector3(0.22, 1.11, -20.94)
-			boss_door.size = Vector3(8.0, 4.0, 0.8)
-
-		if goal_marker == null:
-			goal_marker = MeshInstance3D.new()
-			var goal_sphere = SphereMesh.new()
-			goal_sphere.radius = 1.2
-			goal_sphere.height = 2.4
-			goal_marker.mesh = goal_sphere
-			var goal_material = StandardMaterial3D.new()
-			goal_material.albedo_color = Color(0.9, 0.75, 0.2)
-			goal_material.emission_enabled = true
-			goal_material.emission = Color(0.9, 0.75, 0.2)
-			goal_marker.material_override = goal_material
-			goal_marker.position = goal_position
-			add_child(goal_marker)
-		else:
-			goal_marker.position = goal_position
-			if goal_marker.get_parent() == null:
-				add_child(goal_marker)
-
 func _update_gharok_objective() -> void:
 	if victory or defeat or boss_defeated:
 		return
@@ -2429,8 +2342,6 @@ func _update_gharok_objective() -> void:
 		return
 	if player == null:
 		return
-	if goal_marker != null:
-		goal_marker.position = goal_position
 	if not goal_reached and player.global_position.distance_to(goal_position) < 3.8:
 		goal_reached = true
 		status_label.text = tr("UI_GHAROK_FINAL_ROOM_BOSS")
@@ -2613,13 +2524,26 @@ func _create_facing_indicator(character: CharacterBody3D, color: Color) -> Node3
 	character.add_child(root)
 	return root
 
+## Aplica el color del personaje al cuerpo y a la flecha de dirección del prefab
+## de party. El cubo de arma y la barra se tiñen aparte cuando cambian.
+func _tint_party_actor(actor: CharacterBody3D, color: Color) -> void:
+	var body_mesh := actor.get_node("BodyMesh") as MeshInstance3D
+	(body_mesh.material_override as StandardMaterial3D).albedo_color = color
+	for part in actor.get_node("FacingIndicator").get_children():
+		var mesh := part as MeshInstance3D
+		if mesh == null:
+			continue
+		var material := mesh.material_override as StandardMaterial3D
+		material.albedo_color = color
+		material.emission = color
+
 func _spawn_player() -> void:
 	# Eliminar cualquier jugador existente antes de crear uno nuevo
 	if is_instance_valid(player):
 		player.queue_free()
 		player = null
 	
-	player = CharacterBody3D.new()
+	player = PartyActorScene.instantiate() as CharacterBody3D
 	player.name = "Player"
 	var spawn_marker := get_node_or_null("PlayerSpawn") as Marker3D
 	if spawn_marker != null:
@@ -2650,34 +2574,11 @@ func _spawn_player() -> void:
 			player_scale = character_data["scale"]
 	player.set_meta("body_color", player_color)
 
-	var mesh = MeshInstance3D.new()
-	mesh.name = "BodyMesh"
-	var capsule = CapsuleMesh.new()
-	capsule.radius = 0.5
-	capsule.height = 1.6
-	mesh.mesh = capsule
-	var material = StandardMaterial3D.new()
-	material.albedo_color = player_color
-	mesh.material_override = material
-	mesh.scale = player_scale
-	player.add_child(mesh)
+	_tint_party_actor(player, player_color)
+	(player.get_node("BodyMesh") as MeshInstance3D).scale = player_scale
+	player.get_node("HealthBar").visible = false
+	player.set_meta("weapon_visual", player.get_node("WeaponColorCube") as MeshInstance3D)
 
-	var weapon_cube = MeshInstance3D.new()
-	weapon_cube.name = "WeaponColorCube"
-	var box_mesh = BoxMesh.new()
-	box_mesh.size = Vector3(0.28, 0.28, 0.28)
-	weapon_cube.mesh = box_mesh
-	weapon_cube.position = Vector3(0.58, 0.0, -0.3)
-	player.add_child(weapon_cube)
-	player.set_meta("weapon_visual", weapon_cube)
-
-	var collider = CollisionShape3D.new()
-	var shape = CapsuleShape3D.new()
-	shape.radius = 0.5
-	shape.height = 1.6
-	collider.shape = shape
-	player.add_child(collider)
-	_create_facing_indicator(player, player_color)
 	add_child(player)
 	_update_player_equipment_visuals()
 	_update_player_visual_state()
@@ -2787,7 +2688,7 @@ func _spawn_lobby_bots() -> void:
 		if spawned_character_slots.size() >= MAX_LOBBY_ALLIES:
 			continue
 		spawned_character_slots.append(source_slot)
-		var ally = CharacterBody3D.new()
+		var ally = PartyActorScene.instantiate() as CharacterBody3D
 		ally.name = "LobbyBot_%d" % party_slot_index
 		ally.position = player.position + _get_party_spawn_offset(party_slot_index)
 		ally.set_meta("alive", true)
@@ -2837,27 +2738,12 @@ func _spawn_lobby_bots() -> void:
 		ally.set_meta("melee_weapon", melee_weapon)
 		ally.set_meta("block_cost_factor", equipped_shield.get_block_cost_factor() if equipped_shield != null else NO_SHIELD_BLOCK_COST_FACTOR)
 		ally.set_meta("guard_broken", false)
-		var mesh = MeshInstance3D.new()
-		mesh.name = "BodyMesh"
-		var capsule = CapsuleMesh.new()
-		capsule.radius = 0.48
-		capsule.height = 1.6
-		mesh.mesh = capsule
-		var material = StandardMaterial3D.new()
 		var bot_color = bot_data.get("color", Color(0.2, 0.7, 1.0))
-		material.albedo_color = bot_color
-		mesh.material_override = material
-		mesh.scale = _get_character_visual_scale(bot_data)
-		ally.add_child(mesh)
+		_tint_party_actor(ally, bot_color)
+		(ally.get_node("BodyMesh") as MeshInstance3D).scale = _get_character_visual_scale(bot_data)
+		ally.get_node("HealthBar").visible = true
 		ally.set_meta("body_color", bot_color)
-		var collider = CollisionShape3D.new()
-		var shape = CapsuleShape3D.new()
-		shape.radius = 0.48
-		shape.height = 1.6
-		collider.shape = shape
-		ally.add_child(collider)
-		_create_facing_indicator(ally, bot_color)
-		_create_ally_health_bar(ally)
+		_update_ally_health_bar(ally)
 		add_child(ally)
 		ally.set_meta("last_safe_position", player.global_position)
 		game_visuals.update_player_equipment_visuals(ally, bot_equipped)
@@ -2939,7 +2825,7 @@ func _prune_invalid_allies() -> void:
 
 func _spawn_remote_player(peer_id: int, player_info: Dictionary, character_data: Dictionary) -> void:
 	var party_slot := int(player_info.get("party_slot", 1))
-	var remote_actor := CharacterBody3D.new()
+	var remote_actor := PartyActorScene.instantiate() as CharacterBody3D
 	remote_actor.name = "RemotePlayer_%d" % peer_id
 	remote_actor.position = player.position + _get_party_spawn_offset(party_slot)
 	remote_actor.set_meta("alive", true)
@@ -2978,28 +2864,13 @@ func _spawn_remote_player(peer_id: int, player_info: Dictionary, character_data:
 	remote_actor.set_meta("max_energy", remote_max_energy)
 	remote_actor.set_meta("energy", clampf(float(character_data.get("energy", remote_max_energy)), 0.0, remote_max_energy))
 
-	var body_mesh := MeshInstance3D.new()
-	body_mesh.name = "BodyMesh"
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.5
-	capsule.height = 1.6
-	body_mesh.mesh = capsule
 	var player_color: Color = character_data.get("color", Color(0.2, 0.7, 1.0))
-	var material := StandardMaterial3D.new()
-	material.albedo_color = player_color
-	body_mesh.material_override = material
-	body_mesh.scale = _get_character_visual_scale(character_data)
-	remote_actor.add_child(body_mesh)
+	_tint_party_actor(remote_actor, player_color)
+	(remote_actor.get_node("BodyMesh") as MeshInstance3D).scale = _get_character_visual_scale(character_data)
+	remote_actor.get_node("HealthBar").visible = true
 	remote_actor.set_meta("body_color", player_color)
+	_update_ally_health_bar(remote_actor)
 
-	var collider := CollisionShape3D.new()
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.5
-	shape.height = 1.6
-	collider.shape = shape
-	remote_actor.add_child(collider)
-	_create_facing_indicator(remote_actor, player_color)
-	_create_ally_health_bar(remote_actor)
 	add_child(remote_actor)
 	remote_actor.set_meta("last_safe_position", player.global_position)
 	remote_players[peer_id] = remote_actor
@@ -3242,7 +3113,7 @@ func _ensure_bot_replica(bot_slot: int, display_name: String, body_color: Color)
 	var existing := bot_replicas.get(bot_slot) as CharacterBody3D
 	if existing != null and is_instance_valid(existing) and existing.is_inside_tree():
 		return existing
-	var replica := CharacterBody3D.new()
+	var replica := PartyActorScene.instantiate() as CharacterBody3D
 	replica.name = "NetworkBot_%d" % bot_slot
 	var spawn_origin := player.global_position if player != null else Vector3.ZERO
 	replica.position = spawn_origin + _get_party_spawn_offset(bot_slot)
@@ -3260,25 +3131,9 @@ func _ensure_bot_replica(bot_slot: int, display_name: String, body_color: Color)
 	replica.set_meta("max_health", 100.0)
 	replica.set_meta("body_color", body_color)
 
-	var body_mesh := MeshInstance3D.new()
-	body_mesh.name = "BodyMesh"
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.48
-	capsule.height = 1.6
-	body_mesh.mesh = capsule
-	var material := StandardMaterial3D.new()
-	material.albedo_color = body_color
-	body_mesh.material_override = material
-	replica.add_child(body_mesh)
-
-	var collider := CollisionShape3D.new()
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.48
-	shape.height = 1.6
-	collider.shape = shape
-	replica.add_child(collider)
-	_create_facing_indicator(replica, body_color)
-	_create_ally_health_bar(replica)
+	_tint_party_actor(replica, body_color)
+	replica.get_node("HealthBar").visible = true
+	_update_ally_health_bar(replica)
 	add_child(replica)
 	replica.set_meta("last_safe_position", replica.global_position)
 	bot_replicas[bot_slot] = replica
@@ -4146,42 +4001,11 @@ func _apply_remote_player_transform(peer_id: int, new_position: Vector3, yaw: fl
 	remote_actor.global_position = new_position
 	remote_actor.rotation.y = yaw
 
-func _create_ally_health_bar(ally: CharacterBody3D) -> void:
-	var root = Node3D.new()
-	root.name = "HealthBar"
-	root.position = Vector3(0.0, 2.05, 0.0)
-
-	var bg = MeshInstance3D.new()
-	var bg_mesh = BoxMesh.new()
-	bg_mesh.size = Vector3(1.25, 0.14, 0.04)
-	bg.mesh = bg_mesh
-	var bg_material = StandardMaterial3D.new()
-	bg_material.albedo_color = Color(0.1, 0.1, 0.1, 0.9)
-	bg.material_override = bg_material
-	root.add_child(bg)
-
-	var fill = MeshInstance3D.new()
-	var fill_mesh = BoxMesh.new()
-	fill_mesh.size = Vector3(1.15, 0.09, 0.03)
-	fill.mesh = fill_mesh
-	var fill_material = StandardMaterial3D.new()
-	fill_material.albedo_color = Color(0.2, 0.85, 0.35, 1.0)
-	fill.material_override = fill_material
-	fill.position = Vector3(-0.025, 0.0, 0.02)
-	root.add_child(fill)
-
-	ally.add_child(root)
-	ally.set_meta("health_bar_root", root)
-	ally.set_meta("health_bar_fill", fill)
-	_update_ally_health_bar(ally)
-
 func _update_ally_health_bar(ally: CharacterBody3D) -> void:
 	if ally == null or not is_instance_valid(ally):
 		return
-	if not ally.has_meta("health_bar_root") or not ally.has_meta("health_bar_fill"):
-		return
-	var root = ally.get_meta("health_bar_root") as Node3D
-	var fill = ally.get_meta("health_bar_fill") as MeshInstance3D
+	var root := ally.get_node_or_null("HealthBar") as Node3D
+	var fill := ally.get_node_or_null("HealthBar/Fill") as MeshInstance3D
 	if root == null or fill == null:
 		return
 	var current_health = float(ally.get_meta("health", 100.0))
@@ -4216,7 +4040,7 @@ func _spawn_horde() -> void:
 	_start_wave()
 
 func _create_hud() -> void:
-	gameplay_hud = GameplayHUDSystem.new()
+	gameplay_hud = GameplayHUDScene.instantiate()
 	gameplay_hud.setup(self, MISSION_KILL_TARGET)
 
 func _update_quick_inventory_hud() -> void:
