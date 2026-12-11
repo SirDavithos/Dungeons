@@ -43,29 +43,20 @@ func _ready() -> void:
 	_populate_microphone_devices()
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state != null:
-		master_slider.value = game_state.master_volume
-		music_slider.value = game_state.music_volume
-		sfx_slider.value = game_state.sfx_volume
-		microphone_slider.value = game_state.microphone_volume
-		microphone_enabled_check.button_pressed = game_state.microphone_enabled
-		microphone_sensitivity_slider.value = game_state.microphone_sensitivity
+		master_slider.set_value_no_signal(game_state.master_volume)
+		music_slider.set_value_no_signal(game_state.music_volume)
+		sfx_slider.set_value_no_signal(game_state.sfx_volume)
+		microphone_slider.set_value_no_signal(game_state.microphone_volume)
+		microphone_enabled_check.set_pressed_no_signal(game_state.microphone_enabled)
+		microphone_sensitivity_slider.set_value_no_signal(game_state.microphone_sensitivity)
 	else:
-		master_slider.value = 80
-		music_slider.value = 70
-		sfx_slider.value = 85
-		microphone_slider.value = 70
-		microphone_enabled_check.button_pressed = true
-		microphone_sensitivity_slider.value = 70
+		master_slider.set_value_no_signal(80)
+		music_slider.set_value_no_signal(70)
+		sfx_slider.set_value_no_signal(85)
+		microphone_slider.set_value_no_signal(70)
+		microphone_enabled_check.set_pressed_no_signal(true)
+		microphone_sensitivity_slider.set_value_no_signal(70)
 
-	master_slider.value_changed.connect(_on_master_changed)
-	music_slider.value_changed.connect(_on_music_changed)
-	sfx_slider.value_changed.connect(_on_sfx_changed)
-	microphone_slider.value_changed.connect(_on_microphone_changed)
-	microphone_enabled_check.toggled.connect(_on_microphone_enabled_toggled)
-	microphone_sensitivity_slider.value_changed.connect(_on_microphone_sensitivity_changed)
-	microphone_device_button.item_selected.connect(_on_microphone_device_selected)
-	microphone_test_button.pressed.connect(_on_test_microphone_pressed)
-	back_button.pressed.connect(_on_back_pressed)
 	_apply_microphone_state()
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):

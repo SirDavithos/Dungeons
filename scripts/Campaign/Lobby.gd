@@ -41,12 +41,6 @@ func _ready() -> void:
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)
 	_apply_language_labels()
-	character_button.pressed.connect(_on_character_pressed)
-	inventory_button.pressed.connect(_on_inventory_pressed)
-	shop_button.pressed.connect(_on_shop_pressed)
-	ready_button.pressed.connect(_on_ready_pressed)
-	campaign_button.pressed.connect(_on_campaign_pressed)
-	back_button.pressed.connect(_on_back_pressed)
 	var room_manager = get_node_or_null("/root/RoomManager")
 	if _is_online_room():
 		if not room_manager.room_players_changed.is_connected(_on_room_players_changed):

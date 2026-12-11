@@ -78,3 +78,8 @@ text = "Continuar"
 unique_name_in_owner = true
 layout_mode = 2
 text = "Atrás"
+
+[connection signal="pressed" from="Margin/VBox/Buttons/AddMemberButton" to="." method="_on_add_member_pressed"]
+[connection signal="pressed" from="Margin/VBox/Buttons/RemoveMemberButton" to="." method="_on_remove_member_pressed"]
+[connection signal="pressed" from="Margin/VBox/Buttons/ContinueButton" to="." method="_on_continue_pressed"]
+[connection signal="pressed" from="Margin/VBox/BackButton" to="." method="_on_back_pressed"]

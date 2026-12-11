@@ -8,10 +8,6 @@ extends Control
 @onready var panel_text: Label = $Margin/VBox/Panel/PanelText
 
 func _ready() -> void:
-	add_member_button.pressed.connect(_on_add_member_pressed)
-	remove_member_button.pressed.connect(_on_remove_member_pressed)
-	continue_button.pressed.connect(_on_continue_pressed)
-	back_button.pressed.connect(_on_back_pressed)
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)

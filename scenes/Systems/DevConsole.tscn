@@ -72,3 +72,5 @@ layout_mode = 2
 placeholder_text = "Type a command and press Enter..."
 max_length = 256
 caret_blink = true
+
+[connection signal="text_submitted" from="Root/Panel/Margin/VBox/Input" to="." method="_on_command_submitted"]

@@ -12,8 +12,6 @@ var restore_defaults_dialog: ConfirmationDialog
 
 func _ready() -> void:
 	refresh_characters()
-	back_button.pressed.connect(_on_back_pressed)
-	restore_defaults_button.pressed.connect(_on_restore_defaults_pressed)
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)

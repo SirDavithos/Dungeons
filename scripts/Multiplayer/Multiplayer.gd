@@ -9,10 +9,6 @@ extends Control
 @onready var title_label: Label = $"Content/Center/Panel/Margin/VBox/Title"
 
 func _ready() -> void:
-	create_button.pressed.connect(_on_create_pressed)
-	join_button.pressed.connect(_on_join_pressed)
-	friends_button.pressed.connect(_on_friends_pressed)
-	back_button.pressed.connect(_on_back_pressed)
 	create_button.text = tr("UI_CREATE_ROOM")
 	join_button.text = tr("UI_JOIN")
 	friends_button.text = tr("UI_FRIENDS")

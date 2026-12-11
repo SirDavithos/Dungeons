@@ -126,3 +126,6 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
 text = "Cancelar"
+
+[connection signal="pressed" from="Content/Center/Panel/Margin/VBox/CreateButton" to="." method="_on_create_pressed"]
+[connection signal="pressed" from="Content/Center/Panel/Margin/VBox/BackButton" to="." method="_on_back_pressed"]

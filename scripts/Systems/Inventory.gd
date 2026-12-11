@@ -61,7 +61,6 @@ func _ready() -> void:
 	RpgScreenStyle.style_button(back_button)
 	back_button.visible = gameplay_overlay
 	back_button.focus_mode = Control.FOCUS_ALL if gameplay_overlay else Control.FOCUS_NONE
-	back_button.pressed.connect(_on_back_pressed)
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)

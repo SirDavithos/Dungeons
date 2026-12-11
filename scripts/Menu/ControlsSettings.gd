@@ -12,8 +12,6 @@ func _ready() -> void:
 	_setup_action_names()
 	_setup_default_actions()
 	_build_controls_list()
-	reset_button.pressed.connect(_on_reset_pressed)
-	back_button.pressed.connect(_on_back_pressed)
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)

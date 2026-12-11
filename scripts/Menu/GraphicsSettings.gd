@@ -49,8 +49,6 @@ func _ready() -> void:
 		else:
 			window_mode_button.select(0)
 
-	apply_button.pressed.connect(_on_apply_pressed)
-	back_button.pressed.connect(_on_back_pressed)
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)

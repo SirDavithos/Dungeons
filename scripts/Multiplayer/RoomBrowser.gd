@@ -18,10 +18,6 @@ const DISCOVERY_REFRESH_INTERVAL: float = 4.0
 var _discovery_refresh_timer: float = 0.0
 
 func _ready() -> void:
-	refresh_button.pressed.connect(_on_refresh_pressed)
-	create_button.pressed.connect(_on_create_pressed)
-	back_button.pressed.connect(_on_back_pressed)
-	connect_ip_button.pressed.connect(_on_connect_ip_pressed)
 	title_label.text = tr("UI_SEARCH_LAN_ROOM")
 	subtitle_label.text = tr("UI_LAN_CONNECTION_DESCRIPTION")
 	empty_label.text = tr("UI_NO_LAN_ROOMS")

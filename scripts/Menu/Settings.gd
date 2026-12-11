@@ -9,9 +9,6 @@ extends Control
 @onready var language_label: Label = $Margin/VBox/LanguageLabel
 
 func _ready() -> void:
-	graphics_button.pressed.connect(_on_graphics_pressed)
-	audio_button.pressed.connect(_on_audio_pressed)
-	controls_button.pressed.connect(_on_controls_pressed)
 	language_button.clear()
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	var language_names: Array[String] = ["Español", "English"]
@@ -30,8 +27,6 @@ func _ready() -> void:
 	else:
 		language_button.select(0)
 
-	language_button.item_selected.connect(_on_language_selected)
-	back_button.pressed.connect(_on_back_pressed)
 	_apply_language_labels()
 	
 	# Navegación por teclado

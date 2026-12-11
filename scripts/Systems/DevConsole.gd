@@ -45,7 +45,6 @@ func _ready() -> void:
 	root.visible = false
 	output.bbcode_enabled = false
 	output.scroll_following = true
-	input_line.text_submitted.connect(_on_command_submitted)
 	_apply_language()
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):

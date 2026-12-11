@@ -113,3 +113,8 @@ unique_name_in_owner = true
 title = "Amigos"
 dialog_text = "La lista de amigos estará disponible cuando el servicio multijugador esté conectado."
 ok_button_text = "Cerrar"
+
+[connection signal="pressed" from="Content/Center/Panel/Margin/VBox/CreateButton" to="." method="_on_create_pressed"]
+[connection signal="pressed" from="Content/Center/Panel/Margin/VBox/JoinButton" to="." method="_on_join_pressed"]
+[connection signal="pressed" from="Content/Center/Panel/Margin/VBox/FriendsButton" to="." method="_on_friends_pressed"]
+[connection signal="pressed" from="Content/Center/Panel/Margin/VBox/BackButton" to="." method="_on_back_pressed"]

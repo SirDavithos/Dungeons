@@ -224,3 +224,7 @@ custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Continuar al lobby"
+
+[connection signal="pressed" from="BoardLayer/Margin/VBox/Bottom/BackButton" to="." method="_on_back_pressed"]
+[connection signal="pressed" from="DetailLayer/Center/Parchment/Margin/VBox/Actions/DetailBackButton" to="." method="_on_detail_back_pressed"]
+[connection signal="pressed" from="DetailLayer/Center/Parchment/Margin/VBox/Actions/ConfirmButton" to="." method="_on_confirm_pressed"]

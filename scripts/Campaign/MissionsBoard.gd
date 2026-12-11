@@ -55,9 +55,6 @@ func _ready() -> void:
 	_style_parchment_button(detail_back_button)
 	_style_parchment_button(confirm_button)
 	_rebuild_campaign_cards()
-	back_button.pressed.connect(_on_back_pressed)
-	detail_back_button.pressed.connect(_on_detail_back_pressed)
-	confirm_button.pressed.connect(_on_confirm_pressed)
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)

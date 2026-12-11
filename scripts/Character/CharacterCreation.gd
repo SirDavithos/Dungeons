@@ -67,18 +67,15 @@ func _ready() -> void:
 	current_character.set_archetype("físico")
 	_reset_talent_draft()
 
+	name_edit.set_block_signals(true)
 	name_edit.text = current_character.name
-	name_edit.text_changed.connect(_on_name_changed)
+	name_edit.set_block_signals(false)
 	name_edit.visible = false
 	sex_option.add_item(tr("UI_SEX_MALE"))
 	sex_option.add_item(tr("UI_SEX_FEMALE"))
-	sex_option.item_selected.connect(_on_sex_selected)
 	sex_option.visible = false
 	sex_option.select(0)
 
-	previous_button.pressed.connect(_on_previous_pressed)
-	next_button.pressed.connect(_on_next_pressed)
-	save_button.pressed.connect(_on_save_pressed)
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)

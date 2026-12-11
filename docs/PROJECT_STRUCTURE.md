@@ -282,6 +282,7 @@ Los mapas declaran puntos de suministro tipados para armas, munición y consumib
 - Mantener las reglas exclusivas de una misión en su script de nivel o en `MissionFlow.gd` cuando corresponda; no mezclar lógica de campaña con lógica de combate.
 - Los estilos base de la interfaz viven en `resources/ui/DungeonsTheme.tres` y se aplican desde `project.godot`; `scripts/UI/RpgScreenStyle.gd` añade las variantes de las pantallas RPG. No duplicar `StyleBox` en escenas ni en scripts nuevos.
 - Cada pantalla asigna foco inicial a su control principal (`grab_focus()`) y maneja `ui_cancel` para volver atrás.
+- Las conexiones estáticas de una pantalla van como `[connection]` en su `.tscn` (`pressed`, `item_selected`, `value_changed`, `text_changed`, `text_submitted`); el script no las repite en `_ready()`. Quedan en código las que dependen de autoloads (`LocalizationManager.language_changed`, `RoomManager`), de nodos creados en runtime o de argumentos (`bind`/lambdas). Como la conexión de escena existe antes de `_ready()`, inicializar valores con `set_value_no_signal()`, `set_pressed_no_signal()` o `set_block_signals()` para no disparar el handler.
 - Los archivos `.uid` son metadatos de Godot: no editarlos manualmente ni usarlos para documentar lógica.
 - Al mover o renombrar scripts, actualizar referencias `preload`, `extends`, recursos en `.tscn` y esta guía en el mismo cambio.
 - Los modos `arena` y `versus` comparten la base del mismo flujo del juego; solo cambian `GameModeDefinition`, `DirectorProfile`, objetivos y `MatchRules`.
@@ -342,7 +343,7 @@ El índice apunta a los puntos de entrada y a los sitios donde normalmente se im
 
 ## Escenas
 
-Las escenas se agrupan por el flujo que presentan y suelen compartir nombre con su script controlador. La escena define nodos, layout, geometría fija y marcadores; el script conecta esos elementos y ejecuta sus reglas.
+Las escenas se agrupan por el flujo que presentan y suelen compartir nombre con su script controlador. La escena define nodos, layout, geometría fija, marcadores y las conexiones estáticas de sus controles (`[connection]`); el script ejecuta las reglas, rellena textos y construye solo las filas dinámicas.
 
 Para Gameplay, consultar `scenes/Gameplay/Game.tscn`, `BastionLevel.tscn`, `GharokLevel.tscn`, `TempleLevel.tscn` y las cuatro escenas de `scenes/Gameplay/GoblinForest/`. Los puntos de aparición se llaman `PlayerSpawn`; objetivos de nivel como `GharokFinalRoom` y `RitualBase` se consultan desde los scripts de misión. `scenes/Systems/DevConsole.tscn` es el overlay de la consola de desarrollo que se instancia como autoload. `scenes/Character/CharacterSheet.tscn` contiene la ficha con el árbol; el personaje seleccionado se lee de `GameState`, no se pasa por la escena. El árbol se construye con `TalentTreeView.gd` tanto en la ficha como en el paso 3 de creación, y ambos muestran las tres ramas del arquetipo.
 

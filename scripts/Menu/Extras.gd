@@ -17,12 +17,6 @@ var extras_catalog = ExtrasCatalogScript.new()
 var catalog_loaded: bool = false
 
 func _ready() -> void:
-	music_button.pressed.connect(_on_music_pressed)
-	lore_button.pressed.connect(_on_lore_pressed)
-	gallery_button.pressed.connect(_on_gallery_pressed)
-	open_folder_button.pressed.connect(_on_open_folder_pressed)
-	back_button.pressed.connect(_on_back_pressed)
-	item_list.item_selected.connect(_on_item_selected)
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
 		localization_manager.language_changed.connect(_on_language_changed)

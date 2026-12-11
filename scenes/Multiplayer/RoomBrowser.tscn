@@ -145,3 +145,8 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
 text = "Atrás"
+
+[connection signal="pressed" from="Content/Center/Panel/Margin/VBox/Actions/RefreshButton" to="." method="_on_refresh_pressed"]
+[connection signal="pressed" from="Content/Center/Panel/Margin/VBox/Actions/CreateButton" to="." method="_on_create_pressed"]
+[connection signal="pressed" from="Content/Center/Panel/Margin/VBox/DirectConnection/ConnectIpButton" to="." method="_on_connect_ip_pressed"]
+[connection signal="pressed" from="Content/Center/Panel/Margin/VBox/BackButton" to="." method="_on_back_pressed"]

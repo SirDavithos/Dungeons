@@ -106,3 +106,9 @@ text = "Siguiente"
 unique_name_in_owner = true
 layout_mode = 2
 text = "Guardar personaje"
+
+[connection signal="text_changed" from="Content/VBox/NameEdit" to="." method="_on_name_changed"]
+[connection signal="item_selected" from="Content/VBox/SexOption" to="." method="_on_sex_selected"]
+[connection signal="pressed" from="Content/VBox/Buttons/PreviousButton" to="." method="_on_previous_pressed"]
+[connection signal="pressed" from="Content/VBox/Buttons/NextButton" to="." method="_on_next_pressed"]
+[connection signal="pressed" from="Content/VBox/Buttons/SaveButton" to="." method="_on_save_pressed"]

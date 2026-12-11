@@ -70,3 +70,9 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 text = "Atrás"
+
+[connection signal="pressed" from="Margin/VBox/Buttons/GraphicsButton" to="." method="_on_graphics_pressed"]
+[connection signal="pressed" from="Margin/VBox/Buttons/AudioButton" to="." method="_on_audio_pressed"]
+[connection signal="pressed" from="Margin/VBox/Buttons/ControlsButton" to="." method="_on_controls_pressed"]
+[connection signal="item_selected" from="Margin/VBox/LanguageButton" to="." method="_on_language_selected"]
+[connection signal="pressed" from="Margin/VBox/BackButton" to="." method="_on_back_pressed"]

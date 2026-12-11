@@ -27,8 +27,6 @@ func _ready() -> void:
 	create_button.text = tr("UI_CREATE_ROOM")
 	back_button.text = tr("UI_CANCEL")
 	status_label.text = tr("UI_LAN_ROOM_NOTICE")
-	create_button.pressed.connect(_on_create_pressed)
-	back_button.pressed.connect(_on_back_pressed)
 	RoomManager.connection_error.connect(_on_connection_error)
 	room_name_edit.grab_focus()
 
