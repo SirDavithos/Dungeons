@@ -36,39 +36,39 @@
     "semantic_hash": ""
   },
   "scenes/Campaign/Lobby.tscn": {
-    "mtime": 1794485775.724825,
-    "seen": 1794489180.4065244,
-    "ast_hash": "ebbed63efa21e98e91337fe899d3c216",
+    "mtime": 1797026721.1191995,
+    "seen": 1797031189.6892538,
+    "ast_hash": "bcae915f660be48b097fd39a1381d8ff",
     "semantic_hash": ""
   },
   "scenes/Campaign/MissionsBoard.tscn": {
-    "mtime": 1794485775.7256029,
-    "seen": 1794489180.4065259,
-    "ast_hash": "4447d0bc667712dda2c41e144c171cc6",
+    "mtime": 1797026753.1152885,
+    "seen": 1797031189.6892557,
+    "ast_hash": "c38385d55676f4424451718f260bc585",
     "semantic_hash": ""
   },
   "scenes/Campaign/TeamManager.tscn": {
-    "mtime": 1794485775.7261133,
-    "seen": 1794489180.4065273,
-    "ast_hash": "d0540fd7e7ba64e199de26f3224245ab",
+    "mtime": 1797026721.1312268,
+    "seen": 1797031189.6892595,
+    "ast_hash": "aebb568ef926b8857c1a5df6e93011d3",
     "semantic_hash": ""
   },
   "scenes/Character/CharacterCreation.tscn": {
-    "mtime": 1794485775.7271044,
-    "seen": 1794489180.4065287,
-    "ast_hash": "1169c4f100892ee49e30266015fb75ce",
+    "mtime": 1797031040.5174024,
+    "seen": 1797031189.6892636,
+    "ast_hash": "b55e95e553b2dcf5760c97c11b8e37aa",
     "semantic_hash": ""
   },
   "scenes/Character/CharacterSelect.tscn": {
-    "mtime": 1794485775.7285721,
-    "seen": 1794489180.4065301,
-    "ast_hash": "e71f5c40693ae99d3eae36eb99feaf02",
+    "mtime": 1797027465.6664968,
+    "seen": 1797031189.6892655,
+    "ast_hash": "eaa1bacd140b354f9a6330db29eb4301",
     "semantic_hash": ""
   },
   "scenes/Character/CharacterSheet.tscn": {
-    "mtime": 1794485775.7295709,
-    "seen": 1794489180.4065318,
-    "ast_hash": "eb8ab9c63e5d183d8f58a4d7206a8042",
+    "mtime": 1797027480.34404,
+    "seen": 1797031189.6892674,
+    "ast_hash": "459f560b92e69ab89625f235665a68c1",
     "semantic_hash": ""
   },
   "scenes/Gameplay/BastionLevel.tscn": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   "scenes/Gameplay/Inventory.tscn": {
-    "mtime": 1794485775.754637,
-    "seen": 1794489180.4065428,
-    "ast_hash": "5c22895d8a4fe7cab628ba176f621ef8",
+    "mtime": 1797027325.2523682,
+    "seen": 1797031189.6892934,
+    "ast_hash": "ab02711cebd86f6691c3b8a23b624d52",
     "semantic_hash": ""
   },
   "scenes/Gameplay/Shop.tscn": {
@@ -108,21 +108,21 @@
     "semantic_hash": ""
   },
   "scenes/Menu/Extras.tscn": {
-    "mtime": 1794485775.7570226,
-    "seen": 1794489180.4065478,
-    "ast_hash": "4191de2e1fc3dc0f8f2798323ee65649",
+    "mtime": 1797026721.132457,
+    "seen": 1797031189.6893046,
+    "ast_hash": "a77be6949fa9da2e5a1e58bdcaadc11c",
     "semantic_hash": ""
   },
   "scenes/Menu/MainMenu.tscn": {
-    "mtime": 1794485775.757489,
-    "seen": 1794489180.406549,
-    "ast_hash": "7b3e223ea8ac8162dbb947655a19e71b",
+    "mtime": 1796985340.56397,
+    "seen": 1797031189.689306,
+    "ast_hash": "e79580e21214f856d655324e2aa7fd5b",
     "semantic_hash": ""
   },
   "scenes/Multiplayer/Multiplayer.tscn": {
-    "mtime": 1794485775.760072,
-    "seen": 1794489180.4065502,
-    "ast_hash": "62a7b837a8bb74d9a73c8e6801674bbf",
+    "mtime": 1797026721.1294646,
+    "seen": 1797031189.689308,
+    "ast_hash": "334b051b200c818e05090b95db6bdfe4",
     "semantic_hash": ""
   },
   "scenes/Multiplayer/MultiplayerCharacterSelect.tscn": {
@@ -132,39 +132,39 @@
     "semantic_hash": ""
   },
   "scenes/Multiplayer/RoomBrowser.tscn": {
-    "mtime": 1794485775.7614064,
-    "seen": 1794489180.4065537,
-    "ast_hash": "566ccae5bf179347f5c29d4a950c6890",
+    "mtime": 1797026721.1294646,
+    "seen": 1797031189.6893115,
+    "ast_hash": "7fe8d6de1dff95ab1ab7b33c80415edd",
     "semantic_hash": ""
   },
   "scenes/Multiplayer/RoomCreation.tscn": {
-    "mtime": 1794485775.76249,
-    "seen": 1794489180.4065552,
-    "ast_hash": "9f43306d2b16cc91eb5848ced516e46f",
+    "mtime": 1797026721.132457,
+    "seen": 1797031189.689313,
+    "ast_hash": "9957706e76aa63d5d455cd3acb538fd4",
     "semantic_hash": ""
   },
   "scenes/Settings/AudioSettings.tscn": {
-    "mtime": 1794485775.76249,
-    "seen": 1794489180.4065564,
-    "ast_hash": "3336768fe2c1bc21231bb5c3d61677db",
+    "mtime": 1797026659.7874115,
+    "seen": 1797031189.6893165,
+    "ast_hash": "33d156ee81147d590f1a4fd72141875f",
     "semantic_hash": ""
   },
   "scenes/Settings/ControlsSettings.tscn": {
-    "mtime": 1794485775.764376,
-    "seen": 1794489180.4065578,
-    "ast_hash": "be2bc9440f23cd9ed73d7a534f052569",
+    "mtime": 1797026659.7894654,
+    "seen": 1797031189.6893196,
+    "ast_hash": "410c2ece21eb335bc2ff35cb3204c28c",
     "semantic_hash": ""
   },
   "scenes/Settings/GraphicsSettings.tscn": {
-    "mtime": 1794485775.764376,
-    "seen": 1794489180.4065595,
-    "ast_hash": "695aa76a6b8a31e2e4e599eac55b0409",
+    "mtime": 1797026659.7862024,
+    "seen": 1797031189.6893215,
+    "ast_hash": "3bd0b3d3ab15bb3947729d98b97a8a60",
     "semantic_hash": ""
   },
   "scenes/Settings/Settings.tscn": {
-    "mtime": 1794485775.7665827,
-    "seen": 1794489180.4065611,
-    "ast_hash": "9034d3eba1ab2d16a2b3b21e75430695",
+    "mtime": 1797026659.7857006,
+    "seen": 1797031189.689323,
+    "ast_hash": "7d1da6914997c1a24f06b5da6cd95c89",
     "semantic_hash": ""
   },
   "scripts/Campaign/CampaignCatalog.gd": {
@@ -180,21 +180,21 @@
     "semantic_hash": ""
   },
   "scripts/Campaign/Lobby.gd": {
-    "mtime": 1794485775.778536,
-    "seen": 1794489180.406573,
-    "ast_hash": "3bf3461beb8f7f95887dc877db87ec64",
+    "mtime": 1797030395.112903,
+    "seen": 1797031189.689339,
+    "ast_hash": "2df34c0210e63a6dcc1008c6ca3d84e8",
     "semantic_hash": ""
   },
   "scripts/Campaign/MissionsBoard.gd": {
-    "mtime": 1794485775.7791104,
-    "seen": 1794489180.406575,
-    "ast_hash": "980aa8fe07e5ff15d91e339c871f76fe",
+    "mtime": 1797030964.6168234,
+    "seen": 1797031189.6893404,
+    "ast_hash": "3f934635d06ca6f97ada8b20559c7be7",
     "semantic_hash": ""
   },
   "scripts/Campaign/TeamManager.gd": {
-    "mtime": 1794485775.7791104,
-    "seen": 1794489180.4065764,
-    "ast_hash": "30c8f6e968f488ae54908e4fef42eff6",
+    "mtime": 1797026704.9588919,
+    "seen": 1797031189.6893423,
+    "ast_hash": "728fb18b143f3d04484653e2556a6fd9",
     "semantic_hash": ""
   },
   "scripts/Campaign/Data/CampaignDefinition.gd": {
@@ -210,9 +210,9 @@
     "semantic_hash": ""
   },
   "scripts/Character/CharacterCreation.gd": {
-    "mtime": 1794485775.8052213,
-    "seen": 1794489180.406578,
-    "ast_hash": "744819ba9459fa8115cdc0e7549c4d3f",
+    "mtime": 1797031071.1175423,
+    "seen": 1797031189.6893437,
+    "ast_hash": "0753c5cd59bc4aa05d852673b53b0e14",
     "semantic_hash": ""
   },
   "scripts/Character/CharacterData.gd": {
@@ -222,15 +222,15 @@
     "semantic_hash": ""
   },
   "scripts/Character/CharacterSelect.gd": {
-    "mtime": 1794485775.8093438,
-    "seen": 1794489180.4065828,
-    "ast_hash": "9e488fb2c09bdaaa0607d9b6d1e326cd",
+    "mtime": 1797030420.5197027,
+    "seen": 1797031189.68935,
+    "ast_hash": "d0b3df25a9d6f9e72081f6fa7b76f35a",
     "semantic_hash": ""
   },
   "scripts/Character/CharacterSheet.gd": {
-    "mtime": 1794485775.8114867,
-    "seen": 1794489180.4065843,
-    "ast_hash": "a83587a33b5cb95ed4973ceeea066f83",
+    "mtime": 1797027471.9670644,
+    "seen": 1797031189.6893518,
+    "ast_hash": "da761256a74fcae6a9b6bb2b7db72f64",
     "semantic_hash": ""
   },
   "scripts/Core/AudioManager.gd": {
@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Game.gd": {
-    "mtime": 1796956039.2170827,
-    "seen": 1796956164.8320396,
-    "ast_hash": "3042e653bc02f16b2a7d87608052c284",
+    "mtime": 1796956201.0433843,
+    "seen": 1797031189.6893911,
+    "ast_hash": "1989335b14b8a03817bfc774b6bf888b",
     "semantic_hash": ""
   },
   "scripts/Gameplay/GharokLevel.gd": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/HUD/GameplayHUD.gd": {
-    "mtime": 1796954922.2293916,
-    "seen": 1796956164.8320525,
-    "ast_hash": "fa927df0a35c2244a78c481c7ca379a4",
+    "mtime": 1797030487.1144083,
+    "seen": 1797031189.689397,
+    "ast_hash": "e5198391db11be1c847636affdb595b2",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Missions/MissionFlow.gd": {
@@ -324,33 +324,33 @@
     "semantic_hash": ""
   },
   "scripts/Menu/AudioSettings.gd": {
-    "mtime": 1794485775.8941162,
-    "seen": 1794489180.4066436,
-    "ast_hash": "395f4635262ba8230f2f65c7d62d5ff0",
+    "mtime": 1797026644.6167197,
+    "seen": 1797031189.6894264,
+    "ast_hash": "469de04efd71a9082dc383d90bc9cb48",
     "semantic_hash": ""
   },
   "scripts/Menu/ControlsSettings.gd": {
-    "mtime": 1794485775.8958654,
-    "seen": 1794489180.406646,
-    "ast_hash": "1317451d1198b527cfc9e2160364b97e",
+    "mtime": 1797030288.994355,
+    "seen": 1797031189.6894288,
+    "ast_hash": "b8092b7008571a24b283178ded64c151",
     "semantic_hash": ""
   },
   "scripts/Menu/Extras.gd": {
-    "mtime": 1794485775.8975084,
-    "seen": 1794489180.4066474,
-    "ast_hash": "d2a3af7ea5466d4822565842115ab563",
+    "mtime": 1797026704.9588919,
+    "seen": 1797031189.6894312,
+    "ast_hash": "76836cb51183cf840e326d81f37be026",
     "semantic_hash": ""
   },
   "scripts/Menu/GraphicsSettings.gd": {
-    "mtime": 1794485775.8988152,
-    "seen": 1794489180.406649,
-    "ast_hash": "0d2fd6d08e90b71df0fa12fc8dee3307",
+    "mtime": 1797026637.2041652,
+    "seen": 1797031189.6894336,
+    "ast_hash": "5ff72a1338525e3975f80d5e3c9ecaa6",
     "semantic_hash": ""
   },
   "scripts/Menu/MainMenu.gd": {
-    "mtime": 1794485775.9004872,
-    "seen": 1794489180.4066508,
-    "ast_hash": "60788541900e1e879452a6c63646f7b5",
+    "mtime": 1796985340.56397,
+    "seen": 1797031189.6894364,
+    "ast_hash": "17e9b76b43d5a00a486dbd4fcc8d60de",
     "semantic_hash": ""
   },
   "scripts/Menu/MenuTheme.gd": {
@@ -360,15 +360,15 @@
     "semantic_hash": ""
   },
   "scripts/Menu/Settings.gd": {
-    "mtime": 1794485775.9048707,
-    "seen": 1794489180.406655,
-    "ast_hash": "2eac9a4457c3191f7d01bb8464372ca4",
+    "mtime": 1796985420.6077435,
+    "seen": 1797031189.689441,
+    "ast_hash": "57d898c675b3f22d96bd6720be7d294f",
     "semantic_hash": ""
   },
   "scripts/Multiplayer/Multiplayer.gd": {
-    "mtime": 1794485775.9075694,
-    "seen": 1794489180.4066565,
-    "ast_hash": "bbdd760fdd8e88613d53c2d9eebb9c71",
+    "mtime": 1797026704.9588919,
+    "seen": 1797031189.6894436,
+    "ast_hash": "ffcf0b7de62ec975da1ed2aa8101029f",
     "semantic_hash": ""
   },
   "scripts/Multiplayer/MultiplayerCharacterSelect.gd": {
@@ -378,15 +378,15 @@
     "semantic_hash": ""
   },
   "scripts/Multiplayer/RoomBrowser.gd": {
-    "mtime": 1794485775.9118898,
-    "seen": 1794489180.4066596,
-    "ast_hash": "bd9a03dc621b5543f88a00aee9a6833e",
+    "mtime": 1797030288.9025578,
+    "seen": 1797031189.689449,
+    "ast_hash": "c0670c4d6aea2f747bbf7154b4b7daff",
     "semantic_hash": ""
   },
   "scripts/Multiplayer/RoomCreation.gd": {
-    "mtime": 1794485775.9128942,
-    "seen": 1794489180.4066608,
-    "ast_hash": "9571e6be95fc1872795d575953bd417a",
+    "mtime": 1797026704.9684367,
+    "seen": 1797031189.6894515,
+    "ast_hash": "ac0aec6c58c476b097da90fb04b4c823",
     "semantic_hash": ""
   },
   "scripts/Multiplayer/RoomManager.gd": {
@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "scripts/Systems/Inventory.gd": {
-    "mtime": 1795134576.0413122,
-    "seen": 1795135063.025812,
-    "ast_hash": "7da5255297cd3ed9fb0456dae765759f",
+    "mtime": 1797031142.9210718,
+    "seen": 1797031189.6894648,
+    "ast_hash": "9a1a644a180da0368e9ccea9b655ae5a",
     "semantic_hash": ""
   },
   "scripts/Systems/InventoryController.gd": {
@@ -444,15 +444,15 @@
     "semantic_hash": ""
   },
   "scripts/UI/RpgScreenStyle.gd": {
-    "mtime": 1794485775.9826088,
-    "seen": 1794489180.4066913,
-    "ast_hash": "0f85ae151ab5499211a2aa11d8f88f8e",
+    "mtime": 1797027368.4284391,
+    "seen": 1797031189.6895096,
+    "ast_hash": "eec1b9e215e9a4e86a01cfd1126ca107",
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1795141245.4526968,
-    "seen": 1796956164.8322518,
-    "ast_hash": "22be40669af6e2410ecc1c01fa250c0e",
+    "mtime": 1797026879.1357627,
+    "seen": 1797031189.689518,
+    "ast_hash": "1e1940932a41fb22e79e388a87df14d7",
     "semantic_hash": ""
   },
   "README.md": {
@@ -468,9 +468,9 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_ROADMAP.md": {
-    "mtime": 1796956146.9988568,
-    "seen": 1796956164.8322628,
-    "ast_hash": "5cb013ec492af95790e1e010af346888",
+    "mtime": 1797031168.4781675,
+    "seen": 1797031189.6895263,
+    "ast_hash": "d96dc770af98821491f30ec3005018c8",
     "semantic_hash": ""
   },
   "docs/LORE_IDEAS_SUELTAS.MD": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "docs/PROJECT_STRUCTURE.md": {
-    "mtime": 1796956136.859814,
-    "seen": 1796956164.8322709,
-    "ast_hash": "7e35dba1be87bf8e6d795ae40f669ec9",
+    "mtime": 1797031163.8335016,
+    "seen": 1797031189.6895313,
+    "ast_hash": "b7a3f7275aedfa34aad9963e00794368",
     "semantic_hash": ""
   },
   "extras/README.md": {
@@ -846,9 +846,9 @@
     "semantic_hash": ""
   },
   "scenes/Systems/DevConsole.tscn": {
-    "mtime": 1794485775.768763,
-    "seen": 1794489180.4065628,
-    "ast_hash": "4f3377f68a0997bc20242e80741a9acd",
+    "mtime": 1797026753.109917,
+    "seen": 1797031189.6893249,
+    "ast_hash": "679464cef3cfe04c00483983790c4fb7",
     "semantic_hash": ""
   },
   "scripts/Campaign/Data/DifficultyDefinition.gd": {
@@ -864,9 +864,9 @@
     "semantic_hash": ""
   },
   "scripts/Systems/DevConsole.gd": {
-    "mtime": 1794485775.9311087,
-    "seen": 1794489180.4066653,
-    "ast_hash": "6e395627cf3a20a28bffe875cd1867e5",
+    "mtime": 1797026742.9242077,
+    "seen": 1797031189.6894598,
+    "ast_hash": "1453e31196ce6689cb675e147a108b0a",
     "semantic_hash": ""
   },
   "scripts/UI/DifficultySeal.gd": {
@@ -1581,6 +1581,60 @@
     "mtime": 1796955466.7720296,
     "seen": 1796956164.831819,
     "ast_hash": "5a944780395ad6ca4e027fa13486e1fb",
+    "semantic_hash": ""
+  },
+  "scenes/Campaign/CampaignCard.tscn": {
+    "mtime": 1797030938.8287911,
+    "seen": 1797031189.6892493,
+    "ast_hash": "84f6194ff9fca9a65283bc22495e634b",
+    "semantic_hash": ""
+  },
+  "scenes/Campaign/DifficultyEntry.tscn": {
+    "mtime": 1797030942.584077,
+    "seen": 1797031189.689252,
+    "ast_hash": "267b42b8e2957c4d3feba08510907f8b",
+    "semantic_hash": ""
+  },
+  "scenes/Campaign/PartySlotCard.tscn": {
+    "mtime": 1797030327.959576,
+    "seen": 1797031189.6892574,
+    "ast_hash": "b37009f3a52f47c4abd3aedb8107598d",
+    "semantic_hash": ""
+  },
+  "scenes/Character/AppearanceRow.tscn": {
+    "mtime": 1797031029.8384516,
+    "seen": 1797031189.6892617,
+    "ast_hash": "1a85a0005a72d8a714f3a8cf6de513a6",
+    "semantic_hash": ""
+  },
+  "scenes/Character/CharacterSlotCard.tscn": {
+    "mtime": 1797030327.9588501,
+    "seen": 1797031189.689269,
+    "ast_hash": "3c760a95266eacc2cc0597d273b8288f",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/HUD/PartyHudRow.tscn": {
+    "mtime": 1797030478.1576965,
+    "seen": 1797031189.6892915,
+    "ast_hash": "c62cac14c995e3f0080ca7cd43b9bb96",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Items/PouchRow.tscn": {
+    "mtime": 1797031129.868735,
+    "seen": 1797031189.689297,
+    "ast_hash": "08f360116d52bcb2a1d548c634b3656d",
+    "semantic_hash": ""
+  },
+  "scenes/Multiplayer/RoomRow.tscn": {
+    "mtime": 1797030278.686417,
+    "seen": 1797031189.6893148,
+    "ast_hash": "465e8beef29bfa18105cc30558c5dc89",
+    "semantic_hash": ""
+  },
+  "scenes/Settings/ControlRow.tscn": {
+    "mtime": 1797030278.686417,
+    "seen": 1797031189.689318,
+    "ast_hash": "77cec531bb9f41e38be5d27900c0f711",
     "semantic_hash": ""
   }
 }
