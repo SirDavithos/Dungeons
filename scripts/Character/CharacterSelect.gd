@@ -5,10 +5,10 @@ const MAX_SLOTS: int = 4
 @onready var slot_container: HBoxContainer = %SlotContainer
 @onready var back_button: Button = %BackButton
 @onready var restore_defaults_button: Button = %RestoreDefaultsButton
+@onready var restore_defaults_dialog: ConfirmationDialog = %RestoreDefaultsDialog
 @onready var title_label: Label = %Title
 
 var characters: Array = []
-var restore_defaults_dialog: ConfirmationDialog
 
 func _ready() -> void:
 	refresh_characters()
@@ -199,10 +199,6 @@ func _on_delete_slot(slot_index: int) -> void:
 	call_deferred("_focus_first_slot")
 
 func _on_restore_defaults_pressed() -> void:
-	if restore_defaults_dialog == null:
-		restore_defaults_dialog = ConfirmationDialog.new()
-		restore_defaults_dialog.confirmed.connect(_restore_initial_data)
-		add_child(restore_defaults_dialog)
 	restore_defaults_dialog.title = tr("UI_RESTORE_DEFAULT_DATA")
 	restore_defaults_dialog.dialog_text = tr("UI_RESTORE_DEFAULT_DATA_CONFIRM")
 	restore_defaults_dialog.ok_button_text = tr("UI_RESTORE")

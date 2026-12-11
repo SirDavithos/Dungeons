@@ -23,10 +23,10 @@ extends Control
 @onready var shop_button: Button = %ShopButton
 @onready var lobby_button: Button = %LobbyButton
 @onready var back_button: Button = %BackButton
+@onready var reset_dialog: ConfirmationDialog = %ResetDialog
 
 var character_data: Dictionary = {}
 var draft: Dictionary = {}
-var reset_dialog: ConfirmationDialog
 var is_dirty: bool = false
 
 func _ready() -> void:
@@ -160,10 +160,6 @@ func _on_reset_pressed() -> void:
 	if not _has_draft_changes():
 		talent_status_label.text = tr("UI_TALENT_NO_CHANGES")
 		return
-	if reset_dialog == null:
-		reset_dialog = ConfirmationDialog.new()
-		reset_dialog.confirmed.connect(_on_reset_confirmed)
-		add_child(reset_dialog)
 	reset_dialog.title = tr("UI_TALENT_RESET")
 	reset_dialog.dialog_text = tr("UI_TALENT_RESET_CONFIRM")
 	reset_dialog.ok_button_text = tr("UI_TALENT_RESET")
@@ -216,7 +212,7 @@ func _grant_starting_kit(root: TalentDefinition) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if reset_dialog != null and reset_dialog.visible:
+		if reset_dialog.visible:
 			return
 		_on_back_pressed()
 

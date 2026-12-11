@@ -226,6 +226,10 @@ unique_name_in_owner = true
 visible = false
 text = "Atrás"
 
+[node name="ResetDialog" type="ConfirmationDialog" parent="."]
+unique_name_in_owner = true
+title = "Reiniciar talentos"
+
 [connection signal="pressed" from="Margin/VBox/Body/TalentsPanel/VBox/Actions/RestoreButton" to="." method="_on_restore_pressed"]
 [connection signal="pressed" from="Margin/VBox/Body/TalentsPanel/VBox/Actions/ResetButton" to="." method="_on_reset_pressed"]
 [connection signal="pressed" from="Margin/VBox/Body/TalentsPanel/VBox/Actions/SaveButton" to="." method="_on_save_pressed"]
@@ -233,3 +237,4 @@ text = "Atrás"
 [connection signal="pressed" from="Margin/VBox/Navigation/ShopButton" to="." method="_on_shop_pressed"]
 [connection signal="pressed" from="Margin/VBox/Navigation/LobbyButton" to="." method="_on_back_pressed"]
 [connection signal="pressed" from="BackButton" to="." method="_on_back_pressed"]
+[connection signal="confirmed" from="ResetDialog" to="." method="_on_reset_confirmed"]
