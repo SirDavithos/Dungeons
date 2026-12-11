@@ -1,6 +1,7 @@
 extends Control
 
 const MAX_SLOTS: int = 4
+const CharacterSlotCardScene = preload("res://scenes/Character/CharacterSlotCard.tscn")
 
 @onready var slot_container: HBoxContainer = %SlotContainer
 @onready var back_button: Button = %BackButton
@@ -48,91 +49,58 @@ func build_slots() -> void:
 		child.queue_free()
 
 	for index in range(MAX_SLOTS):
-		var panel = PanelContainer.new()
-		panel.custom_minimum_size = Vector2(220, 520)
-		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var panel := CharacterSlotCardScene.instantiate()
+		var plus_button := panel.get_node("VBox/PlusButton") as Button
+		var empty_label := panel.get_node("VBox/EmptyLabel") as Label
+		var portrait := panel.get_node("VBox/Portrait") as Panel
+		var portrait_label := panel.get_node("VBox/Portrait/PortraitLabel") as Label
+		var character_name := panel.get_node("VBox/CharacterName") as Label
+		var race_label := panel.get_node("VBox/RaceLabel") as Label
+		var archetype_label := panel.get_node("VBox/ArchetypeLabel") as Label
+		var stat_label := panel.get_node("VBox/StatLabel") as Label
+		var select_button := panel.get_node("VBox/SelectButton") as Button
+		var delete_button := panel.get_node("VBox/DeleteButton") as Button
 
-		var vbox = VBoxContainer.new()
-		vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		vbox.add_theme_constant_override("separation", 10)
-
-		var slot_label = Label.new()
+		var slot_label := panel.get_node("VBox/SlotLabel") as Label
 		slot_label.text = tr("UI_SLOT_NUMBER") % (index + 1)
-		slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vbox.add_child(slot_label)
 
 		var data = characters[index]
+		var filled_nodes: Array = [portrait, character_name, race_label, archetype_label, stat_label, select_button, delete_button]
+		for node in filled_nodes:
+			node.visible = data != null
+		plus_button.visible = data == null
+		empty_label.visible = data == null
 		if data == null:
-			var plus_button = Button.new()
-			plus_button.text = "+"
-			plus_button.custom_minimum_size = Vector2(0, 180)
-			plus_button.add_theme_font_size_override("font_size", 72)
 			plus_button.pressed.connect(func(): _on_create_in_slot(index))
-			vbox.add_child(plus_button)
-
-			var empty_label = Label.new()
 			empty_label.text = tr("UI_CREATE_CHARACTER")
-			empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			vbox.add_child(empty_label)
 		else:
-			var portrait = Panel.new()
-			portrait.custom_minimum_size = Vector2(0, 180)
-			portrait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var race_color = Color(0.5, 0.5, 0.5)
-			var race_name = str(data.get("race", "humano")).to_lower()
-			if race_name == "elfo":
-				race_color = Color(0.18, 0.85, 0.4)
-			elif race_name == "humano":
-				race_color = Color(0.2, 0.5, 1.0)
-			elif race_name == "enano":
-				race_color = Color(0.45, 0.28, 0.14)
-			portrait.modulate = race_color
-			var portrait_label = Label.new()
+			portrait.modulate = _race_color(str(data.get("race", "humano")))
 			portrait_label.text = _localized_race(str(data.get("race", "humano")))
-			portrait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			portrait_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			portrait_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-			portrait.add_child(portrait_label)
-			vbox.add_child(portrait)
-
-			var character_name = Label.new()
 			character_name.text = data.get("name", "Personaje")
-			character_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			character_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			vbox.add_child(character_name)
-
-			var race_label = Label.new()
 			race_label.text = tr("UI_CHARACTER_RACE") % _localized_race(str(data.get("race", "humano")))
-			vbox.add_child(race_label)
-
-			var archetype_label = Label.new()
 			archetype_label.text = tr("UI_CHARACTER_ARCHETYPE") % _localized_archetype(str(data.get("archetype", "físico")))
-			vbox.add_child(archetype_label)
-
-			var stat_label = Label.new()
 			var stats := TalentCatalog.effective_stats(data)
 			stat_label.text = tr("UI_CHARACTER_STATS") % [
 				str(stats.get("resistance", 10)),
 				str(stats.get("power", 10)),
 				str(stats.get("agility", 10)),
 			]
-			stat_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			vbox.add_child(stat_label)
-
-			var select_button = Button.new()
 			select_button.text = tr("UI_SELECT")
 			select_button.pressed.connect(func(): _on_slot_selected(index))
-			vbox.add_child(select_button)
-
-			var delete_button = Button.new()
 			delete_button.text = tr("UI_DELETE")
 			delete_button.pressed.connect(func(): _on_delete_slot(index))
-			vbox.add_child(delete_button)
 
-		panel.add_child(vbox)
 		slot_container.add_child(panel)
+
+func _race_color(race: String) -> Color:
+	match race.to_lower():
+		"elfo":
+			return Color(0.18, 0.85, 0.4)
+		"humano":
+			return Color(0.2, 0.5, 1.0)
+		"enano":
+			return Color(0.45, 0.28, 0.14)
+	return Color(0.5, 0.5, 0.5)
 
 func _localized_race(race: String) -> String:
 	match race.to_lower():

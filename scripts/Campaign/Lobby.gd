@@ -3,6 +3,7 @@ extends Control
 const CampaignRouterSystem = preload("res://scripts/Campaign/CampaignRouter.gd")
 const CampaignCatalogSystem = preload("res://scripts/Campaign/CampaignCatalog.gd")
 const DifficultyCatalogSystem = preload("res://scripts/Campaign/DifficultyCatalog.gd")
+const PartySlotCardScene = preload("res://scenes/Campaign/PartySlotCard.tscn")
 
 @onready var title_label: Label = $Margin/VBox/Title
 @onready var character_button: Button = %CharacterButton
@@ -212,102 +213,72 @@ func _refresh_slots() -> void:
 
 	for slot_index in range(slot_data.size()):
 		var slot = slot_data[slot_index]
-		var panel = PanelContainer.new()
-		panel.custom_minimum_size = Vector2(190, 330)
-		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var panel := PartySlotCardScene.instantiate()
+		var title := panel.get_node("VBox/Title") as Label
+		var status_label := panel.get_node("VBox/StatusLabel") as Label
+		var slot_option := panel.get_node("VBox/SlotOption") as OptionButton
+		var info_label := panel.get_node("VBox/InfoLabel") as Label
+		var bot_name := panel.get_node("VBox/BotName") as Label
+		var bot_role := panel.get_node("VBox/BotRole") as Label
+		var stats_label := panel.get_node("VBox/StatsLabel") as Label
+		var action_row := panel.get_node("VBox/ActionRow") as HBoxContainer
+		var manage_button := panel.get_node("VBox/ActionRow/ManageButton") as Button
+		var remove_button := panel.get_node("VBox/ActionRow/RemoveButton") as Button
 
-		var vbox = VBoxContainer.new()
-		vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vbox.add_theme_constant_override("separation", 8)
-
-		var title = Label.new()
 		title.text = tr("UI_ROOM_CREATOR") if slot["is_room_creator"] else tr("UI_SLOT_NUMBER") % (slot_index + 1)
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.add_theme_font_size_override("font_size", 22)
-		vbox.add_child(title)
-
-		var status_label = Label.new()
 		if slot["state"] == "player":
 			status_label.text = tr("UI_PLAYER")
 		elif slot["state"] == "empty":
 			status_label.text = tr("UI_SLOT_OPEN") if slot["slot_status"] == "open" else tr("UI_SLOT_CLOSED")
 		else:
 			status_label.text = tr("UI_CUSTOM_BOT") if slot["bot_custom"] else tr("UI_PRESET_BOT")
-		status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		status_label.modulate = Color(0.8, 0.8, 1.0, 1.0)
-		vbox.add_child(status_label)
 
-		var portrait = Panel.new()
-		portrait.custom_minimum_size = Vector2(0, 120)
-		portrait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vbox.add_child(portrait)
+		var is_empty: bool = slot["state"] == "empty"
+		var is_bot: bool = slot["state"] == "bot"
+		var room_manager = get_node_or_null("/root/RoomManager")
+		var can_manage_bots: bool = not _is_online_room() or room_manager.is_host
 
-		if slot["state"] == "empty":
-			var room_manager = get_node_or_null("/root/RoomManager")
-			var can_manage_bots: bool = not _is_online_room() or room_manager.is_host
+		slot_option.visible = is_empty and can_manage_bots
+		info_label.visible = is_empty
+		bot_name.visible = not is_empty
+		bot_role.visible = not is_empty
+		stats_label.visible = is_bot
+		action_row.visible = is_bot
+
+		if is_empty:
+			info_label.text = tr("UI_SLOT_OPEN") if slot["slot_status"] == "open" else tr("UI_SLOT_CLOSED")
 			if can_manage_bots:
-				var option_button = OptionButton.new()
-				option_button.add_item(tr("UI_SLOT_OPEN"))
-				option_button.add_item(tr("UI_SLOT_CLOSED"))
+				slot_option.clear()
+				slot_option.add_item(tr("UI_SLOT_OPEN"))
+				slot_option.add_item(tr("UI_SLOT_CLOSED"))
 				var available = _get_available_bot_characters()
 				for bot in available:
 					var data = bot["data"]
-					option_button.add_item(tr("UI_BOT_OPTION") % data.get("name", tr("UI_CHARACTER")))
-					option_button.set_item_metadata(option_button.item_count - 1, bot["slot"])
-					option_button.set_item_tooltip(option_button.item_count - 1, "%s - %s" % [
+					slot_option.add_item(tr("UI_BOT_OPTION") % data.get("name", tr("UI_CHARACTER")))
+					slot_option.set_item_metadata(slot_option.item_count - 1, bot["slot"])
+					slot_option.set_item_tooltip(slot_option.item_count - 1, "%s - %s" % [
 						data.get("name", tr("UI_CHARACTER")),
 						_localized_archetype(str(data.get("archetype", "físico"))),
 					])
-				option_button.selected = 0 if slot["slot_status"] == "open" else 1
-				option_button.item_selected.connect(func(index: int): _on_slot_option_selected(slot_index, index, option_button))
-				vbox.add_child(option_button)
-
-			var info_label = Label.new()
-			info_label.text = tr("UI_SLOT_OPEN") if slot["slot_status"] == "open" else tr("UI_SLOT_CLOSED")
-			info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			vbox.add_child(info_label)
+				slot_option.selected = 0 if slot["slot_status"] == "open" else 1
+				slot_option.item_selected.connect(func(index: int): _on_slot_option_selected(slot_index, index, slot_option))
 		else:
-			var bot_name = Label.new()
 			bot_name.text = tr(slot["bot_name_key"]) if slot.get("bot_name_key", "") != "" else slot["bot_name"]
-			bot_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			vbox.add_child(bot_name)
-
-			var bot_role = Label.new()
 			bot_role.text = tr(slot["bot_role_key"]) if slot["bot_role_key"] != "" else ""
 			if slot["state"] == "player" and slot.has("ready"):
 				bot_role.text = "%s • %s" % [
 					bot_role.text,
 					tr("UI_PLAYER_READY") if slot["ready"] else tr("UI_PLAYER_NOT_READY"),
 				]
-			bot_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			vbox.add_child(bot_role)
-
-			if slot["state"] == "bot":
-				var stats_label = Label.new()
+			if is_bot:
 				stats_label.text = _format_bot_stats(slot["bot_stats"])
-				stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				vbox.add_child(stats_label)
-
-				var action_row = HBoxContainer.new()
-				action_row.alignment = BoxContainer.ALIGNMENT_CENTER
-				action_row.add_theme_constant_override("separation", 8)
-
-				var manage_button = Button.new()
 				manage_button.text = tr("UI_CHANGE_CHARACTER") if slot_index == 0 else tr("UI_MANAGE_CHARACTER")
 				manage_button.disabled = not slot["bot_custom"]
 				manage_button.pressed.connect(func(): _on_manage_bot(slot_index))
-				action_row.add_child(manage_button)
+				remove_button.visible = slot_index != 0 and can_manage_bots
+				remove_button.text = tr("UI_REMOVE_BOT")
+				remove_button.pressed.connect(func(): _on_remove_bot(slot_index))
 
-				var room_manager = get_node_or_null("/root/RoomManager")
-				var can_manage_bots: bool = not _is_online_room() or room_manager.is_host
-				if slot_index != 0 and can_manage_bots:
-					var remove_button = Button.new()
-					remove_button.text = tr("UI_REMOVE_BOT")
-					remove_button.pressed.connect(func(): _on_remove_bot(slot_index))
-					action_row.add_child(remove_button)
-				vbox.add_child(action_row)
-
-		panel.add_child(vbox)
 		slot_container.add_child(panel)
 
 func _on_slot_option_selected(slot_index: int, selected_index: int, option_button: OptionButton) -> void:

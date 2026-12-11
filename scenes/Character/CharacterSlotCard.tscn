@@ -1,0 +1,66 @@
+[gd_scene format=3]
+
+[node name="CharacterSlotCard" type="PanelContainer"]
+custom_minimum_size = Vector2(220, 520)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="VBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="SlotLabel" type="Label" parent="VBox"]
+layout_mode = 2
+text = "Ranura"
+horizontal_alignment = 1
+
+[node name="PlusButton" type="Button" parent="VBox"]
+custom_minimum_size = Vector2(0, 180)
+layout_mode = 2
+theme_override_font_sizes/font_size = 72
+text = "+"
+
+[node name="EmptyLabel" type="Label" parent="VBox"]
+layout_mode = 2
+text = "Crear personaje"
+horizontal_alignment = 1
+
+[node name="Portrait" type="Panel" parent="VBox"]
+custom_minimum_size = Vector2(0, 180)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="PortraitLabel" type="Label" parent="VBox/Portrait"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CharacterName" type="Label" parent="VBox"]
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RaceLabel" type="Label" parent="VBox"]
+layout_mode = 2
+
+[node name="ArchetypeLabel" type="Label" parent="VBox"]
+layout_mode = 2
+
+[node name="StatLabel" type="Label" parent="VBox"]
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="SelectButton" type="Button" parent="VBox"]
+layout_mode = 2
+text = "Seleccionar"
+
+[node name="DeleteButton" type="Button" parent="VBox"]
+layout_mode = 2
+text = "Borrar"
