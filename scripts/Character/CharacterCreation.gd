@@ -31,6 +31,8 @@ const ARCHETYPE_INFO = {
 	}
 }
 
+const AppearanceRowScene = preload("res://scenes/Character/AppearanceRow.tscn")
+
 var appearance_index: Dictionary = {
 	"rostro": 0,
 	"piel": 0,
@@ -53,12 +55,13 @@ var appearance_labels: Dictionary = {
 @onready var save_button: Button = %SaveButton
 @onready var name_edit: LineEdit = %NameEdit
 @onready var sex_option: OptionButton = %SexOption
+@onready var talent_scroll: ScrollContainer = %TalentScroll
+@onready var talent_tree_view: TalentTreeView = %TalentTreeView
 
 var current_step: int = 0
 var current_character: CharacterData = CharacterData.new()
 var uses_default_name: bool = true
 var talent_draft: Dictionary = {}
-var talent_tree_view: TalentTreeView
 
 func _ready() -> void:
 	current_character.name = tr("UI_NEW_ADVENTURER")
@@ -156,9 +159,10 @@ func update_step() -> void:
 	_focus_first_option()
 
 func clear_options() -> void:
-	talent_tree_view = null
+	talent_scroll.visible = false
 	for child in options_box.get_children():
-		child.queue_free()
+		if child != talent_scroll:
+			child.queue_free()
 
 func _focus_first_option() -> void:
 	for node in options_box.find_children("*", "Button", true, false):
@@ -212,51 +216,23 @@ func build_talent_step() -> void:
 	var tree_ids: Array[String] = []
 	for tree_id in current_character.get_available_talent_trees():
 		tree_ids.append(str(tree_id))
-	talent_tree_view = TalentTreeView.new()
-	talent_tree_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	talent_tree_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	talent_scroll.visible = true
 	talent_tree_view.setup(talent_draft, tree_ids, true)
-	talent_tree_view.talent_focused.connect(_on_talent_focused)
-	talent_tree_view.draft_changed.connect(_on_talent_draft_changed)
-	talent_tree_view.status_message.connect(_on_talent_status)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.add_child(talent_tree_view)
-	options_box.add_child(scroll)
 	_update_talent_step_labels()
 	next_button.disabled = not TalentCatalog.has_root(talent_draft)
 
 func build_appearance_step() -> void:
 	clear_options()
-	var appearance_order = ["rostro", "piel", "peinado", "color de pelo"]
-
-	for key in appearance_order:
-		var row = HBoxContainer.new()
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-		var title = Label.new()
+	for key in ["rostro", "piel", "peinado", "color de pelo"]:
+		var row := AppearanceRowScene.instantiate()
+		var title := row.get_node("TitleLabel") as Label
 		title.text = _appearance_title_for(key)
-		title.custom_minimum_size = Vector2(140, 0)
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.add_child(title)
-
-		var prev_button = create_button("<", Color(0.3, 0.3, 0.3, 1.0), func(): _change_appearance_value(key, -1))
-		prev_button.custom_minimum_size = Vector2(60, 40)
-		row.add_child(prev_button)
-
-		var value_label = Label.new()
+		var prev_button := row.get_node("PrevButton") as Button
+		prev_button.pressed.connect(func(): _change_appearance_value(key, -1))
+		var value_label := row.get_node("ValueLabel") as Label
 		value_label.text = _appearance_name_for(key)
-		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		value_label.custom_minimum_size = Vector2(140, 0)
-		row.add_child(value_label)
-
-		var appearance_next_button = create_button(">", Color(0.3, 0.3, 0.3, 1.0), func(): _change_appearance_value(key, 1))
-		appearance_next_button.custom_minimum_size = Vector2(60, 40)
-		row.add_child(appearance_next_button)
-
+		var value_button := row.get_node("NextButton") as Button
+		value_button.pressed.connect(func(): _change_appearance_value(key, 1))
 		options_box.add_child(row)
 
 	name_edit.visible = true

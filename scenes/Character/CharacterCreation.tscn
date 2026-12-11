@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/Character/CharacterCreation.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/UI/TalentTreeView.gd" id="2"]
 
 [node name="CharacterCreation" type="Control"]
 layout_mode = 3
@@ -51,6 +52,20 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 3.0
 alignment = 1
+
+[node name="TalentScroll" type="ScrollContainer" parent="Content/VBox/MainRow/OptionsBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="TalentTreeView" type="Control" parent="Content/VBox/MainRow/OptionsBox/TalentScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+script = ExtResource("2")
 
 [node name="InfoPanel" type="Panel" parent="Content/VBox/MainRow"]
 layout_mode = 2
@@ -112,3 +127,6 @@ text = "Guardar personaje"
 [connection signal="pressed" from="Content/VBox/Buttons/PreviousButton" to="." method="_on_previous_pressed"]
 [connection signal="pressed" from="Content/VBox/Buttons/NextButton" to="." method="_on_next_pressed"]
 [connection signal="pressed" from="Content/VBox/Buttons/SaveButton" to="." method="_on_save_pressed"]
+[connection signal="talent_focused" from="Content/VBox/MainRow/OptionsBox/TalentScroll/TalentTreeView" to="." method="_on_talent_focused"]
+[connection signal="draft_changed" from="Content/VBox/MainRow/OptionsBox/TalentScroll/TalentTreeView" to="." method="_on_talent_draft_changed"]
+[connection signal="status_message" from="Content/VBox/MainRow/OptionsBox/TalentScroll/TalentTreeView" to="." method="_on_talent_status"]
