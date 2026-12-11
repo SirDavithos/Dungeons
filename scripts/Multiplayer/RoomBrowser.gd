@@ -1,6 +1,7 @@
 extends Control
 
 const DISCOVERY_REFRESH_INTERVAL: float = 4.0
+const RoomRowScene = preload("res://scenes/Multiplayer/RoomRow.tscn")
 
 @onready var room_list: VBoxContainer = %RoomList
 @onready var empty_label: Label = %EmptyLabel
@@ -55,36 +56,22 @@ func _refresh_rooms() -> void:
 	status_label.text = tr("UI_LAN_ROOMS_AVAILABLE") % available_rooms.size()
 
 func _add_room_row(room: Dictionary) -> void:
-	var row := HBoxContainer.new()
-	row.custom_minimum_size = Vector2(0, 58)
-	row.add_theme_constant_override("separation", 16)
-
-	var room_label := Label.new()
+	var row := RoomRowScene.instantiate()
+	var room_label := row.get_node("RoomLabel") as Label
 	room_label.text = "%s\n%s" % [
 		str(room.get("name", tr("UI_ROOM_NAME"))),
 		tr("UI_ROOM_HOST") % str(room.get("host", tr("UI_PLAYER"))),
 	]
-	room_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	room_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(room_label)
-
-	var players_label := Label.new()
+	var players_label := row.get_node("PlayersLabel") as Label
 	players_label.text = "%d/%d" % [
 		int(room.get("players", 0)),
 		int(room.get("max_players", 0)),
 	]
-	players_label.custom_minimum_size = Vector2(58, 0)
-	players_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	players_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(players_label)
-
-	var join_button := Button.new()
+	var join_button := row.get_node("JoinButton") as Button
 	var is_full := int(room.get("players", 0)) >= int(room.get("max_players", 0))
 	join_button.text = tr("UI_ROOM_FULL") if is_full else tr("UI_JOIN")
-	join_button.custom_minimum_size = Vector2(120, 48)
 	join_button.disabled = is_full
 	join_button.pressed.connect(func(): _connect_to_room(str(room.get("address", "")), int(room.get("port", 0))))
-	row.add_child(join_button)
 	room_list.add_child(row)
 
 func _connect_to_room(address: String, port: int) -> void:

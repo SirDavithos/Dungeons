@@ -1,5 +1,7 @@
 extends Control
 
+const ControlRowScene = preload("res://scenes/Settings/ControlRow.tscn")
+
 @onready var controls_container: VBoxContainer = %ControlsContainer
 @onready var reset_button: Button = %ResetControlsButton
 @onready var back_button: Button = %BackButton
@@ -80,21 +82,14 @@ func _build_controls_list() -> void:
 		child.queue_free()
 
 	for entry in action_names:
-		var row = HBoxContainer.new()
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_theme_constant_override("separation", 12)
-
-		var label = Label.new()
+		var row := ControlRowScene.instantiate()
+		var label := row.get_node("ActionLabel") as Label
 		label.text = tr(entry["label_key"])
-		label.custom_minimum_size = Vector2(240, 0)
-		row.add_child(label)
 
-		var button = Button.new()
-		button.custom_minimum_size = Vector2(180, 36)
+		var button := row.get_node("KeyButton") as Button
 		button.set_meta("action_name", entry["action"])
 		button.text = tr("UI_CONTROLS_PRESS_PROMPT") if entry["action"] == waiting_for_key else _get_action_key_name(entry["action"])
 		button.pressed.connect(func(): _on_key_button_pressed(entry["action"], button))
-		row.add_child(button)
 
 		controls_container.add_child(row)
 
@@ -150,11 +145,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _update_button_text(action_name: String) -> void:
 	for child in controls_container.get_children():
-		if child is HBoxContainer:
-			var button = child.get_child(1) as Button
-			if str(button.get_meta("action_name", "")) == action_name:
-				button.text = _get_action_key_name(action_name)
-				return
+		var button = child.get_node_or_null("KeyButton") as Button
+		if button != null and str(button.get_meta("action_name", "")) == action_name:
+			button.text = _get_action_key_name(action_name)
+			return
 
 func _on_reset_pressed() -> void:
 	var game_state = get_node_or_null("/root/GameState")
