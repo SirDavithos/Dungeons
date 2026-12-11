@@ -7,7 +7,8 @@ extends Control
 
 const CampaignCatalogSystem = preload("res://scripts/Campaign/CampaignCatalog.gd")
 const DifficultyCatalogSystem = preload("res://scripts/Campaign/DifficultyCatalog.gd")
-const DifficultySealControl = preload("res://scripts/UI/DifficultySeal.gd")
+const CampaignCardScene = preload("res://scenes/Campaign/CampaignCard.tscn")
+const DifficultyEntryScene = preload("res://scenes/Campaign/DifficultyEntry.tscn")
 const LOBBY_SCENE_PATH: String = "res://scenes/Campaign/Lobby.tscn"
 
 const PARCHMENT_TEXT_COLOR: Color = Color(0.2, 0.12, 0.06, 1.0)
@@ -98,71 +99,18 @@ func _rebuild_campaign_cards() -> void:
 
 
 func _build_campaign_card(campaign: CampaignDefinition) -> Button:
-	var card := Button.new()
-	card.custom_minimum_size = Vector2(250, 200)
-	card.focus_mode = Control.FOCUS_ALL
-	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var card := CampaignCardScene.instantiate() as Button
 	card.set_meta("campaign_id", campaign.id)
 	_style_campaign_card(card)
 
-	var pin := Panel.new()
-	pin.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	pin.offset_left = -7.0
-	pin.offset_top = -7.0
-	pin.offset_right = 7.0
-	pin.offset_bottom = 7.0
-	pin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pin_style := StyleBoxFlat.new()
-	pin_style.bg_color = Color(0.35, 0.27, 0.16, 1)
-	pin_style.border_color = Color(0.16, 0.11, 0.07, 1)
-	pin_style.set_border_width_all(1)
-	pin_style.set_corner_radius_all(7)
-	pin.add_theme_stylebox_override("panel", pin_style)
-	card.add_child(pin)
-
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_top", 24)
-	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_bottom", 16)
-	card.add_child(margin)
-
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 6)
-	margin.add_child(box)
-
-	var name_label := Label.new()
+	var name_label := card.get_node("Margin/VBox/NameLabel") as Label
 	name_label.text = CampaignCatalogSystem.campaign_name(campaign)
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	name_label.add_theme_color_override("font_color", PARCHMENT_TEXT_COLOR)
-	name_label.add_theme_font_size_override("font_size", 24)
-	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(name_label)
 
-	var description_label := Label.new()
+	var description_label := card.get_node("Margin/VBox/DescriptionLabel") as Label
 	description_label.text = CampaignCatalogSystem.campaign_description(campaign)
-	description_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	description_label.add_theme_color_override("font_color", PARCHMENT_MUTED_COLOR)
-	description_label.add_theme_font_size_override("font_size", 14)
-	description_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	description_label.max_lines_visible = 4
-	description_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	box.add_child(description_label)
 
-	var spacer := Control.new()
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(spacer)
-
-	var count_label := Label.new()
+	var count_label := card.get_node("Margin/VBox/CountLabel") as Label
 	count_label.text = tr("UI_CAMPAIGN_LEVEL_COUNT") % campaign.missions.size()
-	count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	count_label.add_theme_color_override("font_color", PARCHMENT_MUTED_COLOR)
-	count_label.add_theme_font_size_override("font_size", 13)
-	box.add_child(count_label)
 
 	card.pressed.connect(_open_campaign.bind(campaign))
 	return card
@@ -218,35 +166,23 @@ func _rebuild_difficulties() -> void:
 	var selected := _selected_difficulty()
 	for index in range(_difficulties.size()):
 		var difficulty := _difficulties[index]
-		var entry := VBoxContainer.new()
-		entry.custom_minimum_size = Vector2(96, 0)
-		entry.add_theme_constant_override("separation", 4)
+		var entry := DifficultyEntryScene.instantiate() as VBoxContainer
+		var button := entry.get_node("SealButton") as Button
+		var seal := entry.get_node("SealButton/Seal") as DifficultySeal
+		var label := entry.get_node("NameLabel") as Label
 
-		var button := Button.new()
-		button.custom_minimum_size = Vector2(64, 64)
-		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		button.focus_mode = Control.FOCUS_ALL
-		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		button.tooltip_text = DifficultyCatalogSystem.difficulty_name(difficulty)
 		button.pressed.connect(_select_difficulty.bind(index))
 		_style_seal_button(button)
 
-		var seal: DifficultySeal = DifficultySealControl.new()
-		seal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		seal.filled = selected != null and difficulty.seal_count <= selected.seal_count
 		seal.highlighted = selected != null and difficulty.id == selected.id
-		button.add_child(seal)
-		entry.add_child(button)
 
-		var label := Label.new()
 		label.text = DifficultyCatalogSystem.difficulty_name(difficulty)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 13)
 		label.add_theme_color_override(
 			"font_color",
 			PARCHMENT_TEXT_COLOR if seal.highlighted else PARCHMENT_MUTED_COLOR
 		)
-		entry.add_child(label)
 
 		difficulty_row.add_child(entry)
 		_difficulty_entries.append({"difficulty": difficulty, "seal": seal, "label": label})
