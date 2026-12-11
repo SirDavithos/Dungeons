@@ -2,6 +2,7 @@ class_name GameplayHUD
 extends CanvasLayer
 
 const CampaignRouterSystem = preload("res://scripts/Campaign/CampaignRouter.gd")
+const PartyHudRowScene = preload("res://scenes/Gameplay/HUD/PartyHudRow.tscn")
 
 var game: Node
 var mission_kill_target: float = 10.0
@@ -191,36 +192,19 @@ func _party_state_suffix(character: CharacterBody3D) -> String:
 	return ""
 
 func _add_party_member_hud(parent: VBoxContainer, is_player: bool, display_name: String, character: CharacterBody3D) -> void:
-	var member_box = VBoxContainer.new()
+	var member_box := PartyHudRowScene.instantiate()
 	member_box.name = "PlayerFrame" if is_player else "AllyFrame_%s" % display_name
-	member_box.add_theme_constant_override("separation", 3)
-	var header = HBoxContainer.new()
-	var face = Label.new()
+	var face := member_box.get_node("Header/Face") as Label
 	face.text = "◆" if is_player else "◇"
-	face.custom_minimum_size = Vector2(30.0, 30.0)
-	face.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	face.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	face.add_theme_font_size_override("font_size", 22 if is_player else 16)
-	header.add_child(face)
-	var name_label = Label.new()
+	var name_label := member_box.get_node("Header/NameLabel") as Label
 	name_label.text = display_name
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(name_label)
-	var item_label = Label.new()
-	item_label.add_theme_font_size_override("font_size", 11)
-	item_label.modulate = Color(0.75, 0.7, 0.55)
-	header.add_child(item_label)
-	member_box.add_child(header)
-	var health_bar = ProgressBar.new()
-	health_bar.name = "HealthBar"
-	health_bar.show_percentage = false
-	health_bar.custom_minimum_size = Vector2(0.0, 14.0 if is_player else 10.0)
-	member_box.add_child(health_bar)
-	var resource_bar = ProgressBar.new()
-	resource_bar.name = "ResourceBar"
-	resource_bar.show_percentage = false
-	resource_bar.custom_minimum_size = Vector2(0.0, 9.0 if is_player else 7.0)
-	member_box.add_child(resource_bar)
+	var item_label := member_box.get_node("Header/ItemLabel") as Label
+	var health_bar := member_box.get_node("HealthBar") as ProgressBar
+	var resource_bar := member_box.get_node("ResourceBar") as ProgressBar
+	if not is_player:
+		face.add_theme_font_size_override("font_size", 16)
+		health_bar.custom_minimum_size = Vector2(0.0, 10.0)
+		resource_bar.custom_minimum_size = Vector2(0.0, 7.0)
 	parent.add_child(member_box)
 	character.set_meta("party_health_bar", health_bar)
 	character.set_meta("party_resource_bar", resource_bar)
