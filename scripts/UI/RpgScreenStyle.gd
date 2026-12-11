@@ -15,21 +15,7 @@ static func panel_style() -> StyleBoxFlat:
 	style.content_margin_bottom = 10.0
 	return style
 
-static func make_panel(title: String) -> PanelContainer:
-	var panel = PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", panel_style())
-	var box = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	panel.add_child(box)
-	var label = Label.new()
-	label.text = title
-	label.add_theme_font_size_override("font_size", 20)
-	box.add_child(label)
-	return panel
-
-static func make_nav_button(text: String) -> Button:
-	var button = Button.new()
-	button.text = text
+static func style_nav_button(button: Button) -> Button:
 	button.custom_minimum_size = Vector2(0.0, 44.0)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.focus_mode = Control.FOCUS_ALL

@@ -2,27 +2,30 @@ extends Control
 
 @onready var title_label: Label = $Margin/VBox/Title
 @onready var character_name: Label = $Margin/VBox/CharacterName
-@onready var stats_label: Label = $Margin/VBox/StatsPanel/StatsLabel
+@onready var portrait_panel: PanelContainer = %PortraitPanel
+@onready var portrait_panel_title: Label = %PortraitTitle
+@onready var portrait_label: Label = %PortraitLabel
+@onready var info_panel: PanelContainer = %InfoPanel
+@onready var stats_panel_title: Label = %StatsTitle
+@onready var stats_label: Label = %StatsLabel
+@onready var talents_panel: PanelContainer = %TalentsPanel
+@onready var talents_panel_title: Label = %TalentsTitle
+@onready var talent_points_label: Label = %TalentPointsLabel
+@onready var talent_input_hint: Label = %TalentInputHint
+@onready var tree_view: TalentTreeView = %TalentTreeView
+@onready var talent_detail_label: Label = %TalentDetailLabel
+@onready var talent_status_label: Label = %TalentStatusLabel
+@onready var restore_button: Button = %RestoreButton
+@onready var reset_button: Button = %ResetButton
+@onready var save_button: Button = %SaveButton
+@onready var gold_label: Label = %GoldLabel
+@onready var inventory_button: Button = %InventoryButton
+@onready var shop_button: Button = %ShopButton
+@onready var lobby_button: Button = %LobbyButton
 @onready var back_button: Button = %BackButton
 
 var character_data: Dictionary = {}
 var draft: Dictionary = {}
-var portrait_label: Label
-var gold_label: Label
-var stats_panel_title: Label
-var talents_panel_title: Label
-var portrait_panel_title: Label
-var inventory_button: Button
-var shop_button: Button
-var lobby_button: Button
-var talent_points_label: Label
-var talent_input_hint: Label
-var talent_detail_label: Label
-var talent_status_label: Label
-var restore_button: Button
-var reset_button: Button
-var save_button: Button
-var tree_view: TalentTreeView
 var reset_dialog: ConfirmationDialog
 var is_dirty: bool = false
 
@@ -34,7 +37,11 @@ func _ready() -> void:
 		return
 	draft = character_data.duplicate(true)
 	TalentCatalog.sync_talent_points(draft)
-	_build_rpg_layout()
+	for panel in [portrait_panel, info_panel, talents_panel]:
+		panel.add_theme_stylebox_override("panel", RpgScreenStyle.panel_style())
+	for button in [restore_button, reset_button, save_button, inventory_button, shop_button, lobby_button]:
+		RpgScreenStyle.style_nav_button(button)
+	tree_view.setup(draft, _tree_ids_for_draft(), true)
 	RpgScreenStyle.style_button(back_button)
 	back_button.focus_mode = Control.FOCUS_NONE
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
@@ -131,104 +138,6 @@ func _tree_ids_for_draft() -> Array[String]:
 		ids.append(active_tree)
 	return ids
 
-func _build_rpg_layout() -> void:
-	var vbox = $Margin/VBox
-	var stats_panel = $Margin/VBox/StatsPanel
-	var scene_talents_panel = $Margin/VBox/TalentsPanel
-	vbox.remove_child(stats_panel)
-	vbox.remove_child(scene_talents_panel)
-	scene_talents_panel.queue_free()
-	vbox.remove_child(back_button)
-	var body = HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var portrait_panel = RpgScreenStyle.make_panel("")
-	portrait_panel_title = portrait_panel.get_child(0).get_child(0) as Label
-	portrait_panel.custom_minimum_size = Vector2(160.0, 360.0)
-	portrait_label = Label.new()
-	portrait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	portrait_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	portrait_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	portrait_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	portrait_label.add_theme_font_size_override("font_size", 30)
-	portrait_panel.get_child(0).add_child(portrait_label)
-	body.add_child(portrait_panel)
-	var info_panel = RpgScreenStyle.make_panel("")
-	stats_panel_title = info_panel.get_child(0).get_child(0) as Label
-	info_panel.custom_minimum_size = Vector2(200.0, 360.0)
-	info_panel.get_child(0).add_child(stats_panel)
-	body.add_child(info_panel)
-	var talents_wrapper = RpgScreenStyle.make_panel("")
-	talents_panel_title = talents_wrapper.get_child(0).get_child(0) as Label
-	talents_wrapper.custom_minimum_size = Vector2(734.0, 360.0)
-	talents_wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var talents_box = talents_wrapper.get_child(0) as VBoxContainer
-	talent_points_label = Label.new()
-	talent_points_label.add_theme_font_size_override("font_size", 18)
-	talents_box.add_child(talent_points_label)
-	talent_input_hint = Label.new()
-	talent_input_hint.text = tr("UI_TALENT_INPUT_HINT")
-	talent_input_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	talent_input_hint.add_theme_font_size_override("font_size", 13)
-	talent_input_hint.modulate = Color(0.78, 0.72, 0.62)
-	talents_box.add_child(talent_input_hint)
-	var tree_scroll := ScrollContainer.new()
-	tree_scroll.custom_minimum_size = Vector2(0.0, 220.0)
-	tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	tree_view = TalentTreeView.new()
-	tree_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tree_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tree_view.setup(draft, _tree_ids_for_draft(), true)
-	tree_view.talent_focused.connect(_on_talent_focused)
-	tree_view.draft_changed.connect(_on_talent_draft_changed)
-	tree_view.status_message.connect(_on_talent_status)
-	tree_scroll.add_child(tree_view)
-	talents_box.add_child(tree_scroll)
-	talent_detail_label = Label.new()
-	talent_detail_label.custom_minimum_size = Vector2(0.0, 60.0)
-	talent_detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	talent_detail_label.add_theme_font_size_override("font_size", 13)
-	talents_box.add_child(talent_detail_label)
-	talent_status_label = Label.new()
-	talent_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	talent_status_label.add_theme_font_size_override("font_size", 13)
-	talent_status_label.modulate = Color(1.0, 0.85, 0.55)
-	talents_box.add_child(talent_status_label)
-	var action_row := HBoxContainer.new()
-	action_row.add_theme_constant_override("separation", 8)
-	restore_button = RpgScreenStyle.make_nav_button("")
-	reset_button = RpgScreenStyle.make_nav_button("")
-	save_button = RpgScreenStyle.make_nav_button("")
-	restore_button.pressed.connect(_on_restore_pressed)
-	reset_button.pressed.connect(_on_reset_pressed)
-	save_button.pressed.connect(_on_save_pressed)
-	action_row.add_child(restore_button)
-	action_row.add_child(reset_button)
-	action_row.add_child(save_button)
-	talents_box.add_child(action_row)
-	body.add_child(talents_wrapper)
-	vbox.add_child(body)
-	gold_label = Label.new()
-	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	gold_label.add_theme_font_size_override("font_size", 18)
-	vbox.add_child(gold_label)
-	var nav = HBoxContainer.new()
-	nav.name = "Navigation"
-	nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nav.add_theme_constant_override("separation", 8)
-	inventory_button = RpgScreenStyle.make_nav_button("")
-	shop_button = RpgScreenStyle.make_nav_button("")
-	lobby_button = RpgScreenStyle.make_nav_button("")
-	inventory_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Gameplay/Inventory.tscn"))
-	shop_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Gameplay/Shop.tscn"))
-	lobby_button.pressed.connect(_on_back_pressed)
-	nav.add_child(inventory_button)
-	nav.add_child(shop_button)
-	nav.add_child(lobby_button)
-	vbox.add_child(nav)
-
 func _on_talent_focused(talent_id: String) -> void:
 	talent_detail_label.text = TalentCatalog.describe_talent(draft, talent_id)
 
@@ -310,6 +219,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if reset_dialog != null and reset_dialog.visible:
 			return
 		_on_back_pressed()
+
+func _on_inventory_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/Gameplay/Inventory.tscn")
+
+func _on_shop_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/Gameplay/Shop.tscn")
 
 func _on_back_pressed() -> void:
 	if is_dirty:

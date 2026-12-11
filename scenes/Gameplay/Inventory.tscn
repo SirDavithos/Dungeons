@@ -48,19 +48,111 @@ text = "Capacidad: 32/40"
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="LeftSlots" type="VBoxContainer" parent="Margin/VBox/Body"]
+[node name="LeftScroll" type="ScrollContainer" parent="Margin/VBox/Body"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 1.5
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
 
-[node name="RightItems" type="VBoxContainer" parent="Margin/VBox/Body"]
+[node name="LeftSlots" type="VBoxContainer" parent="Margin/VBox/Body/LeftScroll"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 0)
 layout_mode = 2
 size_flags_horizontal = 3
-alignment = 1
+
+[node name="CharacterPreview" type="PanelContainer" parent="Margin/VBox/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 260)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Margin/VBox/Body/CharacterPreview"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PreviewTitle" type="Label" parent="Margin/VBox/Body/CharacterPreview/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Personaje"
+
+[node name="PreviewPortrait" type="Label" parent="Margin/VBox/Body/CharacterPreview/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 30
+text = "◆"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="EquipmentScroll" type="ScrollContainer" parent="Margin/VBox/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="RightEquipmentSlots" type="VBoxContainer" parent="Margin/VBox/Body/EquipmentScroll"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ItemsScroll" type="ScrollContainer" parent="Margin/VBox/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="RightItems" type="VBoxContainer" parent="Margin/VBox/Body/ItemsScroll"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="BackButton" type="Button" parent="Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Atrás"
 
+[node name="MessageLabel" type="Label" parent="Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+
+[node name="GoldLabel" type="Label" parent="Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 2
+
+[node name="Navigation" type="HBoxContainer" parent="Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="CharacterButton" type="Button" parent="Margin/VBox/Navigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Mi personaje"
+
+[node name="ShopButton" type="Button" parent="Margin/VBox/Navigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Tienda"
+
+[node name="LobbyButton" type="Button" parent="Margin/VBox/Navigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Lobby"
+
 [connection signal="pressed" from="Margin/VBox/BackButton" to="." method="_on_back_pressed"]
+[connection signal="pressed" from="Margin/VBox/Navigation/CharacterButton" to="." method="_on_character_pressed"]
+[connection signal="pressed" from="Margin/VBox/Navigation/ShopButton" to="." method="_on_shop_pressed"]
+[connection signal="pressed" from="Margin/VBox/Navigation/LobbyButton" to="." method="_on_back_pressed"]
