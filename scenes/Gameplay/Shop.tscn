@@ -40,15 +40,117 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 36
 text = "Tienda de campaña"
 
-[node name="Body" type="VBoxContainer" parent="Margin/VBox"]
+[node name="Columns" type="HBoxContainer" parent="Margin/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="StockList" type="VBoxContainer" parent="Margin/VBox/Body"]
+[node name="StockPanel" type="PanelContainer" parent="Margin/VBox/Columns"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="VBox" type="VBoxContainer" parent="Margin/VBox/Columns/StockPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StockTitle" type="Label" parent="Margin/VBox/Columns/StockPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Objetos disponibles"
+
+[node name="CategoryTabs" type="TabBar" parent="Margin/VBox/Columns/StockPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 2
+
+[node name="StockScroll" type="ScrollContainer" parent="Margin/VBox/Columns/StockPanel/VBox"]
+custom_minimum_size = Vector2(0, 120)
 layout_mode = 2
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="StockList" type="VBoxContainer" parent="Margin/VBox/Columns/StockPanel/VBox/StockScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="InventoryPanel" type="PanelContainer" parent="Margin/VBox/Columns"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="VBox" type="VBoxContainer" parent="Margin/VBox/Columns/InventoryPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="InventoryTitle" type="Label" parent="Margin/VBox/Columns/InventoryPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Tu cofre"
+
+[node name="InventoryScroll" type="ScrollContainer" parent="Margin/VBox/Columns/InventoryPanel/VBox"]
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="PlayerInventoryList" type="VBoxContainer" parent="Margin/VBox/Columns/InventoryPanel/VBox/InventoryScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="GoldLabel" type="Label" parent="Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 2
+
+[node name="Navigation" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="CharacterButton" type="Button" parent="Margin/VBox/Navigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Mi personaje"
+
+[node name="InventoryButton" type="Button" parent="Margin/VBox/Navigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Inventario"
+
+[node name="LobbyButton" type="Button" parent="Margin/VBox/Navigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Lobby"
+
+[node name="MessageLabel" type="Label" parent="Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
 
 [node name="BackButton" type="Button" parent="Margin/VBox"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 text = "Atrás"
+
+[connection signal="tab_changed" from="Margin/VBox/Columns/StockPanel/VBox/CategoryTabs" to="." method="_on_stock_tab_changed"]
+[connection signal="pressed" from="Margin/VBox/Navigation/CharacterButton" to="." method="_on_character_pressed"]
+[connection signal="pressed" from="Margin/VBox/Navigation/InventoryButton" to="." method="_on_inventory_pressed"]
+[connection signal="pressed" from="Margin/VBox/Navigation/LobbyButton" to="." method="_on_back_pressed"]
+[connection signal="pressed" from="Margin/VBox/BackButton" to="." method="_on_back_pressed"]
