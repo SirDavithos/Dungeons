@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "scenes/Gameplay/Shop.tscn": {
-    "mtime": 1794485775.754637,
-    "seen": 1794489180.406545,
-    "ast_hash": "78b6f87771005e60e13eb533e66ee2ec",
+    "mtime": 1797073977.948401,
+    "seen": 1797074116.4132643,
+    "ast_hash": "c80c6bfa69ffb42c697134f52ec3a4c6",
     "semantic_hash": ""
   },
   "scenes/Gameplay/TempleLevel.tscn": {
@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797026879.1357627,
-    "seen": 1797031189.689518,
-    "ast_hash": "1e1940932a41fb22e79e388a87df14d7",
+    "mtime": 1797031193.9601457,
+    "seen": 1797074116.4134474,
+    "ast_hash": "a15d65771bc35a141ae837b627dfe3a3",
     "semantic_hash": ""
   },
   "README.md": {
@@ -468,9 +468,9 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_ROADMAP.md": {
-    "mtime": 1797031168.4781675,
-    "seen": 1797031189.6895263,
-    "ast_hash": "d96dc770af98821491f30ec3005018c8",
+    "mtime": 1797074097.3600447,
+    "seen": 1797074116.4134529,
+    "ast_hash": "d95f54c65251e8cd58b4f1adee2a9b9a",
     "semantic_hash": ""
   },
   "docs/LORE_IDEAS_SUELTAS.MD": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "docs/PROJECT_STRUCTURE.md": {
-    "mtime": 1797031163.8335016,
-    "seen": 1797031189.6895313,
-    "ast_hash": "b7a3f7275aedfa34aad9963e00794368",
+    "mtime": 1797074078.6229699,
+    "seen": 1797074116.4134564,
+    "ast_hash": "4c25a1131e962ff273f91ade914e313c",
     "semantic_hash": ""
   },
   "extras/README.md": {
@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "scripts/Systems/Shop/Shop.gd": {
-    "mtime": 1794485775.9668415,
-    "seen": 1794489180.4066815,
-    "ast_hash": "ee2c8293a3cd6223e1cef844992d2a3c",
+    "mtime": 1797074011.267104,
+    "seen": 1797074116.4134293,
+    "ast_hash": "542e5a39b300edf97dd9725f319c3938",
     "semantic_hash": ""
   },
   "scripts/Systems/Shop/ShopStock.gd": {
