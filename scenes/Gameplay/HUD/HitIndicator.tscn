@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[node name="HitIndicator" type="Label3D"]
+position = Vector3(0, 2.5, 0)
+billboard = 1
+font_size = 28

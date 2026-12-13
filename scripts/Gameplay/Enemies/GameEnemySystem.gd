@@ -13,6 +13,9 @@ const ALLY_PARRY_COOLDOWN: float = 3.0
 const EnemySensesScript = preload("res://scripts/Gameplay/Enemies/EnemySenses.gd")
 const EnemyCatalogScript = preload("res://scripts/Gameplay/Enemies/EnemyCatalog.gd")
 const ItemCatalogScript = preload("res://scripts/Systems/Items/ItemCatalog.gd")
+const EnemyActorScene = preload("res://scenes/Gameplay/Enemies/EnemyActor.tscn")
+const EnemyQuadrupedScene = preload("res://scenes/Gameplay/Enemies/EnemyQuadruped.tscn")
+const BossActorScene = preload("res://scenes/Gameplay/Enemies/BossActor.tscn")
 
 ## Al menos este número de enemigos conociendo a un actor lo vuelve "buscado".
 const SEARCHED_MIN_KNOWERS: int = 3
@@ -119,7 +122,11 @@ func spawn_enemy(enemy_id: String, index: int, knows_party: bool = true, spawn_p
 	var equipped := _build_equipment(definition)
 	var weapon := equipped.get("weapon_1_1") as ItemInstance
 	var shield := equipped.get("weapon_1_2") as ItemInstance
-	var enemy = CharacterBody3D.new()
+	var enemy := (
+		EnemyQuadrupedScene.instantiate()
+		if definition.visual_kind == "quadruped"
+		else EnemyActorScene.instantiate()
+	) as CharacterBody3D
 	enemy.name = "Enemy_%d_%s" % [index, definition.id]
 	enemy.position = spawn_position if spawn_position.is_finite() else get_enemy_spawn_position(index)
 	enemy.set_meta("alive", true)
@@ -156,62 +163,53 @@ func spawn_enemy(enemy_id: String, index: int, knows_party: bool = true, spawn_p
 
 	_add_senses(enemy, definition, knows_party)
 
-	if definition.visual_kind == "quadruped":
-		_add_quadruped_visual(enemy, definition.body_color)
-	else:
-		var mesh = MeshInstance3D.new()
-		var box = BoxMesh.new()
-		box.size = definition.body_size
-		mesh.mesh = box
-		var material = StandardMaterial3D.new()
-		material.albedo_color = definition.body_color
-		mesh.material_override = material
-		enemy.add_child(mesh)
-
-	var collider = CollisionShape3D.new()
-	var shape = BoxShape3D.new()
-	shape.size = definition.body_size
-	collider.shape = shape
-	enemy.add_child(collider)
-	var facing_color := definition.body_color
-	var weapon_cube = MeshInstance3D.new()
-	weapon_cube.name = "WeaponColorCube"
-	var box_mesh = BoxMesh.new()
-	box_mesh.size = Vector3(0.28, 0.28, 0.28)
-	weapon_cube.mesh = box_mesh
-	weapon_cube.position = Vector3(0.58, 0.0, -0.3)
-	var weapon_material = StandardMaterial3D.new()
-	weapon_material.albedo_color = facing_color
-	weapon_material.emission_enabled = true
-	weapon_material.emission = facing_color
-	weapon_cube.material_override = weapon_material
-	enemy.add_child(weapon_cube)
-	enemy.set_meta("weapon_visual", weapon_cube)
-	game.call("_create_facing_indicator", enemy, facing_color)
+	_apply_enemy_visual(enemy, definition)
+	enemy.set_meta("weapon_visual", enemy.get_node("WeaponColorCube"))
 	game.add_child(enemy)
 	return enemy
 
-func _add_quadruped_visual(enemy: CharacterBody3D, body_color: Color) -> void:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = body_color
-	_add_capsule_part(enemy, material, 0.34, 1.35, Vector3(0.0, 0.08, 0.05), Vector3(PI * 0.5, 0.0, 0.0))
-	_add_capsule_part(enemy, material, 0.22, 0.55, Vector3(0.0, 0.22, -0.62), Vector3(PI * 0.5, 0.0, 0.0))
-	_add_capsule_part(enemy, material, 0.1, 0.55, Vector3(-0.27, -0.24, -0.38))
-	_add_capsule_part(enemy, material, 0.1, 0.55, Vector3(0.27, -0.24, -0.38))
-	_add_capsule_part(enemy, material, 0.1, 0.55, Vector3(-0.27, -0.24, 0.43))
-	_add_capsule_part(enemy, material, 0.1, 0.55, Vector3(0.27, -0.24, 0.43))
-	_add_capsule_part(enemy, material, 0.08, 0.38, Vector3(0.0, 0.22, 0.78), Vector3(PI * 0.5, 0.0, 0.0))
+func _apply_enemy_visual(enemy: CharacterBody3D, definition: EnemyDefinition) -> void:
+	var body_size := definition.body_size
+	var body_color := definition.body_color
+	var body_mesh := enemy.get_node_or_null("BodyMesh") as MeshInstance3D
+	if body_mesh != null:
+		(body_mesh.mesh as BoxMesh).size = body_size
+		(body_mesh.material_override as StandardMaterial3D).albedo_color = body_color
+	else:
+		# El cuadrúpedo comparte un material local con todas sus piezas.
+		var first_part := enemy.get_node("Body") as MeshInstance3D
+		(first_part.material_override as StandardMaterial3D).albedo_color = body_color
+	(enemy.get_node("CollisionShape3D").shape as BoxShape3D).size = body_size
+	_set_mesh_color(enemy.get_node("WeaponColorCube") as MeshInstance3D, body_color, true)
+	_tint_facing_indicator(enemy, body_color)
 
-func _add_capsule_part(parent: Node3D, material: Material, radius: float, height: float, part_position: Vector3, part_rotation: Vector3 = Vector3.ZERO) -> void:
-	var mesh := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = radius
-	capsule.height = height
-	mesh.mesh = capsule
-	mesh.position = part_position
-	mesh.rotation = part_rotation
-	mesh.material_override = material
-	parent.add_child(mesh)
+func create_boss_actor(color: Color, radius: float, height: float) -> CharacterBody3D:
+	var boss := BossActorScene.instantiate() as CharacterBody3D
+	var mesh := boss.get_node("BodyMesh") as MeshInstance3D
+	(mesh.mesh as CapsuleMesh).radius = radius
+	(mesh.mesh as CapsuleMesh).height = height
+	_set_mesh_color(mesh, color, false)
+	var shape := (boss.get_node("CollisionShape3D") as CollisionShape3D).shape as CapsuleShape3D
+	shape.radius = radius
+	shape.height = height
+	_tint_facing_indicator(boss, color)
+	return boss
+
+func _tint_facing_indicator(character: CharacterBody3D, color: Color) -> void:
+	var indicator := character.get_node_or_null("FacingIndicator")
+	if indicator == null:
+		return
+	for part in indicator.get_children():
+		_set_mesh_color(part as MeshInstance3D, color, true)
+
+func _set_mesh_color(mesh: MeshInstance3D, color: Color, emissive: bool) -> void:
+	if mesh == null:
+		return
+	var material := mesh.material_override as StandardMaterial3D
+	material.albedo_color = color
+	material.emission_enabled = emissive
+	if emissive:
+		material.emission = color
 
 ## Crea una instancia por objeto del perfil. El `.tres` guarda definiciones, no
 ## estado: dos enemigos del mismo tipo no comparten durabilidad ni munición.
@@ -252,7 +250,7 @@ func spawn_final_boss() -> CharacterBody3D:
 	if bool(game.get("boss_spawner_active")):
 		return boss_enemy
 	game.set("boss_spawner_active", true)
-	var boss = CharacterBody3D.new()
+	var boss := create_boss_actor(Color(0.8, 0.25, 0.9), 1.1, 3.0)
 	boss.name = "FinalBoss"
 	_initialize_pounce_state(boss)
 	var goal_position: Vector3 = game.get("goal_position")
@@ -276,22 +274,6 @@ func spawn_final_boss() -> CharacterBody3D:
 	boss.set_meta("defeated_by_player", false)
 	boss.set_meta("fell", false)
 
-	var mesh = MeshInstance3D.new()
-	var capsule = CapsuleMesh.new()
-	capsule.radius = 1.1
-	capsule.height = 3.0
-	mesh.mesh = capsule
-	var material = StandardMaterial3D.new()
-	material.albedo_color = Color(0.8, 0.25, 0.9)
-	mesh.material_override = material
-	boss.add_child(mesh)
-	var collider = CollisionShape3D.new()
-	var shape = CapsuleShape3D.new()
-	shape.radius = 1.1
-	shape.height = 3.0
-	collider.shape = shape
-	boss.add_child(collider)
-	game.call("_create_facing_indicator", boss, Color(0.8, 0.25, 0.9))
 	game.add_child(boss)
 	game.set("boss_enemy", boss)
 	var enemies: Array = game.get("enemies")
@@ -316,7 +298,7 @@ func _spawn_boss_replica(is_ritual: bool = false) -> CharacterBody3D:
 	var boss_color := Color(0.2, 0.7, 0.95) if is_ritual else Color(0.8, 0.25, 0.9)
 	var radius := 1.3 if is_ritual else 1.1
 	var height := 3.2 if is_ritual else 3.0
-	var boss = CharacterBody3D.new()
+	var boss := create_boss_actor(boss_color, radius, height)
 	boss.name = "NetworkBoss"
 	_initialize_pounce_state(boss)
 	boss.set_meta("alive", true)
@@ -332,22 +314,6 @@ func _spawn_boss_replica(is_ritual: bool = false) -> CharacterBody3D:
 	boss.set_meta("boss", true)
 	boss.set_meta("type", "boss")
 	boss.set_meta("network_kind", "ritual_boss" if is_ritual else "boss")
-	var mesh = MeshInstance3D.new()
-	var capsule = CapsuleMesh.new()
-	capsule.radius = radius
-	capsule.height = height
-	mesh.mesh = capsule
-	var material = StandardMaterial3D.new()
-	material.albedo_color = boss_color
-	mesh.material_override = material
-	boss.add_child(mesh)
-	var collider = CollisionShape3D.new()
-	var shape = CapsuleShape3D.new()
-	shape.radius = radius
-	shape.height = height
-	collider.shape = shape
-	boss.add_child(collider)
-	game.call("_create_facing_indicator", boss, boss_color)
 	game.add_child(boss)
 	return boss
 

@@ -2,6 +2,7 @@ class_name Game
 extends Node3D
 
 const GameplayHUDScene = preload("res://scenes/Gameplay/HUD/GameplayHUD.tscn")
+const HitIndicatorScene = preload("res://scenes/Gameplay/HUD/HitIndicator.tscn")
 const PartyActorScene = preload("res://scenes/Gameplay/Actors/PartyActor.tscn")
 const CampaignRouterSystem = preload("res://scripts/Campaign/CampaignRouter.gd")
 const CampaignCatalogSystem = preload("res://scripts/Campaign/CampaignCatalog.gd")
@@ -1188,10 +1189,7 @@ func _damage_multiplier_for_direction(direction_name: String) -> float:
 
 func _show_hit_indicator(enemy: CharacterBody3D, direction_name: String, damage: float) -> void:
 	if hit_indicator == null:
-		hit_indicator = Label3D.new()
-		hit_indicator.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		hit_indicator.font_size = 28
-		hit_indicator.position = Vector3(0, 2.5, 0)
+		hit_indicator = HitIndicatorScene.instantiate()
 		add_child(hit_indicator)
 	hit_indicator.text = tr(_hit_direction_key(direction_name)) + " x%.1f" % damage
 	hit_indicator.global_position = enemy.global_position + Vector3(0.0, 2.0, 0.0)
@@ -2489,40 +2487,6 @@ func _start_wave() -> void:
 		objective_label.text = tr("UI_GHAROK_REACH_FINAL_ROOM")
 	goal_reached = false
 	return
-
-func _create_facing_indicator(character: CharacterBody3D, color: Color) -> Node3D:
-	var root = Node3D.new()
-	root.name = "FacingIndicator"
-	root.position = Vector3(0.0, 1.8, 0.0)
-
-	var shaft_mesh = MeshInstance3D.new()
-	var shaft = CylinderMesh.new()
-	shaft.top_radius = 0.04
-	shaft.bottom_radius = 0.04
-	shaft.height = 1.1
-	shaft_mesh.mesh = shaft
-	var shaft_material = StandardMaterial3D.new()
-	shaft_material.albedo_color = color
-	shaft_material.emission_enabled = true
-	shaft_material.emission = color
-	shaft_mesh.material_override = shaft_material
-	shaft_mesh.rotation_degrees.x = 90.0
-	root.add_child(shaft_mesh)
-
-	var tip_mesh = MeshInstance3D.new()
-	var tip = BoxMesh.new()
-	tip.size = Vector3(0.18, 0.18, 0.28)
-	tip_mesh.mesh = tip
-	var tip_material = StandardMaterial3D.new()
-	tip_material.albedo_color = color
-	tip_material.emission_enabled = true
-	tip_material.emission = color
-	tip_mesh.material_override = tip_material
-	tip_mesh.position = Vector3(0.0, 0.0, -0.8)
-	root.add_child(tip_mesh)
-
-	character.add_child(root)
-	return root
 
 ## Aplica el color del personaje al cuerpo y a la flecha de dirección del prefab
 ## de party. El cubo de arma y la barra se tiñen aparte cuando cambian.

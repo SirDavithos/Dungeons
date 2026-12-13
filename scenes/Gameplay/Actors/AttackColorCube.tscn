@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="BoxMesh" id="CubeMesh"]
+size = Vector3(0.28, 0.28, 0.28)
+
+[sub_resource type="StandardMaterial3D" id="CubeMaterial"]
+resource_local_to_scene = true
+emission_enabled = true
+
+[node name="AttackColorCube" type="MeshInstance3D"]
+mesh = SubResource("CubeMesh")
+material_override = SubResource("CubeMaterial")

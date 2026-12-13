@@ -1287,7 +1287,7 @@ El bloqueo cubre el golpe frontal mientras haya energía para pagarlo. El coste 
 
 #### Fuego determinista
 
-Un hazard de fuego llama a `apply_on_fire(actor, daño_por_tick, intervalo, persistencia)`. Mientras el actor está dentro, el estado se refresca sin acumular ticks ni reiniciar el contador; al salir, `on_fire` dura el tiempo configurado y sigue aplicando ticks. Cada tick pasa por `DamageResolver` con tipo `fire`, sin bloqueo ni parry. No existe `flammability` ni una fórmula paralela. `FireHazard.gd` está implementado pero aún no colocado en ninguna escena; la tarea siguiente de `DEVELOPMENT_ROADMAP.md` detalla su colocación y validación.
+Un hazard de fuego llama a `apply_on_fire(actor, daño_por_tick, intervalo, persistencia)`. Mientras el actor está dentro, el estado se refresca sin acumular ticks ni reiniciar el contador; al salir, `on_fire` dura el tiempo configurado y sigue aplicando ticks. Cada tick pasa por `DamageResolver` con tipo `fire`, sin bloqueo ni parry. No existe `flammability` ni una fórmula paralela. `FireHazard.gd` y su prefab `scenes/Gameplay/Systems/FireHazard.tscn` están implementados, pero el hazard aún no está colocado en ninguna escena de nivel; la tarea siguiente de `DEVELOPMENT_ROADMAP.md` detalla su colocación y validación.
 
 #### Orden de resolución
 

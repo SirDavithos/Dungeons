@@ -56,28 +56,38 @@ func _ensure_collision_shape() -> void:
 	for child in get_children():
 		if child is CollisionShape3D:
 			_collision_shape = child as CollisionShape3D
-			return
-	_collision_shape = CollisionShape3D.new()
-	_collision_shape.name = "FireCollision"
-	var cylinder := CylinderShape3D.new()
-	cylinder.radius = radius
-	cylinder.height = height
-	_collision_shape.shape = cylinder
+			break
+	if _collision_shape == null:
+		_collision_shape = CollisionShape3D.new()
+		_collision_shape.name = "FireCollision"
+		_collision_shape.shape = CylinderShape3D.new()
+		add_child(_collision_shape)
+	var cylinder := _collision_shape.shape as CylinderShape3D
+	if cylinder != null:
+		cylinder.radius = radius
+		cylinder.height = height
 	_collision_shape.position = Vector3(0.0, height * 0.5, 0.0)
-	add_child(_collision_shape)
 
 func _create_visual() -> void:
-	if get_node_or_null("FireVisual") != null:
-		return
-	var visual := MeshInstance3D.new()
-	visual.name = "FireVisual"
-	var mesh := CylinderMesh.new()
+	var visual := get_node_or_null("FireVisual") as MeshInstance3D
+	if visual == null:
+		# Respaldo para instancias creadas por código; la vía canónica es FireHazard.tscn.
+		visual = MeshInstance3D.new()
+		visual.name = "FireVisual"
+		visual.position = Vector3(0.0, 0.05, 0.0)
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(visual)
+	var mesh := visual.mesh as CylinderMesh
+	if mesh == null:
+		mesh = CylinderMesh.new()
+		visual.mesh = mesh
 	mesh.top_radius = radius * 0.85
 	mesh.bottom_radius = radius
 	mesh.height = maxf(0.15, height * 0.08)
-	visual.mesh = mesh
-	visual.position = Vector3(0.0, 0.05, 0.0)
-	var material := StandardMaterial3D.new()
+	var material := visual.material_override as StandardMaterial3D
+	if material == null:
+		material = StandardMaterial3D.new()
+		visual.material_override = material
 	material.albedo_color = Color(hazard_color.r, hazard_color.g, hazard_color.b, 0.55)
 	material.emission_enabled = true
 	material.emission = hazard_color
@@ -85,6 +95,3 @@ func _create_visual() -> void:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	visual.material_override = material
-	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(visual)

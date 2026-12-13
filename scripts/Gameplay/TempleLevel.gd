@@ -194,13 +194,8 @@ func _spawn_ritual_boss() -> void:
 	else:
 		ritual_position = goal_position if goal_position != Vector3.ZERO else Vector3(0.0, 15.0, -22.0)
 		
-	var boss = CharacterBody3D.new()
+	var boss: CharacterBody3D = enemy_system.create_boss_actor(Color(0.2, 0.7, 0.95), 1.3, 3.2)
 	boss.name = "RitualBoss"
-	
-	# Inicializamos las físicas a cero antes de moverlo para evitar aceleraciones fantasma
-	if "velocity" in boss:
-		boss.velocity = Vector3.ZERO
-		
 	boss.position = ritual_position
 	boss.set_meta("alive", true)
 	boss.set_meta("health", 220.0)
@@ -213,7 +208,6 @@ func _spawn_ritual_boss() -> void:
 	boss.set_meta("defeated_by_player", false)
 	boss.set_meta("fell", false)
 
-	game_visuals.add_boss_model(boss, Color(0.2, 0.7, 0.95), 1.3, 3.2, true)
 	add_child(boss)
 	boss_enemy = boss
 	enemies.append(boss)

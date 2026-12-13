@@ -2,27 +2,15 @@ class_name GameVisuals
 extends RefCounted
 
 const ATTACK_COLOR: Color = Color(1.0, 0.18, 0.08)
-
-func add_boss_model(boss: CharacterBody3D, color: Color, radius: float, height: float, add_facing: bool = true) -> void:
-	var body_mesh = MeshInstance3D.new()
-	body_mesh.name = "BodyMesh"
-	var capsule = CapsuleMesh.new()
-	capsule.radius = radius
-	capsule.height = height
-	body_mesh.mesh = capsule
-	var body_material = StandardMaterial3D.new()
-	body_material.albedo_color = color
-	body_mesh.material_override = body_material
-	boss.add_child(body_mesh)
-	_add_capsule_collider(boss, radius, height)
-	if add_facing:
-		_add_facing_indicator(boss, color)
+const EquipmentVisualsScene = preload("res://scenes/Gameplay/Actors/EquipmentVisuals.tscn")
+const EquipmentPieceScene = preload("res://scenes/Gameplay/Actors/EquipmentPiece.tscn")
+const EquipmentAnchorScene = preload("res://scenes/Gameplay/Actors/EquipmentAnchor.tscn")
+const AttackColorCubeScene = preload("res://scenes/Gameplay/Actors/AttackColorCube.tscn")
 
 func update_player_equipment_visuals(character: CharacterBody3D, equipped: Dictionary) -> void:
 	var root = character.get_node_or_null("EquipmentVisuals") as Node3D
 	if root == null:
-		root = Node3D.new()
-		root.name = "EquipmentVisuals"
+		root = EquipmentVisualsScene.instantiate()
 		character.add_child(root)
 	else:
 		for child in root.get_children():
@@ -87,7 +75,7 @@ func update_player_equipment_visuals(character: CharacterBody3D, equipped: Dicti
 
 func _add_weapon_visual(root: Node3D, item: ItemInstance, side: float, visual_index: int) -> void:
 	var color := item.get_icon_color()
-	var anchor = Node3D.new()
+	var anchor = EquipmentAnchorScene.instantiate()
 	anchor.name = "EquippedWeapon_%d" % visual_index
 	anchor.position = Vector3(side * 0.52, -0.02, -0.08)
 	root.add_child(anchor)
@@ -122,7 +110,7 @@ func _add_consumable_visual(root: Node3D, item: ItemInstance, position: Vector3)
 		_add_equipment_mesh(root, "ScrollVisual", CylinderMesh.new(), Color(0.8, 0.68, 0.43), position, Vector3(0.15, 0.34, 0.15))
 
 func _add_equipment_mesh(root: Node3D, mesh_name: String, mesh_resource: PrimitiveMesh, color: Color, position: Vector3, mesh_scale: Vector3) -> void:
-	var mesh = MeshInstance3D.new()
+	var mesh = EquipmentPieceScene.instantiate()
 	mesh.name = mesh_name
 	mesh.mesh = mesh_resource
 	mesh.position = position
@@ -159,7 +147,8 @@ func update_combatant_attack_visual(character: CharacterBody3D) -> void:
 		var body_mesh = character.get_node_or_null("BodyMesh") as MeshInstance3D
 		if body_mesh != null and body_mesh.material_override is StandardMaterial3D:
 			base_color = (body_mesh.material_override as StandardMaterial3D).albedo_color
-		cube = _create_color_cube("AttackColorCube", base_color, Vector3(0.58, 0.0, -0.3))
+		cube = AttackColorCubeScene.instantiate()
+		cube.position = Vector3(0.58, 0.0, -0.3)
 		character.add_child(cube)
 		character.set_meta("attack_color_base", base_color)
 	var color = base_color
@@ -170,46 +159,6 @@ func update_combatant_attack_visual(character: CharacterBody3D) -> void:
 
 func set_enemy_color(enemy: CharacterBody3D, color: Color) -> void:
 	set_body_color(enemy, color)
-
-func _add_capsule_collider(character: CharacterBody3D, radius: float, height: float) -> void:
-	var collider = CollisionShape3D.new()
-	var capsule_shape = CapsuleShape3D.new()
-	capsule_shape.radius = radius
-	capsule_shape.height = height
-	collider.shape = capsule_shape
-	character.add_child(collider)
-
-func _add_facing_indicator(character: CharacterBody3D, color: Color) -> void:
-	var root = Node3D.new()
-	root.name = "FacingIndicator"
-	root.position = Vector3(0.0, 1.8, 0.0)
-	var shaft_mesh = MeshInstance3D.new()
-	var shaft = CylinderMesh.new()
-	shaft.top_radius = 0.04
-	shaft.bottom_radius = 0.04
-	shaft.height = 1.1
-	shaft_mesh.mesh = shaft
-	shaft_mesh.rotation_degrees.x = 90.0
-	_set_mesh_color(shaft_mesh, color, true)
-	root.add_child(shaft_mesh)
-	var tip_mesh = MeshInstance3D.new()
-	var tip = BoxMesh.new()
-	tip.size = Vector3(0.18, 0.18, 0.28)
-	tip_mesh.mesh = tip
-	tip_mesh.position = Vector3(0.0, 0.0, -0.8)
-	_set_mesh_color(tip_mesh, color, true)
-	root.add_child(tip_mesh)
-	character.add_child(root)
-
-func _create_color_cube(cube_name: String, color: Color, cube_position: Vector3) -> MeshInstance3D:
-	var cube = MeshInstance3D.new()
-	cube.name = cube_name
-	var box = BoxMesh.new()
-	box.size = Vector3(0.28, 0.28, 0.28)
-	cube.mesh = box
-	cube.position = cube_position
-	_set_mesh_color(cube, color, true)
-	return cube
 
 func _set_mesh_color(mesh: MeshInstance3D, color: Color, emissive: bool = false) -> void:
 	var material = mesh.material_override as StandardMaterial3D
