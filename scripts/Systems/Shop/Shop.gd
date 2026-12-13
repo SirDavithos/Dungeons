@@ -4,6 +4,7 @@ extends Control
 ## aquí solo se presenta y se ejecuta la compra. Las pestañas se derivan del
 ## tipo y del modo de ataque de la definición, no de una lista de ids.
 
+const ShopRowScene = preload("res://scenes/Gameplay/ShopRow.tscn")
 const STOCK_PATH := "res://resources/shop/bastion_stock.tres"
 const CATEGORY_ORDER: Array[String] = ["melee", "ranged", "shield", "armor", "consumable", "pouch", "accessory", "other"]
 const CATEGORY_LABEL_KEYS := {
@@ -157,39 +158,19 @@ func render_stock() -> void:
 		var definition := ItemCatalog.get_definition(item_id)
 		if definition == null:
 			continue
-		var row = VBoxContainer.new()
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_theme_constant_override("separation", 4)
-
-		var name_label = Label.new()
+		var row := ShopRowScene.instantiate() as VBoxContainer
+		var name_label := row.get_node("NameLabel") as Label
 		name_label.text = tr("UI_SHOP_ITEM_LINE") % [
 			definition.get_display_name(),
 			definition.price_gold,
 			definition.weight,
 		]
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		name_label.add_theme_font_size_override("font_size", 16)
-		row.add_child(name_label)
-
-		var desc_label = Label.new()
+		var desc_label := row.get_node("DescriptionLabel") as Label
 		desc_label.text = _get_item_description(definition)
-		desc_label.modulate = Color(0.8, 0.8, 0.8, 1.0)
-		desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		row.add_child(desc_label)
-
-		var action_row = HBoxContainer.new()
-		action_row.alignment = BoxContainer.ALIGNMENT_END
-		var buy_button = Button.new()
+		var buy_button := row.get_node("ActionRow/BuyButton") as Button
 		buy_button.text = tr("UI_BUY")
 		RpgScreenStyle.style_button(buy_button)
-		buy_button.custom_minimum_size = Vector2(92.0, 38.0)
 		buy_button.pressed.connect(func(): _on_buy(item_id))
-		action_row.add_child(buy_button)
-		row.add_child(action_row)
-		row.add_child(HSeparator.new())
-
 		stock_list.add_child(row)
 
 func _activate_managed_character() -> bool:

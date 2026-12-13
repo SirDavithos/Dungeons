@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[node name="ShopRow" type="VBoxContainer"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="NameLabel" type="Label" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="DescriptionLabel" type="Label" parent="."]
+modulate = Color(0.8, 0.8, 0.8, 1)
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+
+[node name="ActionRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+alignment = 2
+
+[node name="BuyButton" type="Button" parent="ActionRow"]
+custom_minimum_size = Vector2(92, 38)
+layout_mode = 2
+
+[node name="Separator" type="HSeparator" parent="."]
+layout_mode = 2

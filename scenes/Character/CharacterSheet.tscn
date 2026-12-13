@@ -230,6 +230,9 @@ text = "Atrás"
 unique_name_in_owner = true
 title = "Reiniciar talentos"
 
+[connection signal="talent_focused" from="Margin/VBox/Body/TalentsPanel/VBox/TalentScroll/TalentTreeView" to="." method="_on_talent_focused"]
+[connection signal="draft_changed" from="Margin/VBox/Body/TalentsPanel/VBox/TalentScroll/TalentTreeView" to="." method="_on_talent_draft_changed"]
+[connection signal="status_message" from="Margin/VBox/Body/TalentsPanel/VBox/TalentScroll/TalentTreeView" to="." method="_on_talent_status"]
 [connection signal="pressed" from="Margin/VBox/Body/TalentsPanel/VBox/Actions/RestoreButton" to="." method="_on_restore_pressed"]
 [connection signal="pressed" from="Margin/VBox/Body/TalentsPanel/VBox/Actions/ResetButton" to="." method="_on_reset_pressed"]
 [connection signal="pressed" from="Margin/VBox/Body/TalentsPanel/VBox/Actions/SaveButton" to="." method="_on_save_pressed"]
