@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "scenes/Character/CharacterSheet.tscn": {
-    "mtime": 1797027480.34404,
-    "seen": 1797031189.6892674,
-    "ast_hash": "459f560b92e69ab89625f235665a68c1",
+    "mtime": 1797122754.1571665,
+    "seen": 1797122857.4117658,
+    "ast_hash": "e8faab3a726dee180723ace011ab6446",
     "semantic_hash": ""
   },
   "scenes/Gameplay/BastionLevel.tscn": {
@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797031193.9601457,
-    "seen": 1797074116.4134474,
-    "ast_hash": "a15d65771bc35a141ae837b627dfe3a3",
+    "mtime": 1797074122.250341,
+    "seen": 1797122857.41194,
+    "ast_hash": "c9ad10172501b27d32b6d55989330727",
     "semantic_hash": ""
   },
   "README.md": {
@@ -468,9 +468,9 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_ROADMAP.md": {
-    "mtime": 1797074097.3600447,
-    "seen": 1797074116.4134529,
-    "ast_hash": "d95f54c65251e8cd58b4f1adee2a9b9a",
+    "mtime": 1797122834.6715817,
+    "seen": 1797122857.4119446,
+    "ast_hash": "6014653bd836edc8f70ee9e579a7d7e4",
     "semantic_hash": ""
   },
   "docs/LORE_IDEAS_SUELTAS.MD": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "docs/PROJECT_STRUCTURE.md": {
-    "mtime": 1797074078.6229699,
-    "seen": 1797074116.4134564,
-    "ast_hash": "4c25a1131e962ff273f91ade914e313c",
+    "mtime": 1797122828.7071073,
+    "seen": 1797122857.4119473,
+    "ast_hash": "2b1d08cbde295c835b833b56adc780de",
     "semantic_hash": ""
   },
   "extras/README.md": {
@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "scripts/Systems/Shop/Shop.gd": {
-    "mtime": 1797074011.267104,
-    "seen": 1797074116.4134293,
-    "ast_hash": "542e5a39b300edf97dd9725f319c3938",
+    "mtime": 1797122779.3439722,
+    "seen": 1797122857.4119263,
+    "ast_hash": "ddd99a6407d1d47f4ca9998b12b55739",
     "semantic_hash": ""
   },
   "scripts/Systems/Shop/ShopStock.gd": {
@@ -1635,6 +1635,12 @@
     "mtime": 1797030278.686417,
     "seen": 1797031189.689318,
     "ast_hash": "77cec531bb9f41e38be5d27900c0f711",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/ShopRow.tscn": {
+    "mtime": 1797122771.6514664,
+    "seen": 1797122857.4117935,
+    "ast_hash": "1177b7d83f8c20ef9e8f5154dc88fa0a",
     "semantic_hash": ""
   }
 }

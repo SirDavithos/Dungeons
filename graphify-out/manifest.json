@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Game.gd": {
-    "mtime": 1796956201.0433843,
-    "seen": 1797031189.6893911,
-    "ast_hash": "1989335b14b8a03817bfc774b6bf888b",
+    "mtime": 1797124434.3369176,
+    "seen": 1797124450.6141944,
+    "ast_hash": "17908b5291b09b90a591270d23d61e6f",
     "semantic_hash": ""
   },
   "scripts/Gameplay/GharokLevel.gd": {
@@ -276,15 +276,15 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/TempleLevel.gd": {
-    "mtime": 1794485775.890294,
-    "seen": 1794489180.4066422,
-    "ast_hash": "703adb262c58e18ed3b253016597b735",
+    "mtime": 1797123859.2058778,
+    "seen": 1797124450.6142151,
+    "ast_hash": "9d9ec373c5dead72c94d63c8feb4db6c",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Enemies/GameEnemySystem.gd": {
-    "mtime": 1795142386.0562663,
-    "seen": 1796956164.8320355,
-    "ast_hash": "49f8ae23581901a63ff0d5259a0e795b",
+    "mtime": 1797123561.0803175,
+    "seen": 1797124450.6141894,
+    "ast_hash": "dd704f5cd793567fa6155e372b9505e9",
     "semantic_hash": ""
   },
   "scripts/Gameplay/HUD/GameplayHUD.gd": {
@@ -312,9 +312,9 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Systems/GameVisuals.gd": {
-    "mtime": 1796956045.8938923,
-    "seen": 1796956164.8320866,
-    "ast_hash": "a022fc761658c85765c051a5286d5057",
+    "mtime": 1797123970.9109013,
+    "seen": 1797124450.6142106,
+    "ast_hash": "6e7b68fa0580c87474211fee358c220d",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Systems/GameWallOcclusion.gd": {
@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797074122.250341,
-    "seen": 1797122857.41194,
-    "ast_hash": "c9ad10172501b27d32b6d55989330727",
+    "mtime": 1797124023.2113242,
+    "seen": 1797124450.6142693,
+    "ast_hash": "98b26603490ed799ca73be774d068218",
     "semantic_hash": ""
   },
   "README.md": {
@@ -462,15 +462,15 @@
     "semantic_hash": ""
   },
   "docs/CONTENT_ARCHITECTURE.md": {
-    "mtime": 1795141217.0039217,
-    "seen": 1796956164.8322592,
-    "ast_hash": "4aa24f63e9caa418115e5785324321bb",
+    "mtime": 1797124094.3391602,
+    "seen": 1797124450.6142726,
+    "ast_hash": "1d05cf30a89e23ee7b818ecb2c52a54d",
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_ROADMAP.md": {
-    "mtime": 1797122834.6715817,
-    "seen": 1797122857.4119446,
-    "ast_hash": "6014653bd836edc8f70ee9e579a7d7e4",
+    "mtime": 1797124080.4333246,
+    "seen": 1797124450.6142738,
+    "ast_hash": "d6ad9d63056c39a986d6b6e61411a528",
     "semantic_hash": ""
   },
   "docs/LORE_IDEAS_SUELTAS.MD": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "docs/PROJECT_STRUCTURE.md": {
-    "mtime": 1797122828.7071073,
-    "seen": 1797122857.4119473,
-    "ast_hash": "2b1d08cbde295c835b833b56adc780de",
+    "mtime": 1797124085.3349106,
+    "seen": 1797124450.6142774,
+    "ast_hash": "464c8633a90d0ee6e00e6e26d6adf4af",
     "semantic_hash": ""
   },
   "extras/README.md": {
@@ -1284,9 +1284,9 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Systems/FireHazard.gd": {
-    "mtime": 1794485775.8791175,
-    "seen": 1794489180.4066317,
-    "ast_hash": "8a6bf05b716b412acae602ee3c5e6ee3",
+    "mtime": 1797124437.061119,
+    "seen": 1797124450.6142063,
+    "ast_hash": "438c5199aed99c24e3af961380d00460",
     "semantic_hash": ""
   },
   "scripts/UI/TalentTreeView.gd": {
@@ -1641,6 +1641,60 @@
     "mtime": 1797122771.6514664,
     "seen": 1797122857.4117935,
     "ast_hash": "1177b7d83f8c20ef9e8f5154dc88fa0a",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Actors/AttackColorCube.tscn": {
+    "mtime": 1797123950.6157744,
+    "seen": 1797124450.6140573,
+    "ast_hash": "7284e03ca685a98f7e54e925ad7cfb66",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Actors/EquipmentAnchor.tscn": {
+    "mtime": 1797123950.6157744,
+    "seen": 1797124450.6140604,
+    "ast_hash": "93b728c038cddc95e7485a5900a7688a",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Actors/EquipmentPiece.tscn": {
+    "mtime": 1797123950.6137786,
+    "seen": 1797124450.6140616,
+    "ast_hash": "19e1a0847b9af6c56a183a07cf766d0b",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Actors/EquipmentVisuals.tscn": {
+    "mtime": 1797123950.6157744,
+    "seen": 1797124450.6140628,
+    "ast_hash": "525669f0f2972331e55296888741f863",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Enemies/BossActor.tscn": {
+    "mtime": 1797123503.5831277,
+    "seen": 1797124450.6140702,
+    "ast_hash": "21453dc41c9c94fc7d4631a11a8655bc",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Enemies/EnemyActor.tscn": {
+    "mtime": 1797123484.7761545,
+    "seen": 1797124450.6140716,
+    "ast_hash": "761b52a80c4853c53a2e740806de33c5",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Enemies/EnemyQuadruped.tscn": {
+    "mtime": 1797123498.9152255,
+    "seen": 1797124450.6140745,
+    "ast_hash": "fc4e83fdc1b6ba581b89240b105d1a08",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/HUD/HitIndicator.tscn": {
+    "mtime": 1797123936.1126394,
+    "seen": 1797124450.6140866,
+    "ast_hash": "c6f1176a8d657c50df3614db1245912e",
+    "semantic_hash": ""
+  },
+  "scenes/Gameplay/Systems/FireHazard.tscn": {
+    "mtime": 1797123919.4971857,
+    "seen": 1797124450.6140976,
+    "ast_hash": "bdc11d42e91810b5e7b04014848c9855",
     "semantic_hash": ""
   }
 }
