@@ -30,8 +30,8 @@
     "semantic_hash": ""
   },
   "resources/ui/DungeonsTheme.tres": {
-    "mtime": 1794485775.7230363,
-    "seen": 1794489180.4065225,
+    "mtime": 1797265294.2783103,
+    "seen": 1797265947.4588108,
     "ast_hash": "039a6622ad2879bbec34d5698d27f06c",
     "semantic_hash": ""
   },
@@ -72,15 +72,15 @@
     "semantic_hash": ""
   },
   "scenes/Gameplay/BastionLevel.tscn": {
-    "mtime": 1794485775.7307425,
-    "seen": 1794489180.4065335,
-    "ast_hash": "0136f810dae493dbdcfa4837eebf2ae4",
+    "mtime": 1797265294.2422712,
+    "seen": 1797265947.458837,
+    "ast_hash": "ac3687c30165089e419a4e210a42b901",
     "semantic_hash": ""
   },
   "scenes/Gameplay/Game.tscn": {
-    "mtime": 1794485775.7311203,
-    "seen": 1794489180.4065344,
-    "ast_hash": "7668a18ae032e2fdf02e94c2aa3e8ead",
+    "mtime": 1797174753.416502,
+    "seen": 1797265947.4588456,
+    "ast_hash": "81ebeb50fca25806cc123562a52ff2d6",
     "semantic_hash": ""
   },
   "scenes/Gameplay/GharokLevel.tscn": {
@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Game.gd": {
-    "mtime": 1797124434.3369176,
-    "seen": 1797124450.6141944,
-    "ast_hash": "17908b5291b09b90a591270d23d61e6f",
+    "mtime": 1797266913.9104376,
+    "seen": 1797266946.5445313,
+    "ast_hash": "d7bd6a2dfce5176572724e6352a35680",
     "semantic_hash": ""
   },
   "scripts/Gameplay/GharokLevel.gd": {
@@ -294,15 +294,15 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Missions/MissionFlow.gd": {
-    "mtime": 1796954195.549211,
-    "seen": 1796956164.8320692,
-    "ast_hash": "85e27c17d3887a238cbd02928bffda64",
+    "mtime": 1797265616.8227768,
+    "seen": 1797265947.4589508,
+    "ast_hash": "15d776e364f43f04c1591a3da93803cf",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Systems/GameCamera.gd": {
-    "mtime": 1794485775.881281,
-    "seen": 1794489180.406633,
-    "ast_hash": "d4e0e921b9e3b8cc96792c3910f9ba65",
+    "mtime": 1797265840.9616444,
+    "seen": 1797265947.4589534,
+    "ast_hash": "795a24a6ee1c897987a9be58904c1ed6",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Systems/GameHealthOrbs.gd": {
@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797124023.2113242,
-    "seen": 1797124450.6142693,
-    "ast_hash": "98b26603490ed799ca73be774d068218",
+    "mtime": 1797124457.933587,
+    "seen": 1797265947.4590125,
+    "ast_hash": "eda00635285611cc8bcef4d906c5497d",
     "semantic_hash": ""
   },
   "README.md": {
@@ -462,15 +462,15 @@
     "semantic_hash": ""
   },
   "docs/CONTENT_ARCHITECTURE.md": {
-    "mtime": 1797124094.3391602,
-    "seen": 1797124450.6142726,
-    "ast_hash": "1d05cf30a89e23ee7b818ecb2c52a54d",
+    "mtime": 1797266917.4265907,
+    "seen": 1797266946.5446038,
+    "ast_hash": "4b5e5486d1708e9e81c7d6f6c6128117",
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_ROADMAP.md": {
-    "mtime": 1797124080.4333246,
-    "seen": 1797124450.6142738,
-    "ast_hash": "d6ad9d63056c39a986d6b6e61411a528",
+    "mtime": 1797266943.773483,
+    "seen": 1797266946.5446055,
+    "ast_hash": "f4e932b005bbdbee35866db8c1212bab",
     "semantic_hash": ""
   },
   "docs/LORE_IDEAS_SUELTAS.MD": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "docs/PROJECT_STRUCTURE.md": {
-    "mtime": 1797124085.3349106,
-    "seen": 1797124450.6142774,
-    "ast_hash": "464c8633a90d0ee6e00e6e26d6adf4af",
+    "mtime": 1797266880.7125719,
+    "seen": 1797266894.8104482,
+    "ast_hash": "4e008a778c26aca21138e0ca0b199bd3",
     "semantic_hash": ""
   },
   "extras/README.md": {
@@ -1695,6 +1695,24 @@
     "mtime": 1797123919.4971857,
     "seen": 1797124450.6140976,
     "ast_hash": "bdc11d42e91810b5e7b04014848c9855",
+    "semantic_hash": ""
+  },
+  "scripts/Gameplay/Combat/ActorEquipment.gd": {
+    "mtime": 1797265585.5824094,
+    "seen": 1797265947.4589186,
+    "ast_hash": "a6ac410fcfabe427f09467448e5627ca",
+    "semantic_hash": ""
+  },
+  "scripts/Gameplay/Combat/StatusEffects.gd": {
+    "mtime": 1797265576.7690473,
+    "seen": 1797265947.4589288,
+    "ast_hash": "ab13b7c9dbb8cc0350ebe5af5ea0a2a6",
+    "semantic_hash": ""
+  },
+  "scripts/Gameplay/Combat/ActorResources.gd": {
+    "mtime": 1797266756.532801,
+    "seen": 1797266894.8103435,
+    "ast_hash": "7bba89e014ebe858ea11b89cf9dc9b0a",
     "semantic_hash": ""
   }
 }

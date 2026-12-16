@@ -15,7 +15,6 @@ const GameVisualsScript = preload("res://scripts/Gameplay/Systems/GameVisuals.gd
 const DamageTypeCatalog = preload("res://scripts/Gameplay/Combat/DamageTypeCatalog.gd")
 const ActorCombatProfile = preload("res://scripts/Gameplay/Combat/ActorCombatProfile.gd")
 const DamageContext = preload("res://scripts/Gameplay/Combat/DamageContext.gd")
-const CurrencySystem = preload("res://scripts/Systems/CurrencySystem.gd")
 const DamageResolver = preload("res://scripts/Gameplay/Combat/DamageResolver.gd")
 const ProjectileScene = preload("res://scenes/Gameplay/Combat/Projectile.tscn")
 const DamageResult = preload("res://scripts/Gameplay/Combat/DamageResult.gd")
@@ -25,7 +24,6 @@ const NoiseSystemScript = preload("res://scripts/Gameplay/Systems/NoiseSystem.gd
 @onready var camera_3d: Camera3D = $Camera3D
 
 const MISSION_KILL_TARGET: int = 10
-const CAMERA_OFFSET: Vector3 = Vector3(2.6, 6.0, 2.6)
 const TOTAL_WAVES: int = 3
 const FIRST_WAVE_SIZE: int = 6
 const CHARACTER_MOVE_SPEED: float = 5.5
@@ -45,20 +43,9 @@ const PARTY_MEMBER_MAX_FALLS: int = 3
 const PARTY_MEMBER_BLEED_HEALTH: float = 240.0
 const PARTY_MEMBER_BLEED_PER_SECOND: float = 2.0
 const VOID_FALL_THRESHOLD: float = -10.0
-# La cámara de muerte sube y se aleja en un segundo; después sigue al aliado
-# espectado con ese mismo encuadre amplio.
-const DEATH_CAM_OFFSET: Vector3 = Vector3(5.0, 12.0, 5.0)
-const DEATH_CAM_RISE_TIME: float = 1.0
-# Valores provisionales de recuperación de recurso: la regeneración espera un
-# margen tras gastar y se detiene al llenar la barra. Ajustar con pruebas.
-const RESOURCE_REGEN_DELAY: float = 2.0
-const MANA_REGEN_PER_SECOND: float = 10.0
-const ENERGY_REGEN_PER_SECOND: float = 10.0
 const DEFAULT_BLOCK_COST_FACTOR: float = 0.8
 const NO_SHIELD_BLOCK_COST_FACTOR: float = 0.5
 const GUARD_BREAK_DURATION: float = 0.0
-const ON_FIRE_TICK_INTERVAL: float = 1.0
-const ON_FIRE_LINGER_DURATION: float = 4.0
 # Ruido provisional: el peso de la armadura separa a un pícaro de un caballero.
 # Los valores se ajustan con pruebas y el módulo admitirá más fuentes.
 const NOISE_EMIT_INTERVAL: float = 0.25
@@ -132,7 +119,6 @@ var enemy_stagger_timer: float = 0.0
 var player_blocking: bool = false
 var player_guard_broken: bool = false
 var player_block_cost_factor: float = NO_SHIELD_BLOCK_COST_FACTOR
-var _active_statuses: Dictionary = {}
 var victory: bool = false
 var defeat: bool = false
 # Refugio: aliados vivos que aún no han entrado en la salida. Lo rellena el
@@ -161,6 +147,9 @@ var noise_system
 var noise_emit_timer: float = 0.0
 var mission_flow
 var game_visuals = GameVisualsScript.new()
+var status_effects: StatusEffects = StatusEffects.new()
+var equipment: ActorEquipment = ActorEquipment.new()
+var actor_resources: ActorResources = ActorResources.new()
 
 var objective_label: Label
 var status_label: Label
@@ -187,10 +176,6 @@ var temporary_power_bonus: float = 0.0
 var temporary_speed_bonus: float = 0.0
 var temporary_buff_time: float = 0.0
 var game_camera: GameCamera = GameCamera.new()
-var death_cam_active: bool = false
-var death_cam_timer: float = 0.0
-var death_cam_origin: Vector3 = Vector3.ZERO
-var death_cam_target: CharacterBody3D
 var wall_occlusion: GameWallOcclusion = GameWallOcclusion.new()
 var health_orb_system: GameHealthOrbs = GameHealthOrbs.new()
 var inventory_overlay: CanvasLayer
@@ -220,6 +205,9 @@ func _ready() -> void:
 	mission_total_waves = 4 if current_mission_id == "temple" else TOTAL_WAVES
 	mission_flow = MissionFlowScript.new()
 	mission_flow.setup(self)
+	status_effects.setup(self)
+	equipment.setup(self, NO_SHIELD_BLOCK_COST_FACTOR)
+	actor_resources.setup(self)
 	_apply_selected_character_stats()
 	var inventory_controller = get_node_or_null("/root/InventoryController")
 	if game_state != null:
@@ -252,8 +240,6 @@ func _ready() -> void:
 	_create_hud()
 	_update_hud()
 	world_label.text = "%s - %s" % [_localized_mission_title(), tr("UI_WAVE_NUMBER") % 1]
-	camera_3d.position = player.position + CAMERA_OFFSET
-	camera_3d.look_at(player.position + Vector3(0.0, 1.0, 0.0), Vector3.UP)
 
 func _play_level_music(path: String) -> void:
 	var audio_manager = get_node_or_null("/root/AudioManager")
@@ -318,10 +304,10 @@ func _process(delta: float) -> void:
 
 	_update_network_player_sync(delta)
 	_update_network_inventory_sync(delta)
-	_update_temporary_buffs(delta)
+	status_effects.update_temporary_buffs(delta)
 	if _simulates_enemies():
-		_update_player_resources(delta)
-	_update_all_status_effects(delta)
+		actor_resources.update_player(delta)
+	status_effects.update_all(delta)
 	player_attack_cooldown = max(0.0, player_attack_cooldown - delta)
 	player_push_cooldown = maxf(0.0, player_push_cooldown - delta)
 	player_parry_timer = max(0.0, player_parry_timer - delta)
@@ -331,7 +317,7 @@ func _process(delta: float) -> void:
 			var ally_cooldown = float(ally.get_meta("attack_cooldown", 0.0))
 			ally.set_meta("attack_cooldown", max(0.0, ally_cooldown - delta))
 			if _simulates_enemies() and not ally.get_meta("bot_replica", false):
-				_update_actor_resources(ally, delta)
+				actor_resources.update_actor(ally, delta)
 			if ally.has_meta("blocking"):
 				ally.set_meta("blocking", bool(ally.get_meta("blocking", false)))
 			var parry_timer := maxf(0.0, float(ally.get_meta("parry_timer", 0.0)) - delta)
@@ -341,7 +327,7 @@ func _process(delta: float) -> void:
 		_update_party_bleed(delta)
 	_update_party_safe_positions()
 	if _simulates_enemies() and current_mission_id == "gharok":
-		_update_gharok_objective()
+		mission_flow.update_objective()
 	_handle_fallen_entities()
 	_handle_health_orbs()
 	
@@ -358,14 +344,14 @@ func _process(delta: float) -> void:
 				current_wave += 1
 				_start_wave()
 		_update_wall_occlusion()
-		_follow_camera()
+		game_camera.follow(player, delta)
 		_update_hud()
 		return
 
 	if not victory and not defeat:
 		_handle_player_input(delta)
-		if death_cam_active:
-			_handle_death_cam_input()
+		if game_camera.death_cam_active:
+			game_camera.handle_death_cam_input()
 		if _simulates_enemies():
 			_handle_allied_ai(delta)
 		_update_player_visual_state()
@@ -376,130 +362,8 @@ func _process(delta: float) -> void:
 	else:
 		_update_player_visual_state()
 	_update_wall_occlusion()
-	_follow_camera()
+	game_camera.follow(player, delta)
 	_update_hud()
-
-func _update_player_resources(delta: float) -> void:
-	if player == null or not is_instance_valid(player):
-		return
-	if player.get_meta("downed", false) or player.get_meta("dead", false):
-		return
-	player_mana_regen_delay = maxf(0.0, player_mana_regen_delay - delta)
-	player_energy_regen_delay = maxf(0.0, player_energy_regen_delay - delta)
-	if player_mana_regen_delay <= 0.0 and player_mana < player_max_mana:
-		player_mana = minf(player_max_mana, player_mana + MANA_REGEN_PER_SECOND * delta)
-	if player_energy_regen_delay <= 0.0 and player_energy < player_max_energy:
-		player_energy = minf(player_max_energy, player_energy + ENERGY_REGEN_PER_SECOND * delta)
-		if player_guard_broken and player_energy >= player_max_energy - 0.001:
-			player_guard_broken = false
-			player_energy = player_max_energy
-	if player_guard_broken and player_energy < 0.0:
-		player_energy = 0.0
-
-func _update_actor_resources(actor: CharacterBody3D, delta: float) -> void:
-	if actor == null or not is_instance_valid(actor):
-		return
-	if actor.get_meta("downed", false) or actor.get_meta("dead", false):
-		return
-	var mana_delay := maxf(0.0, float(actor.get_meta("mana_regen_delay", 0.0)) - delta)
-	actor.set_meta("mana_regen_delay", mana_delay)
-	var mana := float(actor.get_meta("mana", 0.0))
-	var max_mana := float(actor.get_meta("max_mana", 0.0))
-	if mana_delay <= 0.0 and mana < max_mana:
-		actor.set_meta("mana", minf(max_mana, mana + MANA_REGEN_PER_SECOND * delta))
-	var buff_time := maxf(0.0, float(actor.get_meta("temporary_buff_time", 0.0)) - delta)
-	actor.set_meta("temporary_buff_time", buff_time)
-	if buff_time <= 0.0:
-		actor.set_meta("temporary_power_bonus", 0.0)
-		actor.set_meta("temporary_speed_bonus", 0.0)
-	var energy_delay := maxf(0.0, float(actor.get_meta("energy_regen_delay", 0.0)) - delta)
-	actor.set_meta("energy_regen_delay", energy_delay)
-	var energy := float(actor.get_meta("energy", 0.0))
-	var max_energy := float(actor.get_meta("max_energy", 0.0))
-	if energy_delay <= 0.0 and energy < max_energy:
-		energy = minf(max_energy, energy + ENERGY_REGEN_PER_SECOND * delta)
-		actor.set_meta("energy", energy)
-		if bool(actor.get_meta("guard_broken", false)) and energy >= max_energy - 0.001:
-			actor.set_meta("guard_broken", false)
-			actor.set_meta("energy", max_energy)
-
-func _notify_actor_resource_spent(actor: CharacterBody3D, resource_kind: String) -> void:
-	if actor == null or not is_instance_valid(actor):
-		return
-	if actor == player:
-		if resource_kind == "mana":
-			player_mana_regen_delay = RESOURCE_REGEN_DELAY
-		elif resource_kind == "energy":
-			player_energy_regen_delay = RESOURCE_REGEN_DELAY
-		return
-	actor.set_meta("%s_regen_delay" % resource_kind, RESOURCE_REGEN_DELAY)
-
-func _follow_camera() -> void:
-	if not death_cam_active:
-		game_camera.follow(player)
-		return
-	if not _can_spectate(death_cam_target):
-		death_cam_target = _nearest_spectate_target(death_cam_origin)
-	death_cam_timer = minf(death_cam_timer + get_process_delta_time(), DEATH_CAM_RISE_TIME)
-	var focus := death_cam_origin
-	if death_cam_timer >= DEATH_CAM_RISE_TIME and death_cam_target != null:
-		focus = death_cam_target.position
-	var blend := smoothstep(0.0, 1.0, death_cam_timer / DEATH_CAM_RISE_TIME)
-	game_camera.frame_at(focus, CAMERA_OFFSET.lerp(DEATH_CAM_OFFSET, blend))
-
-## Al morir el jugador local, la cámara se aleja desde arriba sobre el cuerpo y
-## queda libre para espectar aliados vivos. En solo la derrota llega a la vez.
-func _start_death_camera(origin: Vector3) -> void:
-	death_cam_active = true
-	death_cam_timer = 0.0
-	death_cam_origin = origin
-	death_cam_target = _nearest_spectate_target(origin)
-
-func _handle_death_cam_input() -> void:
-	if _is_dev_console_open():
-		return
-	if Input.is_action_just_pressed("attack_primary"):
-		_cycle_spectate_target(1)
-	elif Input.is_action_just_pressed("defend_parry"):
-		_cycle_spectate_target(-1)
-
-func _can_spectate(actor: CharacterBody3D) -> bool:
-	return (
-		actor != null
-		and is_instance_valid(actor)
-		and actor.is_inside_tree()
-		and actor.get_meta("alive", false)
-		and not actor.get_meta("downed", false)
-		and not actor.get_meta("dead", false)
-	)
-
-func _nearest_spectate_target(origin: Vector3) -> CharacterBody3D:
-	var nearest: CharacterBody3D
-	var nearest_distance := INF
-	for ally in allied_bots:
-		if not _can_spectate(ally):
-			continue
-		var distance := ally.position.distance_to(origin)
-		if distance < nearest_distance:
-			nearest_distance = distance
-			nearest = ally
-	return nearest
-
-## Clic izquierdo avanza y clic derecho retrocede en la lista de aliados vivos.
-func _cycle_spectate_target(direction: int) -> void:
-	var previous := death_cam_target
-	var candidates: Array[CharacterBody3D] = []
-	for ally in allied_bots:
-		if _can_spectate(ally):
-			candidates.append(ally)
-	if candidates.is_empty():
-		death_cam_target = null
-		return
-	var current_index := candidates.find(previous)
-	if current_index < 0:
-		death_cam_target = candidates[0]
-		return
-	death_cam_target = candidates[posmod(current_index + direction, candidates.size())]
 
 func _get_selected_character_data() -> Dictionary:
 	if not is_inside_tree():
@@ -543,7 +407,7 @@ func _apply_selected_character_stats() -> void:
 	player_attack_power = power_value * 0.2
 	player_move_speed = CHARACTER_MOVE_SPEED * (1.0 + float(player_talent_bonuses.get("move_speed_pct", 0.0)) / 100.0)
 	player_guard_broken = false
-	_update_player_block_cost_factor()
+	equipment.update_player_block_cost_factor()
 
 func _get_total_waves_for_mission() -> int:
 	if current_mission_id == "temple":
@@ -606,7 +470,7 @@ func _handle_player_input(delta: float) -> void:
 	if Input.is_action_just_pressed("jump") and player.is_on_floor():
 		player.velocity.y = CHARACTER_JUMP_SPEED
 
-	_update_player_block_cost_factor()
+	equipment.update_player_block_cost_factor()
 	var block_pressed = Input.is_action_pressed("defend_parry") and not victory and not defeat and not player_guard_broken
 	if player_parry_timer > 0.0:
 		player_blocking = false
@@ -857,14 +721,6 @@ func _set_action_progress(action_key: String, progress: float, format_args: Arra
 func _clear_action_progress() -> void:
 	if gameplay_hud != null:
 		gameplay_hud.clear_action_progress()
-
-func _update_temporary_buffs(delta: float) -> void:
-	if temporary_buff_time <= 0.0:
-		return
-	temporary_buff_time = max(0.0, temporary_buff_time - delta)
-	if temporary_buff_time <= 0.0:
-		temporary_power_bonus = 0.0
-		temporary_speed_bonus = 0.0
 
 func _consume_quick_item(item: ItemInstance) -> void:
 	if _is_network_game() and not _is_network_server():
@@ -1208,7 +1064,7 @@ func _perform_push() -> void:
 		status_label.text = tr("UI_GUARD_BROKEN")
 		return
 	var weapon := _get_active_weapon()
-	var shield := _get_equipped_shield()
+	var shield := equipment.get_equipped_shield()
 	var settings := _push_settings(weapon, shield)
 	var aim_direction := _get_mouse_world_direction()
 	if aim_direction.length_squared() < 0.0001:
@@ -1290,8 +1146,8 @@ func _perform_attack() -> void:
 			active_weapon.consume_ammo()
 		if mana_cost > 0.0:
 			player_mana = maxf(0.0, player_mana - mana_cost)
-			_notify_actor_resource_spent(player, "mana")
-		_degrade_item(active_weapon)
+			actor_resources.notify_spent(player, "mana")
+		equipment.degrade_item(active_weapon)
 	var attack_color: Color = active_weapon.get_icon_color() if is_ranged else Color.WHITE
 	var weapon_type_id := active_weapon.get_damage_type_id()
 	if is_magic_ranged:
@@ -1468,7 +1324,7 @@ func _kill_enemy(target: CharacterBody3D, defeated_by_player: bool) -> void:
 	if boss_enemy == target:
 		# El jefe queda derrotado de forma permanente, incluso si luego
 		# su cuerpo cae al vacío o lo remata un aliado.
-		_mark_boss_defeated(target)
+		mission_flow.mark_boss_defeated(target)
 	for index in range(dropped_items.size()):
 		_spawn_ground_weapon(corpse_position, dropped_items[index], index)
 	if not corpse_items.is_empty():
@@ -1716,7 +1572,7 @@ func _request_loot_swap(loot_id: int, item_id: String, slot_name: String) -> voi
 	if not _swap_loot_into_slot(container, system, item_id, slot_name):
 		_loot_swap_failed.rpc_id(sender_id, "UI_LOOT_SWAP_FAILED")
 		return
-	_update_remote_actor_equipment(sender_actor)
+	equipment.update_remote_actor_equipment(sender_actor)
 	_send_authoritative_inventory(sender_id)
 
 @rpc("authority", "call_remote", "reliable")
@@ -1851,7 +1707,7 @@ func _request_ground_weapon_swap(loot_id: int, set_group: String) -> void:
 	if not _swap_ground_weapon(ground, system, set_group):
 		_loot_swap_failed.rpc_id(sender_id, "UI_WEAPON_SWAP_FAILED")
 		return
-	_update_remote_actor_equipment(sender_actor)
+	equipment.update_remote_actor_equipment(sender_actor)
 	_send_authoritative_inventory(sender_id)
 
 func _get_active_weapon() -> ItemInstance:
@@ -1868,24 +1724,6 @@ func _get_inventory_weapon(system: InventorySystem, slot_group: String) -> ItemI
 	if slot_name.is_empty():
 		return null
 	return system.equipped.get(slot_name) as ItemInstance
-
-func _degrade_equipped_armor() -> void:
-	if not is_inside_tree():
-		return
-	var controller = get_node_or_null("/root/InventoryController")
-	if controller == null:
-		return
-	var degraded_items: Array[ItemInstance] = []
-	for entry in controller.get_inventory_system().equipped.values():
-		var item := entry as ItemInstance
-		if item != null and item.get_item_type() in ["armor", "shield"] and not degraded_items.has(item):
-			_degrade_item(item)
-			degraded_items.append(item)
-
-func _degrade_item(item: ItemInstance) -> void:
-	if item == null:
-		return
-	item.degrade()
 
 
 func _start_parry() -> void:
@@ -1995,7 +1833,7 @@ func _emit_actor_noise(actor: CharacterBody3D) -> void:
 	noise_system.emit(actor.global_position, radius, actor)
 
 func _actor_armor_weight(actor: CharacterBody3D) -> float:
-	var equipped := _get_bot_equipped_dict(actor) if actor != player else _get_player_equipped_dict()
+	var equipped := equipment.get_bot_equipped_dict(actor) if actor != player else equipment.get_player_equipped_dict()
 	var total := 0.0
 	for item in equipped.values():
 		if item is ItemInstance and item.get_item_type() == ItemDefinition.TYPE_ARMOR:
@@ -2049,7 +1887,7 @@ func _enemy_attack(enemy: CharacterBody3D, target: CharacterBody3D = null) -> vo
 				if status_label != null:
 					status_label.text = tr("UI_GHAROK_SLAM_ATTACK")
 			incoming_damage_to_player *= 1.4
-		_degrade_equipped_armor()
+		equipment.degrade_equipped_armor()
 		_apply_enemy_damage_to_player(enemy, player, incoming_damage_to_player, attack_direction)
 		return
 
@@ -2193,7 +2031,7 @@ func _down_party_member(member: CharacterBody3D) -> void:
 	status_label.text = tr("UI_ALLY_DOWNED_HOLD_INTERACT") % str(member.get_meta("display_name", member.name))
 	_update_ally_health_bar(member)
 	if _simulates_enemies() and _is_party_wiped():
-		_end_mission_in_defeat()
+		mission_flow.end_mission_in_defeat()
 
 ## Muerte definitiva: la usan la tercera caída y el sangrado agotado.
 func _kill_party_member(member: CharacterBody3D) -> void:
@@ -2203,7 +2041,7 @@ func _kill_party_member(member: CharacterBody3D) -> void:
 	if pouncer != null and is_instance_valid(pouncer) and enemy_system != null:
 		enemy_system.interrupt_pounce(pouncer)
 	if member == player:
-		_start_death_camera(member.position)
+		game_camera.start_death_camera(member.position)
 	member.set_meta("downed", false)
 	member.set_meta("critical", false)
 	member.set_meta("alive", false)
@@ -2214,7 +2052,7 @@ func _kill_party_member(member: CharacterBody3D) -> void:
 	if collider != null:
 		collider.set_deferred("disabled", true)
 	if _simulates_enemies() and _is_party_wiped():
-		_end_mission_in_defeat()
+		mission_flow.end_mission_in_defeat()
 
 ## El sangrado lleva su propia cuenta porque `health` está a 0 en el suelo.
 func _update_party_bleed(delta: float) -> void:
@@ -2263,112 +2101,9 @@ func _is_party_wiped() -> bool:
 				return false
 	return true
 
-func _end_mission_in_defeat() -> void:
-	if defeat:
-		return
-	defeat = true
-	world_label.text = tr("UI_MISSION_FAILED")
-	status_label.text = tr("UI_DEFEAT")
-	_result_message("Misión fallida")
-
+## Envoltorio: `GharokLevel` sobreescribe esta función y llama a `super`.
 func _check_mission_end() -> void:
-	if victory or defeat or wave_transition_active:
-		return
-		
-	# Regla exclusiva para las Minas de Gharok
-	if current_mission_id == "gharok":
-		var boss_down := boss_defeated
-		if not boss_down and boss_enemy != null and is_instance_valid(boss_enemy):
-			boss_down = (
-				not boss_enemy.get_meta("alive", false)
-				and (boss_enemy.get_meta("defeated_by_player", false) or boss_enemy.get_meta("fell", false))
-			)
-		if goal_reached and boss_down:
-			victory = true
-			world_label.text = tr("UI_MISSION_COMPLETED")
-			status_label.text = tr("UI_MISSION_COMPLETED")
-			_result_message("Misión completada")
-		return
-
-	# Regla para la Pirámide del Ritual en su oleada final (Jefe)
-	if current_mission_id == "temple" and current_wave >= _get_total_waves_for_mission():
-		if boss_enemy != null and is_instance_valid(boss_enemy):
-			if not boss_enemy.get_meta("alive", false) or boss_enemy.position.y < -10.0:
-				victory = true
-				world_label.text = tr("UI_MISSION_COMPLETED")
-				status_label.text = tr("UI_MISSION_COMPLETED")
-				_result_message("Misión completada")
-			return
-		return
-		
-	# --- SISTEMA ESTÁNDAR DE OLEADAS ---
-	
-	# NUEVA PROTECCIÓN: Si estamos en el templo pero el ritual NO ha iniciado,
-	# bloqueamos el avance automático de oleadas de la clase base.
-	if current_mission_id == "temple" and has_method("get") and not get("temple_ritual_started"):
-		return
-
-	var alive_enemies = 0
-	for enemy in enemies:
-		if enemy != null and is_instance_valid(enemy) and enemy.get_meta("alive", false):
-			alive_enemies += 1
-			
-	if alive_enemies == 0 and wave_kills >= wave_total:
-		if current_wave >= _get_total_waves_for_mission():
-			if current_mission_id != "temple":
-				victory = true
-				world_label.text = tr("UI_MISSION_COMPLETED")
-				status_label.text = tr("UI_MISSION_COMPLETED")
-				_result_message("Misión completada")
-			return
-			
-		wave_transition_active = true
-		wave_transition_timer = 2.2
-		world_label.text = tr("UI_WAVE_COMPLETED") % current_wave
-		status_label.text = tr("UI_PREPARING_NEXT_WAVE")
-		return
-
-func _update_gharok_objective() -> void:
-	if victory or defeat or boss_defeated:
-		return
-	if mission_flow != null:
-		mission_flow.update_objective()
-		if player != null and not bool(get("goal_reached")):
-			return
-		if bool(get("goal_reached")) and get("boss_enemy") == null:
-			_spawn_final_boss()
-		return
-	if player == null:
-		return
-	if not goal_reached and player.global_position.distance_to(goal_position) < 3.8:
-		goal_reached = true
-		status_label.text = tr("UI_GHAROK_FINAL_ROOM_BOSS")
-		_spawn_final_boss()
-		return
-	if not goal_reached:
-		status_label.text = tr("UI_GHAROK_CORRIDOR_STATUS")
-		world_label.text = "%s - %s" % [_localized_mission_title(), tr("UI_GHAROK_ACCESS_CORRIDOR")]
-
-func _spawn_final_boss() -> void:
-	if boss_defeated:
-		return
-	if enemy_system != null:
-		enemy_system.spawn_final_boss()
-
-# Marca al jefe como derrotado de forma persistente. Así no se vuelve a invocar
-# aunque su nodo se oculte, caiga al vacío o lo mate un aliado.
-func _mark_boss_defeated(boss: CharacterBody3D) -> void:
-	if boss == null or not is_instance_valid(boss):
-		return
-	if not boss.get_meta("boss", false):
-		return
-	boss_enemy = boss
-	boss_defeated = true
-	boss_spawner_active = true
-	boss.set_meta("alive", false)
-	boss.set_meta("defeated_by_player", true)
-	boss.visible = false
-	_check_mission_end()
+	mission_flow.check_mission_end()
 
 func _get_enemy_spawn_position(index: int) -> Vector3:
 	return enemy_system.get_enemy_spawn_position(index) if enemy_system != null else Vector3.ZERO
@@ -2422,7 +2157,7 @@ func debug_kill_all_enemies() -> int:
 		wave_kills += 1
 		killed += 1
 		if boss_enemy == enemy:
-			_mark_boss_defeated(enemy)
+			mission_flow.mark_boss_defeated(enemy)
 	_update_hud()
 	return killed
 
@@ -2844,7 +2579,7 @@ func _spawn_remote_player(peer_id: int, player_info: Dictionary, character_data:
 		var saved_inventory: InventorySystem = room_manager.get_authoritative_inventory(peer_id)
 		if saved_inventory != null:
 			remote_inventories[peer_id] = saved_inventory
-	_update_remote_actor_equipment(remote_actor)
+	equipment.update_remote_actor_equipment(remote_actor)
 
 # --- Estado autoritativo de la party (anfitrión -> clientes) -----------------
 #
@@ -3149,8 +2884,8 @@ func _apply_party_member_state(member: CharacterBody3D, health: float, max_healt
 			member.velocity = Vector3.ZERO
 			if body_mesh != null:
 				body_mesh.visible = false
-			if not death_cam_active:
-				_start_death_camera(member.position)
+			if not game_camera.death_cam_active:
+				game_camera.start_death_camera(member.position)
 		else:
 			member.visible = false
 			member.position.y = -100.0
@@ -3423,7 +3158,7 @@ func _accept_remote_inventory_snapshot(peer_id: int, save_data: Dictionary, init
 	remote_inventories[peer_id] = candidate
 	var actor := remote_players.get(peer_id) as CharacterBody3D
 	if actor != null and is_instance_valid(actor):
-		_update_remote_actor_equipment(actor)
+		equipment.update_remote_actor_equipment(actor)
 	_send_inventory_sync_ack(peer_id, true, "")
 	_send_authoritative_inventory(peer_id)
 
@@ -3871,8 +3606,8 @@ func _resolve_remote_player_attack(sender: CharacterBody3D, aim_direction: Vecto
 		weapon.consume_ammo()
 	if mana_cost > 0.0:
 		sender.set_meta("mana", maxf(0.0, mana - mana_cost))
-		_notify_actor_resource_spent(sender, "mana")
-	_degrade_item(weapon)
+		actor_resources.notify_spent(sender, "mana")
+	equipment.degrade_item(weapon)
 	sender.set_meta("attack_cooldown", 0.45 / maxf(0.25, weapon.get_attack_speed()))
 	if is_ranged:
 		var endpoint := sender.global_position + attack_direction * attack_range
@@ -4030,7 +3765,7 @@ func _use_quick_inventory_item(index: int) -> void:
 		_request_consumable_use.rpc_id(1, item.definition_id)
 		quick_inventory_message.text = tr("UI_CONSUMABLE_USE_REQUESTED")
 		return
-	if _apply_consumable_effect(item):
+	if actor_resources.apply_consumable_effect(item):
 		_consume_quick_item(item)
 		quick_inventory_message.text = tr("UI_QUICK_ITEM_USED") % _localized_item_name(item)
 	else:
@@ -4038,33 +3773,6 @@ func _use_quick_inventory_item(index: int) -> void:
 
 func _localized_item_name(item: ItemInstance) -> String:
 	return item.get_display_name()
-
-func _apply_consumable_effect(item: ItemInstance) -> bool:
-	if player.get_meta("downed", false) or player.get_meta("dead", false):
-		return false
-	var effect := item.get_effect()
-	if effect == null:
-		return false
-	var applied := false
-	if effect.heal > 0.0 and player_health < player_max_health:
-		_heal_party_member(player, effect.heal)
-		applied = true
-	if effect.mana > 0.0 and player_resource_kind == "mana" and player_mana < player_max_mana:
-		player_mana = minf(player_max_mana, player_mana + effect.mana)
-		applied = true
-	if effect.energy > 0.0 and player_resource_kind == "energy" and player_energy < player_max_energy:
-		player_energy = minf(player_max_energy, player_energy + effect.energy)
-		applied = true
-	if effect.power > 0.0 or effect.agility > 0.0:
-		temporary_power_bonus = effect.power
-		temporary_speed_bonus = effect.agility * 0.15
-		temporary_buff_time = effect.duration
-		status_label.text = tr("UI_TEMPORARY_EFFECT_ACTIVE") % [
-			_localized_item_name(item),
-			temporary_buff_time,
-		]
-		applied = true
-	return applied
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_consumable_use(definition_id: String) -> void:
@@ -4081,43 +3789,13 @@ func _request_consumable_use(definition_id: String) -> void:
 		if item != null and item.definition_id == definition_id and item.get_item_type() in ["potion", "scroll"]:
 			consumable = item
 			break
-	if consumable == null or not _apply_remote_consumable_effect(actor, consumable):
+	if consumable == null or not actor_resources.apply_remote_consumable_effect(actor, consumable):
 		return
 	if not system.consume_pouch_item(consumable):
 		push_error("Validated remote consumable was no longer present in its pouch.")
 		return
 	_send_authoritative_inventory(peer_id)
 	_send_party_state()
-
-func _apply_remote_consumable_effect(actor: CharacterBody3D, item: ItemInstance) -> bool:
-	var effect := item.get_effect()
-	if effect == null or actor.get_meta("downed", false) or actor.get_meta("dead", false):
-		return false
-	var applied := false
-	var health := float(actor.get_meta("health", 0.0))
-	var max_health := float(actor.get_meta("max_health", 0.0))
-	if effect.heal > 0.0 and health < max_health:
-		_apply_party_member_heal(actor, effect.heal)
-		applied = true
-	var resource_kind := str(actor.get_meta("resource_kind", "energy"))
-	if effect.mana > 0.0 and resource_kind == "mana":
-		var mana := float(actor.get_meta("mana", 0.0))
-		var max_mana := float(actor.get_meta("max_mana", 0.0))
-		if mana < max_mana:
-			actor.set_meta("mana", minf(max_mana, mana + effect.mana))
-			applied = true
-	if effect.energy > 0.0 and resource_kind == "energy":
-		var energy := float(actor.get_meta("energy", 0.0))
-		var max_energy := float(actor.get_meta("max_energy", 0.0))
-		if energy < max_energy:
-			actor.set_meta("energy", minf(max_energy, energy + effect.energy))
-			applied = true
-	if effect.power > 0.0 or effect.agility > 0.0:
-		actor.set_meta("temporary_power_bonus", effect.power)
-		actor.set_meta("temporary_speed_bonus", effect.agility * 0.15)
-		actor.set_meta("temporary_buff_time", effect.duration)
-		applied = true
-	return applied
 
 func _on_return_to_lobby() -> void:
 	if _is_network_game() and not _is_network_server():
@@ -4206,7 +3884,7 @@ func _handle_fallen_entities() -> void:
 			# El jefe caído al vacío cuenta como derrotado, pero conservamos la
 			# referencia para que no se vuelva a invocar en el siguiente frame.
 			if boss_enemy == enemy and not boss_defeated:
-				_mark_boss_defeated(enemy)
+				mission_flow.mark_boss_defeated(enemy)
 
 func _update_party_safe_positions() -> void:
 	if player != null and is_instance_valid(player):
@@ -4256,178 +3934,17 @@ func _update_hud() -> void:
 
 
 func _result_message(result: String) -> void:
-	if gameplay_hud != null:
-		gameplay_hud.show_result(result)
-	if victory:
-		_grant_campaign_reward()
-
-## Solo paga cuando la victoria cierra la campaña habiendo jugado todas sus
-## misiones en orden. Repetir niveles sueltos no completa el contador.
-func _grant_campaign_reward() -> void:
-	var game_state = get_node_or_null("/root/GameState")
-	if game_state == null or not _can_control_session_flow():
-		return
-	if not CampaignRouterSystem.record_mission_victory(game_state):
-		return
-	var campaign := CampaignCatalogSystem.get_campaign(game_state.active_campaign_id)
-	if campaign == null or campaign.completion_reward_gold <= 0:
-		return
-	var manager = get_node_or_null("/root/CharacterManager")
-	var character = manager.get_character(game_state.selected_character_slot) if manager != null else null
-	if character == null:
-		return
-	CurrencySystem.add_coins(character, "gold", campaign.completion_reward_gold)
-	manager.save_now()
+	mission_flow.result_message(result)
 
 
 # --- Damage/resistance/bloqueo/fuego (data-driven) ----------------------------
-
-func _update_player_block_cost_factor() -> void:
-	var shield := _get_equipped_shield()
-	if shield != null and not shield.is_broken():
-		player_block_cost_factor = clampf(shield.get_block_cost_factor(), 0.05, 1.0)
-		return
-	player_block_cost_factor = NO_SHIELD_BLOCK_COST_FACTOR
-
-func _get_equipped_shield() -> ItemInstance:
-	if not is_inside_tree():
-		return null
-	var controller = get_node_or_null("/root/InventoryController")
-	if controller == null:
-		return null
-	var equipped = controller.get_inventory_system().equipped
-	for slot_name in equipped.keys():
-		var item := equipped[slot_name] as ItemInstance
-		if item == null:
-			continue
-		if item.get_item_type() == ItemDefinition.TYPE_SHIELD:
-			return item
-	return null
-
-func _get_player_equipped_dict() -> Dictionary:
-	if not is_inside_tree():
-		return {}
-	var controller = get_node_or_null("/root/InventoryController")
-	if controller == null:
-		return {}
-	return controller.get_inventory_system().equipped.duplicate(true)
-
-func _get_player_combat_profile() -> ActorCombatProfile:
-	var data := _get_selected_character_data()
-	var profile := ActorCombatProfile.from_character(data, _get_player_equipped_dict())
-	profile.source_label = _local_player_display_name()
-	return profile
-
-func _get_bot_equipped_dict(bot: CharacterBody3D) -> Dictionary:
-	if bot == null:
-		var empty_dict: Dictionary = {}
-		return empty_dict
-	if bot.get_meta("network_player", false):
-		var remote_system := remote_inventories.get(int(bot.get_meta("peer_id", -1))) as InventorySystem
-		return remote_system.equipped if remote_system != null else {}
-	if not bot.has_meta("bot_equipped"):
-		var missing_equipment: Dictionary = {}
-		return missing_equipment
-	var equipped_value = bot.get_meta("bot_equipped")
-	if equipped_value is Dictionary:
-		return equipped_value
-	var empty_dict2: Dictionary = {}
-	return empty_dict2
-
-func _get_actor_combat_profile(actor: CharacterBody3D) -> ActorCombatProfile:
-	if actor == null:
-		var p := ActorCombatProfile.new()
-		return p
-	if actor == player:
-		return _get_player_combat_profile()
-	var equipped := _get_bot_equipped_dict(actor)
-	if equipped.is_empty():
-		var enemy_equipped = actor.get_meta("enemy_equipped", {})
-		if enemy_equipped is Dictionary:
-			equipped = enemy_equipped
-	var profile := ActorCombatProfile.from_actor_metas(actor)
-	if not equipped.is_empty():
-		profile.add_equipment(equipped)
-	if actor.get_meta("ally", false) and not actor.get_meta("network_player", false):
-		var bot_data = actor.get_meta("character_data", {})
-		if bot_data is Dictionary and not bot_data.is_empty():
-			var bot_profile := ActorCombatProfile.from_character(bot_data, equipped)
-			bot_profile.base_resistance = profile.base_resistance
-			bot_profile.armor = profile.armor
-			bot_profile.resistances = profile.resistances
-			bot_profile.protection = profile.protection
-			profile = bot_profile
-	return profile
-
-func _update_remote_actor_equipment(actor: CharacterBody3D) -> void:
-	if actor == null or not is_instance_valid(actor):
-		return
-	var system := remote_inventories.get(int(actor.get_meta("peer_id", -1))) as InventorySystem
-	if system == null:
-		return
-	var block_cost_factor := NO_SHIELD_BLOCK_COST_FACTOR
-	for entry in system.equipped.values():
-		var item := entry as ItemInstance
-		if item != null and item.get_item_type() == ItemDefinition.TYPE_SHIELD and not item.is_broken():
-			block_cost_factor = clampf(item.get_block_cost_factor(), 0.05, 1.0)
-			break
-	actor.set_meta("block_cost_factor", block_cost_factor)
-
-func _degrade_actor_equipment(actor: CharacterBody3D) -> void:
-	if actor == null or not is_instance_valid(actor):
-		return
-	var system: InventorySystem
-	if actor.get_meta("network_player", false):
-		system = remote_inventories.get(int(actor.get_meta("peer_id", -1))) as InventorySystem
-	elif actor == player:
-		system = _local_inventory_system()
-	if system == null:
-		return
-	var degraded: Array[ItemInstance] = []
-	for item_value in system.equipped.values():
-		var item := item_value as ItemInstance
-		if item != null and item.get_item_type() in ["armor", "shield"] and not degraded.has(item):
-			_degrade_item(item)
-			degraded.append(item)
-	if actor.get_meta("network_player", false):
-		_update_remote_actor_equipment(actor)
-		_send_authoritative_inventory(int(actor.get_meta("peer_id", -1)))
-
-func _build_player_defense() -> Dictionary:
-	_update_player_block_cost_factor()
-	var defense := {
-		"blocking": player_blocking and not player_guard_broken,
-		"parry_active": player_parry_timer > 0.0,
-		"energy": player_energy,
-		"block_cost_factor": player_block_cost_factor,
-		"guard_broken": player_guard_broken,
-		"block_resistance_bonus": 0.0,
-	}
-	# Los magos usan energía oculta con la misma lógica que el físico.
-	return defense
-
-func _build_actor_defense(actor: CharacterBody3D) -> Dictionary:
-	if actor == null:
-		var empty: Dictionary = {}
-		return empty
-	if actor == player:
-		return _build_player_defense()
-	var defense := {
-		"blocking": bool(actor.get_meta("blocking", false)) and not bool(actor.get_meta("guard_broken", false)),
-		"parry_active": float(actor.get_meta("parry_timer", 0.0)) > 0.0,
-		"energy": float(actor.get_meta("energy", 0.0)),
-		"block_cost_factor": float(actor.get_meta("block_cost_factor", NO_SHIELD_BLOCK_COST_FACTOR)),
-		"guard_broken": bool(actor.get_meta("guard_broken", false)),
-		"block_resistance_bonus": 0.0,
-	}
-	return defense
 
 func _apply_damage_context(context: DamageContext) -> DamageResult:
 	if context == null or context.target == null or not is_instance_valid(context.target):
 		return DamageResult.new()
 	var target_actor := context.target as CharacterBody3D
-	var profile := _get_actor_combat_profile(target_actor)
-	var defense := _build_actor_defense(target_actor)
+	var profile := equipment.get_actor_combat_profile(target_actor)
+	var defense := equipment.build_actor_defense(target_actor)
 	return DamageResolver.resolve(context, profile, defense)
 
 ## Único punto que muta salud/energía a partir de un `DamageResult`. El resolver
@@ -4440,7 +3957,7 @@ func _apply_damage_result(target_actor: CharacterBody3D, result: DamageResult) -
 	if result.energy_spent > 0.0 or result.guard_broken:
 		if target_actor == player:
 			player_energy = maxf(0.0, result.energy_after)
-			player_energy_regen_delay = RESOURCE_REGEN_DELAY
+			player_energy_regen_delay = ActorResources.RESOURCE_REGEN_DELAY
 			if result.guard_broken:
 				player_guard_broken = true
 				player_energy = 0.0
@@ -4448,7 +3965,7 @@ func _apply_damage_result(target_actor: CharacterBody3D, result: DamageResult) -
 					status_label.text = tr("UI_GUARD_BROKEN")
 		elif target_actor.get_meta("ally", false):
 			target_actor.set_meta("energy", maxf(0.0, result.energy_after))
-			target_actor.set_meta("energy_regen_delay", RESOURCE_REGEN_DELAY)
+			target_actor.set_meta("energy_regen_delay", ActorResources.RESOURCE_REGEN_DELAY)
 			if result.guard_broken:
 				target_actor.set_meta("guard_broken", true)
 				target_actor.set_meta("energy", 0.0)
@@ -4467,7 +3984,7 @@ func _apply_damage_result(target_actor: CharacterBody3D, result: DamageResult) -
 		_apply_party_member_damage(player, result.final_damage)
 	elif target_actor.get_meta("ally", false):
 		if target_actor.get_meta("network_player", false):
-			_degrade_actor_equipment(target_actor)
+			equipment.degrade_actor_equipment(target_actor)
 		_apply_party_member_damage(target_actor, result.final_damage)
 	else:
 		var health := float(target_actor.get_meta("health", 12.0)) - result.final_damage
@@ -4529,63 +4046,10 @@ func _apply_enemy_damage_to_actor(enemy: CharacterBody3D, target: CharacterBody3
 	var result := _apply_damage_context(context)
 	_apply_damage_result(target, result)
 
+## Envoltorio: `FireHazard` localiza el nivel por `has_method("apply_on_fire")`.
 func apply_on_fire(actor: CharacterBody3D, damage_per_tick: float, tick_interval: float, linger_duration: float) -> void:
-	if actor == null or not is_instance_valid(actor):
-		return
-	if actor.get_meta("downed", false) or actor.get_meta("dead", false):
-		return
-	var status_key := actor.get_instance_id()
-	var status: Dictionary = _active_statuses.get(status_key, {})
-	if not bool(status.get("on_fire", false)):
-		status["fire_timer"] = maxf(0.01, tick_interval)
-	status["on_fire"] = true
-	status["fire_damage"] = maxf(0.0, damage_per_tick)
-	status["fire_interval"] = maxf(0.01, tick_interval)
-	status["fire_linger"] = maxf(0.0, linger_duration)
-	status["in_fire"] = true
-	_active_statuses[status_key] = status
-	actor.set_meta("on_fire", true)
+	status_effects.apply_on_fire(actor, damage_per_tick, tick_interval, linger_duration)
 
-## Los estados se simulan desde un único punto para que también avancen los
-## enemigos, que no pasan por `_update_actor_resources`.
-func _update_all_status_effects(delta: float) -> void:
-	for status_key in _active_statuses.keys():
-		var actor := instance_from_id(status_key) as CharacterBody3D
-		if actor == null or not is_instance_valid(actor):
-			_active_statuses.erase(status_key)
-			continue
-		_update_status_effects(actor, delta)
-
-func _update_status_effects(actor: CharacterBody3D, delta: float) -> void:
-	var status_key := actor.get_instance_id()
-	var status: Dictionary = _active_statuses.get(status_key, {})
-	if not bool(status.get("on_fire", false)):
-		_active_statuses.erase(status_key)
-		actor.set_meta("on_fire", false)
-		return
-	if actor.get_meta("downed", false) or actor.get_meta("dead", false):
-		_active_statuses.erase(status_key)
-		actor.set_meta("on_fire", false)
-		return
-	if bool(status.get("in_fire", false)):
-		status["fire_linger"] = float(status.get("fire_linger", ON_FIRE_LINGER_DURATION))
-	else:
-		status["fire_linger"] = maxf(0.0, float(status.get("fire_linger", 0.0)) - delta)
-		if status["fire_linger"] <= 0.0:
-			_active_statuses.erase(status_key)
-			actor.set_meta("on_fire", false)
-			return
-	status["in_fire"] = false
-	status["fire_timer"] = float(status.get("fire_timer", ON_FIRE_TICK_INTERVAL)) - delta
-	if status["fire_timer"] > 0.0:
-		_active_statuses[status_key] = status
-		return
-	status["fire_timer"] = maxf(0.01, float(status.get("fire_interval", ON_FIRE_TICK_INTERVAL)))
-	_active_statuses[status_key] = status
-	var context := DamageContext.new()
-	context.target = actor
-	context.raw_damage = float(status.get("fire_damage", 8.0))
-	context.damage_type_id = "fire"
-	context.is_periodic = true
-	var result := _apply_damage_context(context)
-	_apply_damage_result(actor, result)
+## Envoltorio: `GameEnemySystem` avisa del gasto de maná de los bots por `call()`.
+func _notify_actor_resource_spent(actor: CharacterBody3D, resource_kind: String) -> void:
+	actor_resources.notify_spent(actor, resource_kind)
