@@ -15,6 +15,7 @@ mods/                           Paquetes de mods por ID, con manifiesto y conten
 resources/                      Definiciones y recursos de contenido por dominio
   campaigns/                    Campañas y misiones en formato .tres
   combat/damage_types/          Tipos de daño .tres (slashing, piercing, bludgeoning, fire ambiental)
+  abilities/                    Habilidades activas .tres (spells/, combat_techniques/)
   difficulties/                 Perfiles de dificultad en formato .tres
   enemies/                      Tipos de enemigo .tres (goblin_melee, goblin_warrior, goblin_archer)
   enemies/abilities/             Perfiles reutilizables de habilidades especiales .tres
@@ -97,6 +98,7 @@ scripts/                        Código GDScript organizado por responsabilidad
       DamageResolver.gd         Fórmula K=10, bloqueo con energía y parry
       Projectile.gd             Proyectil real: vuelo, primer impacto y callback de daño
       PlayerCombat.gd           Ataque/empuje del jugador local y remoto, cono melee, fuego amigo e impactos de proyectil
+      AbilityExecutor.gd        Habilidades activas de las ranuras R/F/V/T: validación (aprendida, equipo, recurso, cooldown) y ejecución por efecto
   Menu/                         Menús y configuración
   Multiplayer/                  Descubrimiento LAN, transporte ENet e interfaz/coordinación de salas
   Systems/                      Sistemas compartidos del juego
@@ -115,10 +117,12 @@ scripts/                        Código GDScript organizado por responsabilidad
     Shop/                       Pantalla de tienda y surtido por recursos
       Shop.gd
       ShopStock.gd
-    Talents/                    Talentos, ramas y catálogo (contenido en resources/talents/)
+    Talents/                    Talentos, ramas, habilidades y catálogos (contenido en resources/talents/ y resources/abilities/)
       TalentDefinition.gd
       TalentTreeDefinition.gd
       TalentCatalog.gd
+      AbilityDefinition.gd
+      AbilityCatalog.gd
     CurrencySystem.gd           Conversión y normalización de oro, plata y cobre
     Mods/                       Descubrimiento, manifiestos, carga y compatibilidad de mods
     Extras/                     Lectura y validación del catálogo de extras

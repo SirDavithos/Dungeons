@@ -125,7 +125,7 @@ scripts/
 
 Los directorios de `assets/models` y `assets/textures` contienen fuentes importables (por ejemplo, `.glb`, `.png`). `resources/` contiene datos `.tres` que referencian esos assets. `scenes/` contiene composición de nodos, colisiones y comportamiento de mundo. `scripts/` contiene reglas y herramientas.
 
-El catálogo de objetos, los efectos de consumible, los kits iniciales (incluidos los seis de clase), el surtido de la tienda, los tres presets de personaje y los 36 talentos con sus seis ramas ya existen como recursos en el workspace. Las carpetas de apariencia, razas, voces, habilidades activas, combate y pickups de mundo siguen siendo estructura objetivo; Git no versiona directorios vacíos, así que cada ruta aparecerá en un clon/commit cuando reciba su primer asset o recurso real. No añadir `.gitkeep` masivamente.
+El catálogo de objetos, los efectos de consumible, los kits iniciales (incluidos los seis de clase), el surtido de la tienda, los tres presets de personaje y los 36 talentos con sus seis ramas ya existen como recursos en el workspace. Las carpetas de apariencia, razas, voces, combate y pickups de mundo siguen siendo estructura objetivo; Git no versiona directorios vacíos, así que cada ruta aparecerá en un clon/commit cuando reciba su primer asset o recurso real. No añadir `.gitkeep` masivamente.
 
 ### Localización
 
