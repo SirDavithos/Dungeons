@@ -20,6 +20,6 @@ mana_cost = 0.0
 armor = 0.0
 block_cost_factor = 0.8
 protection = {}
-damage_type_id = "arcane"
+damage_type_id = "bludgeoning"
 max_durability = 0
 price_gold = 60

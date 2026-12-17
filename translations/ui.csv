@@ -645,7 +645,6 @@ UI_DAMAGE_TYPE_SLASHING,Slashing,Cortante
 UI_DAMAGE_TYPE_PIERCING,Piercing,Perforante
 UI_DAMAGE_TYPE_BLUDGEONING,Bludgeoning,Contundente
 UI_DAMAGE_TYPE_FIRE,Fire,Fuego
-UI_DAMAGE_TYPE_ARCANE,Arcane,Arcano
 UI_DAMAGE_TYPE_UNKNOWN,Unknown,Desconocido
 UI_GUARD_BROKEN,Guard broken,Guardia rota
 UI_ON_FIRE,On fire!,¡En llamas!

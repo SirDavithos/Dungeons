@@ -272,8 +272,9 @@ func perform_attack() -> void:
 	var attack_color: Color = active_weapon.get_icon_color() if is_ranged else Color.WHITE
 	var weapon_type_id := active_weapon.get_damage_type_id()
 	if is_magic_ranged:
-		# Un foco lanzado por un mago hace daño arcano, no el tipo físico del palo.
-		weapon_type_id = "arcane"
+		# El dardo mágico es perforante y bloqueable, pero no parreable: la
+		# marca mágica viaja al contexto al impactar (can_parry = false).
+		weapon_type_id = "piercing"
 	elif weapon_type_id.is_empty():
 		if active_weapon.get_attack_mode() == "bow":
 			weapon_type_id = "piercing"
@@ -284,7 +285,7 @@ func perform_attack() -> void:
 		var projectile_speed := active_weapon.get_projectile_speed()
 		var endpoint := player.global_position + aim_direction * attack_range
 		if bool(game.call("_simulates_enemies")):
-			var on_hit := Callable(self, "on_party_projectile_hit").bind(damage, weapon_type_id, true, true, player)
+			var on_hit := Callable(self, "on_party_projectile_hit").bind(damage, weapon_type_id, true, true, player, is_magic_ranged)
 			spawn_projectile(player, endpoint, attack_color, projectile_speed, attack_range, on_hit)
 			game.call("_broadcast_projectile_visual", player.global_position, endpoint, attack_color, projectile_speed, attack_range)
 		else:
@@ -345,7 +346,7 @@ func create_visual_projectile(origin: Vector3, direction: Vector3, color: Color,
 
 ## Impacto de un proyectil del grupo. Golpea al primer cuerpo: enemigos reciben
 ## daño normal y aliados fuego amigo; el resto de cuerpos solo detiene la flecha.
-func on_party_projectile_hit(collider: Object, damage: float, damage_type_id: String, is_ranged: bool, by_player: bool, source: CharacterBody3D) -> void:
+func on_party_projectile_hit(collider: Object, damage: float, damage_type_id: String, is_ranged: bool, by_player: bool, source: CharacterBody3D, is_magic: bool = false) -> void:
 	var target := collider as CharacterBody3D
 	if target == null or not is_instance_valid(target) or source == null or not is_instance_valid(source):
 		return
@@ -354,11 +355,11 @@ func on_party_projectile_hit(collider: Object, damage: float, damage_type_id: St
 	var player := game.get("player") as CharacterBody3D
 	var direction := relative_hit_direction(source, target)
 	if target == player or target.get_meta("ally", false):
-		apply_friendly_fire(source, target, damage * damage_multiplier_for_direction(direction), damage_type_id, direction, is_ranged)
+		apply_friendly_fire(source, target, damage * damage_multiplier_for_direction(direction), damage_type_id, direction, is_ranged, is_magic)
 		return
 	if not target.get_meta("alive", false):
 		return
-	var final_damage := maxf(0.0, float(game.call("_apply_player_damage_to_enemy", target, damage, damage_type_id, direction, is_ranged, source)))
+	var final_damage := maxf(0.0, float(game.call("_apply_player_damage_to_enemy", target, damage, damage_type_id, direction, is_ranged, source, is_magic)))
 	show_hit_indicator(target, direction, final_damage)
 	if bool(game.call("_is_network_game")) and bool(game.call("_is_network_server")):
 		game.call("_broadcast_attack_visual", int(game.call("_ensure_network_enemy_id", target)), direction, final_damage)
@@ -387,7 +388,7 @@ func on_enemy_projectile_hit(collider: Object, enemy: CharacterBody3D, raw_damag
 	if final_damage > 0.0 and float(target.get_meta("health", 12.0)) <= 0.0:
 		game.call("_kill_enemy", target, false)
 
-func apply_friendly_fire(source: CharacterBody3D, target: CharacterBody3D, raw_damage: float, damage_type_id: String, direction: String, is_ranged: bool = true) -> void:
+func apply_friendly_fire(source: CharacterBody3D, target: CharacterBody3D, raw_damage: float, damage_type_id: String, direction: String, is_ranged: bool = true, is_magic: bool = false) -> void:
 	var context := DamageContext.new()
 	context.source = source
 	context.target = target
@@ -395,6 +396,10 @@ func apply_friendly_fire(source: CharacterBody3D, target: CharacterBody3D, raw_d
 	context.damage_type_id = damage_type_id
 	context.direction = direction
 	context.is_ranged = is_ranged
+	# La magia se bloquea de frente, pero no se parrea.
+	context.can_parry = not is_magic
+	if is_magic:
+		context.tags = PackedStringArray(["magic"])
 	game.call("_apply_damage_result", target, game.call("_apply_damage_context", context))
 
 func _set_status(text: String) -> void:
@@ -409,7 +414,7 @@ func _show_attack_arc(source: CharacterBody3D, direction: Vector3, attack_range:
 
 ## Construye y aplica el daño del grupo a un enemigo; la mutación final sigue
 ## en `Game._apply_damage_result`. Devuelve el daño final ya resuelto.
-func apply_player_damage_to_enemy(target: CharacterBody3D, raw_damage: float, damage_type_id: String, direction: String, is_ranged: bool, source: CharacterBody3D = null) -> float:
+func apply_player_damage_to_enemy(target: CharacterBody3D, raw_damage: float, damage_type_id: String, direction: String, is_ranged: bool, source: CharacterBody3D = null, is_magic: bool = false) -> float:
 	if target == null or not is_instance_valid(target):
 		return 0.0
 	var player := game.get("player") as CharacterBody3D
@@ -429,6 +434,10 @@ func apply_player_damage_to_enemy(target: CharacterBody3D, raw_damage: float, da
 	context.is_ranged = is_ranged
 	var tags: PackedStringArray = PackedStringArray()
 	tags.append("ranged" if is_ranged else "melee")
+	if is_magic:
+		# Bloqueable de frente, nunca parreable.
+		context.can_parry = false
+		tags.append("magic")
 	if direction == "Trasero":
 		tags.append("backstab")
 	context.tags = tags

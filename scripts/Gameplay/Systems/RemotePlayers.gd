@@ -154,7 +154,8 @@ func resolve_remote_player_attack(sender: CharacterBody3D, aim_direction: Vector
 	raw_damage *= 1.0 + float(talent_bonuses.get(damage_bonus_key, 0.0)) / 100.0
 	var damage_type_id := weapon.get_damage_type_id()
 	if is_magic_ranged:
-		damage_type_id = "arcane"
+		# Dardo mágico perforante (bloqueable, no parreable al impactar).
+		damage_type_id = "piercing"
 	elif damage_type_id.is_empty():
 		damage_type_id = "piercing" if is_bow else "slashing"
 	if is_bow:
@@ -175,7 +176,7 @@ func resolve_remote_player_attack(sender: CharacterBody3D, aim_direction: Vector
 		var endpoint := sender.global_position + attack_direction * attack_range
 		var projectile_speed := weapon.get_projectile_speed()
 		var attack_color := weapon.get_icon_color()
-		var on_hit := Callable(game, "_on_party_projectile_hit").bind(raw_damage, damage_type_id, true, true, sender)
+		var on_hit := Callable(game, "_on_party_projectile_hit").bind(raw_damage, damage_type_id, true, true, sender, is_magic_ranged)
 		game.call("_spawn_projectile", sender, endpoint, attack_color, projectile_speed, attack_range, on_hit)
 		var api := game.call("_network_api") as MultiplayerAPI
 		game.call("_broadcast_projectile_visual", sender.global_position, endpoint, attack_color, projectile_speed, attack_range, api.get_remote_sender_id() if api != null else 0)

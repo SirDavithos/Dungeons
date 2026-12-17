@@ -134,8 +134,8 @@ func fire_enemy_projectile(enemy: CharacterBody3D, target: CharacterBody3D) -> v
 	game.call("_broadcast_projectile_visual", enemy.global_position, target.global_position, color, speed, max_distance)
 
 ## Dispara el arma a distancia de un bot aliado; el daño se resuelve al impactar.
-func fire_ally_projectile(ally: CharacterBody3D, target: CharacterBody3D, damage: float, damage_type_id: String, color: Color, speed: float, max_distance: float) -> void:
-	var on_hit := Callable(game, "_on_party_projectile_hit").bind(damage, damage_type_id, true, true, ally)
+func fire_ally_projectile(ally: CharacterBody3D, target: CharacterBody3D, damage: float, damage_type_id: String, color: Color, speed: float, max_distance: float, is_magic: bool = false) -> void:
+	var on_hit := Callable(game, "_on_party_projectile_hit").bind(damage, damage_type_id, true, true, ally, is_magic)
 	game.call("_spawn_projectile", ally, target.global_position, color, maxf(1.0, speed), maxf(1.0, max_distance), on_hit)
 	game.call("_broadcast_projectile_visual", ally.global_position, target.global_position, color, speed, max_distance)
 

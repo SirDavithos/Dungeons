@@ -1032,8 +1032,8 @@ func _sync_pounce_knockback(direction: Vector3, strength: float) -> void:
 	enemy_attacks.queue_pounce_knockback(player, flat_direction.normalized() * strength)
 
 ## Envoltorio: `GameEnemySystem` dispara los arcos de bot por `call()`.
-func _fire_ally_projectile(ally: CharacterBody3D, target: CharacterBody3D, damage: float, damage_type_id: String, color: Color, speed: float, max_distance: float) -> void:
-	enemy_attacks.fire_ally_projectile(ally, target, damage, damage_type_id, color, speed, max_distance)
+func _fire_ally_projectile(ally: CharacterBody3D, target: CharacterBody3D, damage: float, damage_type_id: String, color: Color, speed: float, max_distance: float, is_magic: bool = false) -> void:
+	enemy_attacks.fire_ally_projectile(ally, target, damage, damage_type_id, color, speed, max_distance, is_magic)
 
 ## Envoltorio: `GharokLevel` sobreescribe esta función y llama a `super`.
 func _check_mission_end() -> void:
@@ -1503,8 +1503,8 @@ func _apply_damage_result(target_actor: CharacterBody3D, result: DamageResult) -
 		target_actor.set_meta("health", health)
 
 ## Envoltorio: `GameEnemySystem` y `PlayerCombat` aplican daño al enemigo por `call()`.
-func _apply_player_damage_to_enemy(target: CharacterBody3D, raw_damage: float, damage_type_id: String, direction: String, is_ranged: bool, source: CharacterBody3D = null) -> float:
-	return player_combat.apply_player_damage_to_enemy(target, raw_damage, damage_type_id, direction, is_ranged, source)
+func _apply_player_damage_to_enemy(target: CharacterBody3D, raw_damage: float, damage_type_id: String, direction: String, is_ranged: bool, source: CharacterBody3D = null, is_magic: bool = false) -> float:
+	return player_combat.apply_player_damage_to_enemy(target, raw_damage, damage_type_id, direction, is_ranged, source, is_magic)
 
 ## Envoltorio: `EnemyAttacks` aplica su daño por `call()`.
 func _apply_enemy_damage_to_player(enemy: CharacterBody3D, target: CharacterBody3D, raw_damage: float, direction: String) -> void:

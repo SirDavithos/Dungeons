@@ -414,7 +414,7 @@ func handle_allied_ai(delta: float) -> void:
 				var fired_projectile := false
 				if can_use_ranged and ranged_weapon != null:
 					incoming += ranged_weapon.get_damage()
-					weapon_type_id = "arcane" if ranged_mode == "arcane_focus" else ranged_weapon.get_damage_type_id()
+					weapon_type_id = "piercing" if ranged_mode == "arcane_focus" else ranged_weapon.get_damage_type_id()
 					if ranged_mode == "bow":
 						ranged_weapon.consume_ammo()
 					else:
@@ -422,10 +422,10 @@ func handle_allied_ai(delta: float) -> void:
 						game.call("_notify_actor_resource_spent", ally, "mana")
 					ally.set_meta("ranged_weapon", ranged_weapon)
 					if weapon_type_id.is_empty():
-						weapon_type_id = "piercing" if ranged_mode == "bow" else "arcane"
+						weapon_type_id = "piercing"
 					# El daño se resuelve al impactar el proyectil, no al disparar;
 					# el multiplicador por dirección se aplica allí.
-					game.call("_fire_ally_projectile", ally, target_enemy, incoming, weapon_type_id, ranged_weapon.get_icon_color(), ranged_weapon.get_projectile_speed(), ranged_weapon.get_attack_range())
+					game.call("_fire_ally_projectile", ally, target_enemy, incoming, weapon_type_id, ranged_weapon.get_icon_color(), ranged_weapon.get_projectile_speed(), ranged_weapon.get_attack_range(), ranged_mode == "arcane_focus")
 					fired_projectile = true
 				elif melee_weapon is ItemInstance:
 					incoming += melee_weapon.get_damage()
