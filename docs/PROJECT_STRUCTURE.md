@@ -275,7 +275,7 @@ Los mapas declaran puntos de suministro tipados para armas, munición y consumib
 | Define campañas, misiones y eventos reutilizables | `scripts/Campaign/Data/` | `CampaignDefinition.gd`, `MissionDefinition.gd`, `LevelEventDefinition.gd`, `CampaignTwistDefinition.gd` |
 | Define datos inmutables, instancias, efectos y catálogo de objetos | `scripts/Systems/Items/` | `ItemDefinition.gd`, `ItemInstance.gd`, `ItemEffect.gd`, `ItemCatalog.gd`, `StartingKit.gd` |
 | Define el daño, la resistencia y el bloqueo | `scripts/Gameplay/Combat/` y `resources/combat/` | `DamageResolver.gd`, `ActorCombatProfile.gd`, `slashing.tres`, `fire.tres` |
-| Implementa un hazard de fuego reutilizable | `scripts/Gameplay/Systems/FireHazard.gd` | `damage_per_tick`, `tick_interval`, `linger_duration` |
+| Implementa un hazard de fuego reutilizable; solo simula en el anfitrión/local vía `Game.simulates_hazards()` | `scripts/Gameplay/Systems/FireHazard.gd` | `damage_per_tick`, `tick_interval`, `linger_duration` |
 | Define talentos, ramas y reglas de desbloqueo | `scripts/Systems/Talents/` | `TalentDefinition.gd`, `TalentTreeDefinition.gd`, `TalentCatalog.gd` |
 | Dibuja y edita el árbol de talentos | `scripts/UI/TalentTreeView.gd` | `setup()`, `respec()`, `_on_node_pressed()`, `_on_node_gui_input()` |
 | Implementa la pantalla y el surtido de la tienda | `scripts/Systems/Shop/` | `Shop.gd`, `ShopStock.gd` |

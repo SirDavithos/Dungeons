@@ -36,6 +36,9 @@ func _physics_process(delta: float) -> void:
 		game = _find_game()
 	if game == null:
 		return
+	# En red solo el anfitrión aplica ticks; el cliente recibe la salud autoritativa.
+	if game.has_method("simulates_hazards") and not bool(game.call("simulates_hazards")):
+		return
 	_refresh_timer -= delta
 	if _refresh_timer > 0.0:
 		return

@@ -285,6 +285,11 @@ func _update_status_label() -> void:
 		status_label.text = tr("UI_PARRY_ACTIVE")
 	else:
 		status_label.text = tr("UI_WAVE_ENEMIES_COUNT") % [int(game.get("current_wave")), int(game.get("wave_total"))]
+	var player_actor = game.get("player")
+	if not bool(game.get("victory")) and not bool(game.get("defeat")) \
+			and player_actor != null and is_instance_valid(player_actor) \
+			and player_actor.has_meta("on_fire") and bool(player_actor.get_meta("on_fire", false)):
+		status_label.text += "\n" + tr("UI_ON_FIRE")
 
 func update_quick_inventory() -> void:
 	_update_quick_inventory_hud()

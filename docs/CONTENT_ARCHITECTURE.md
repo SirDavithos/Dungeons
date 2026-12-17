@@ -1287,7 +1287,7 @@ El bloqueo cubre el golpe frontal mientras haya energía para pagarlo. El coste 
 
 #### Fuego determinista
 
-Un hazard de fuego llama a `apply_on_fire(actor, daño_por_tick, intervalo, persistencia)`. Mientras el actor está dentro, el estado se refresca sin acumular ticks ni reiniciar el contador; al salir, `on_fire` dura el tiempo configurado y sigue aplicando ticks. Cada tick pasa por `DamageResolver` con tipo `fire`, sin bloqueo ni parry. No existe `flammability` ni una fórmula paralela. `FireHazard.gd` y su prefab `scenes/Gameplay/Systems/FireHazard.tscn` están implementados, pero el hazard aún no está colocado en ninguna escena de nivel; la tarea siguiente de `DEVELOPMENT_ROADMAP.md` detalla su colocación y validación.
+Un hazard de fuego llama a `apply_on_fire(actor, daño_por_tick, intervalo, persistencia)`. Mientras el actor está dentro, el estado se refresca sin acumular ticks ni reiniciar el contador; al salir, `on_fire` dura el tiempo configurado y sigue aplicando ticks. Cada tick pasa por `DamageResolver` con tipo `fire`, sin bloqueo ni parry. No existe `flammability` ni una fórmula paralela. `FireHazard.gd` y su prefab `scenes/Gameplay/Systems/FireHazard.tscn` están implementados y validados, con un primer hazard colocado en Bastión como zona de prueba. La simulación queda limitada al anfitrión o al modo local (`Game.simulates_hazards()`), de modo que los clientes no aplican ticks propios y reciben la salud autoritativa; un enemigo cuya vida cae a 0 por un tick se derrota por la misma ruta `_kill_enemy` que los golpes.
 
 #### Orden de resolución
 
@@ -1312,7 +1312,7 @@ El daño periódico no se bloquea ni se esquiva: solo lo reducen las resistencia
 
 - Daño mágico: el ataque con foco ya pasa por el resolver como `arcane` e ignora armadura, pero faltan conjuros, habilidades y resistencia mágica de equipo. Pendiente de análisis del usuario antes de implementar.
 - Confirmar si el bloqueo físico detiene magia y si el parry aplica a proyectiles mágicos.
-- Colocar hazards de fuego en escenas y validar ticks, persistencia y feedback; pasos detallados en la tarea siguiente de `DEVELOPMENT_ROADMAP.md`.
+- Añadir hazards de fuego temáticos a otras escenas (braseros, lava) y validar en partida y en red el colocado en Bastión; el HUD ya muestra `UI_ON_FIRE` mientras el jugador está en llamas.
 - Probar la matriz de protección con corte/punta/contundente en ropa, cuero y placas.
 - Afinar el resto de reacciones: stagger, knockback, hielo, slow y daño por caída.
 - Afinar la IA aliada: ya usa el resolver, su arma, la energía de bloqueo y el parry; faltan consumibles, durabilidad de su equipo y coordinación de objetivos.

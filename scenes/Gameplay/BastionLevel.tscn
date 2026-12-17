@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://c53thf2nenw4c"]
 
 [ext_resource type="Script" uid="uid://dsjs5gf53vji3" path="res://scripts/Gameplay/BastionLevel.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/Gameplay/Systems/FireHazard.tscn" id="2"]
 
 [node name="BastionLevel" type="Node3D" unique_id=1444965776]
 script = ExtResource("1")
@@ -60,3 +61,6 @@ size = Vector3(0.4, 2.6, 0.4)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
 text = "La caída del bastión"
 font_size = 64
+
+[node name="FireHazard" parent="." instance=ExtResource("2")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.5, 0)

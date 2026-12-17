@@ -25,6 +25,8 @@ func apply_on_fire(actor: CharacterBody3D, damage_per_tick: float, tick_interval
 		return
 	if actor.get_meta("downed", false) or actor.get_meta("dead", false):
 		return
+	if actor.has_meta("alive") and not bool(actor.get_meta("alive", false)):
+		return
 	var status_key := actor.get_instance_id()
 	var status: Dictionary = _active_statuses.get(status_key, {})
 	if not bool(status.get("on_fire", false)):
@@ -58,6 +60,10 @@ func _update_status(actor: CharacterBody3D, delta: float) -> void:
 		_active_statuses.erase(status_key)
 		actor.set_meta("on_fire", false)
 		return
+	if actor.has_meta("alive") and not bool(actor.get_meta("alive", false)):
+		_active_statuses.erase(status_key)
+		actor.set_meta("on_fire", false)
+		return
 	if bool(status.get("in_fire", false)):
 		status["fire_linger"] = float(status.get("fire_linger", ON_FIRE_LINGER_DURATION))
 	else:
@@ -80,3 +86,9 @@ func _update_status(actor: CharacterBody3D, delta: float) -> void:
 	context.is_periodic = true
 	var result := game.call("_apply_damage_context", context) as DamageResult
 	game.call("_apply_damage_result", actor, result)
+	# _apply_damage_result solo resta vida al enemigo; quien derrota es esta
+	# ruta o el golpe que lo baja (mismo patrón que PlayerCombat/EnemyAttacks).
+	if actor != game.get("player") and not bool(actor.get_meta("ally", false)) \
+			and bool(actor.get_meta("alive", false)) \
+			and float(actor.get_meta("health", 12.0)) <= 0.0:
+		game.call("_kill_enemy", actor, false)

@@ -271,8 +271,12 @@ func _is_network_server() -> bool:
 	return api != null and api.is_server()
 
 # Los enemigos solo se simulan en el anfitrión. Los clientes reciben réplicas.
-func _simulates_enemies() -> bool:
+# Los hazards de fuego siguen la misma autoridad: solo tickean en el anfitrión.
+func simulates_hazards() -> bool:
 	return not _is_network_game() or _is_network_server()
+
+func _simulates_enemies() -> bool:
+	return simulates_hazards()
 
 func _process(delta: float) -> void:
 	# En red ningún menú pausa: el anfitrión debe seguir simulando el mundo
