@@ -39,6 +39,8 @@ var face: int = 1
 var skin_tone: int = 1
 var hairstyle: int = 1
 var hair_color: int = 1
+var beard: int = 1
+var earrings: int = 1
 
 var level: int = 1
 var talent_points: int = 0
@@ -179,6 +181,8 @@ func to_dictionary() -> Dictionary:
         "skin_tone": skin_tone,
         "hairstyle": hairstyle,
         "hair_color": hair_color,
+        "beard": beard,
+        "earrings": earrings,
         "level": level,
         "talent_points": talent_points,
         "unlocked_talents": unlocked_talents,

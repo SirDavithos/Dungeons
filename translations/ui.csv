@@ -419,10 +419,14 @@ UI_CHARACTER_NAME_PLACEHOLDER,Character name,Nombre del personaje
 UI_SEX_MALE,Male,Hombre
 UI_SEX_FEMALE,Female,Mujer
 UI_NEW_ADVENTURER,New adventurer,Nuevo aventurero
-UI_CHARACTER_CREATION_STEP_RACE,Step 1: Choose a race,Paso 1: Selecciona la raza
+UI_CHARACTER_CREATION_STEP_RACE,Step 1: Race and archetype,Paso 1: Raza y arquetipo
 UI_CHARACTER_CREATION_STEP_ARCHETYPE,Step 2: Choose an archetype,Paso 2: Selecciona el arquetipo
-UI_CHARACTER_CREATION_STEP_TALENTS,Step 3: Talent tree,Paso 3: Árbol de talentos
-UI_CHARACTER_CREATION_STEP_APPEARANCE,Step 4: Appearance and identity,Paso 4: Apariencia e identidad
+UI_CHARACTER_CREATION_STEP_TALENTS,Step 2: Starting talents,Paso 2: Talentos iniciales
+UI_CHARACTER_CREATION_STEP_APPEARANCE,Step 3: Appearance and identity,Paso 3: Apariencia e identidad
+UI_CHARACTER_CREATION_STEP_SUMMARY,Step 4: Summary,Paso 4: Resumen
+UI_CHARACTER_CREATION_RACE_SECTION,Race,Raza
+UI_CHARACTER_CREATION_ARCHETYPE_SECTION,Archetype,Arquetipo
+UI_CHARACTER_CREATION_DRAFT_WARNING,Changing race or archetype resets your talent choice.,Cambiar de raza o arquetipo reinicia tu elección de talentos.
 UI_RACE_HUMAN_DESCRIPTION,"Balanced, adaptable, and reliable, with good overall endurance and a flexible style for any adventure.","Equilibrado, adaptable y fiable. Buena resistencia general y un estilo flexible para cualquier aventura."
 UI_RACE_HUMAN_PREVIEW,Light clothing\nNatural skin tones\nVersatile appearance,Ropa clara\nTonos de piel naturales\nApariencia versátil
 UI_RACE_ELF_DESCRIPTION,"Light and skilled, with more mana and agility. Less hardy than a dwarf, but with stronger arcane aptitude.","Ligero y hábil, con más maná y agilidad. Menos resistente que un enano, pero con mayor capacidad arcana."
@@ -447,15 +451,20 @@ UI_TALENT_TREE_DESCRIPTION_CABALLERO,Versatile weapons and refined techniques.,A
 UI_TALENT_TREE_DESCRIPTION_PICARO,"Tricks, street smarts, and underhanded techniques.","Mañas, experiencia callejera y técnicas poco honorables."
 UI_TALENTS_PLACEHOLDER,Expandable placeholder: talents will be added here.,Espacio ampliable: aquí se añadirán los talentos.
 UI_TALENT_TREE_PREVIEW,"Talent tree: %s\nMaximum level: 10\nPoints per level",Árbol: %s\nNivel máximo: 10\nPuntos por nivel
-UI_APPEARANCE_DESCRIPTION,"Define the character's identity: name, sex, and appearance. Everything is saved in the same profile.","Define la identidad del personaje: nombre, sexo y apariencia. Todo se guarda en el mismo perfil."
+UI_APPEARANCE_DESCRIPTION,"Define the character's sex and appearance. The name comes in the summary, and everything is saved in the same profile.","Define el sexo y la apariencia del personaje. El nombre va en el resumen, y todo se guarda en el mismo perfil."
 UI_APPEARANCE_FACE_TITLE,Face,Rostro
 UI_APPEARANCE_SKIN_TITLE,Skin,Piel
 UI_APPEARANCE_HAIRSTYLE_TITLE,Hairstyle,Peinado
 UI_APPEARANCE_HAIR_COLOR_TITLE,Hair color,Color del pelo
 UI_APPEARANCE_TITLE,Appearance,Apariencia
+UI_APPEARANCE_SEX_TITLE,Sex,Sexo
+UI_APPEARANCE_BEARD_TITLE,Beard,Barba
+UI_APPEARANCE_EARRINGS_TITLE,Earrings,Aretes
 UI_APPEARANCE_FACE,Face %d,Rostro %d
 UI_APPEARANCE_SKIN,Skin %d,Piel %d
 UI_APPEARANCE_HAIRSTYLE,Hairstyle %d,Peinado %d
+UI_APPEARANCE_BEARD,Beard %d,Barba %d
+UI_APPEARANCE_EARRINGS,Earrings %d,Aretes %d
 UI_HAIR_BLACK,Black,Negro
 UI_HAIR_BROWN,Brown,Castaño
 UI_HAIR_BLONDE,Blonde,Rubio
