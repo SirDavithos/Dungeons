@@ -313,16 +313,19 @@ func _update_ability_hud() -> void:
 	for index in range(ability_slots.size()):
 		var slot := ability_slots[index]
 		var ability_id := str(assigned[index]) if index < assigned.size() else ""
-		if ability_id.is_empty() or not AbilityCatalog.has_definition(ability_id):
+		var definition := AbilityCatalog.get_definition(ability_id) if not ability_id.is_empty() else null
+		if definition == null:
 			slot.text = "%s\n%s\n" % [AbilityExecutor.SLOT_KEYS[index], tr("UI_ABILITY_SLOT_EMPTY")]
 			slot.modulate = Color(0.6, 0.6, 0.6)
 			continue
 		var left := 0.0
+		var shield_on := false
 		if executor != null and player != null and is_instance_valid(player):
 			left = float(executor.call("cooldown_remaining", player, ability_id))
-		var cooldown_text := "%.1f s" % left if left > 0.0 else ""
-		slot.text = "%s\n%s\n%s" % [AbilityExecutor.SLOT_KEYS[index], AbilityCatalog.get_display_name(ability_id), cooldown_text]
-		slot.modulate = Color(0.55, 0.55, 0.55) if left > 0.0 else Color.WHITE
+			shield_on = definition.effect_kind == "mage_shield" and bool(executor.call("is_shield_active", player))
+		var cooldown_text := tr("UI_ABILITY_ACTIVE") if shield_on else ("%.1f s" % left if left > 0.0 else "")
+		slot.text = "%s\n%s\n%s" % [AbilityExecutor.SLOT_KEYS[index], definition.get_display_name(), cooldown_text]
+		slot.modulate = Color(0.55, 0.55, 0.55) if left > 0.0 and not shield_on else Color.WHITE
 
 func _update_quick_inventory_hud() -> void:
 	var current_category = int(game.get("quick_inventory_category"))

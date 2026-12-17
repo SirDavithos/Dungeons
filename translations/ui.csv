@@ -676,7 +676,7 @@ UI_ABILITY_PATADA_RODILLA_DESC,A kick that slows the enemy.,Una patada que ralen
 UI_ABILITY_MISIL_MAGICO,Magic missile,Misil mágico
 UI_ABILITY_MISIL_MAGICO_DESC,A homing magic missile.,Un misil mágico teledirigido.
 UI_ABILITY_ESCUDO_MAGO,Mage shield,Escudo de mago
-UI_ABILITY_ESCUDO_MAGO_DESC,A sustained barrier that hardens you against blows.,Una barrera sostenida que te protege de los golpes.
+UI_ABILITY_ESCUDO_MAGO_DESC,A sustained barrier: your mana absorbs damage until it runs out.,Una barrera sostenida: tu maná absorbe el daño hasta agotarse.
 UI_ABILITY_TOQUE_HIELO,Frost touch,Toque de hielo
 UI_ABILITY_TOQUE_HIELO_DESC,A freezing shard that freezes on impact.,Un fragmento helado que congela al impactar.
 UI_ABILITY_CURACION_MENOR,Minor heal,Curación menor
@@ -686,3 +686,5 @@ UI_ABILITY_CASTIGO_DESC,A punitive bolt that knocks the enemy back.,Un rayo puni
 UI_ABILITY_REQUIRES_BOW,Requires a bow equipped.,Requiere un arco equipado.
 UI_ABILITY_REQUIRES_MELEE,Requires a melee weapon equipped.,Requiere un arma cuerpo a cuerpo equipada.
 UI_ABILITY_NO_TARGET,No valid ally in range.,Sin un aliado válido en alcance.
+UI_ABILITY_ACTIVE,Active,Activa
+UI_ABILITY_CASTING,Casting…,Casteando…

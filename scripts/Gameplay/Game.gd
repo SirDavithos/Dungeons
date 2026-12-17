@@ -455,6 +455,15 @@ func _handle_player_input(delta: float) -> void:
 			player.velocity.y = 0.0
 		player.move_and_slide()
 		return
+	if ability_executor.is_channeling_local():
+		# Canalizando una curación: como la venda, no camina ni ataca.
+		player.velocity.x = move_toward(player.velocity.x, 0.0, 10.0)
+		player.velocity.z = move_toward(player.velocity.z, 0.0, 10.0)
+		player.velocity.y -= 18.0 * delta
+		if player.is_on_floor() and player.velocity.y < 0.0:
+			player.velocity.y = 0.0
+		player.move_and_slide()
+		return
 	_update_player_facing()
 	quick_inventory.handle_input()
 	for slot_index in range(4):
@@ -1492,6 +1501,32 @@ func _apply_damage_context(context: DamageContext) -> DamageResult:
 
 ## Único punto que muta salud/energía a partir de un `DamageResult`. El resolver
 ## no toca nodos para poder probarse aislado.
+## Escudo de mago sostenido: el maná absorbe el daño final antes que la vida
+## (`shield_mana_per_damage` por punto); al agotarse el maná la barrera cae y
+## el resto del golpe pasa a salud. Devuelve el daño que llega a la vida.
+func _absorb_with_mage_shield(target_actor: CharacterBody3D, final_damage: float) -> float:
+	if not bool(target_actor.get_meta("mage_shield_active", false)):
+		return final_damage
+	var ratio := float(target_actor.get_meta("mage_shield_ratio", 1.0))
+	if ratio <= 0.0:
+		ratio = 1.0
+	var is_player := target_actor == player
+	var mana := player_mana if is_player else float(target_actor.get_meta("mana", 0.0))
+	if mana <= 0.0:
+		target_actor.set_meta("mage_shield_active", false)
+		return final_damage
+	var absorbed := minf(final_damage, mana / ratio)
+	var spent := absorbed * ratio
+	if is_player:
+		player_mana = maxf(0.0, mana - spent)
+	else:
+		target_actor.set_meta("mana", maxf(0.0, mana - spent))
+	actor_resources.notify_spent(target_actor, "mana")
+	var mana_after := player_mana if is_player else float(target_actor.get_meta("mana", 0.0))
+	if mana_after <= 0.0:
+		target_actor.set_meta("mage_shield_active", false)
+	return final_damage - absorbed
+
 func _apply_damage_result(target_actor: CharacterBody3D, result: DamageResult) -> void:
 	if target_actor == null or not is_instance_valid(target_actor) or result == null:
 		return
@@ -1524,11 +1559,15 @@ func _apply_damage_result(target_actor: CharacterBody3D, result: DamageResult) -
 			status_label.text = tr("UI_BLOCKING")
 		return
 	if target_actor == player:
-		party_lifecycle.apply_damage(player, result.final_damage)
+		var remaining := _absorb_with_mage_shield(player, result.final_damage)
+		if remaining > 0.0:
+			party_lifecycle.apply_damage(player, remaining)
 	elif target_actor.get_meta("ally", false):
 		if target_actor.get_meta("network_player", false):
 			equipment.degrade_actor_equipment(target_actor)
-		party_lifecycle.apply_damage(target_actor, result.final_damage)
+		var remaining := _absorb_with_mage_shield(target_actor, result.final_damage)
+		if remaining > 0.0:
+			party_lifecycle.apply_damage(target_actor, remaining)
 	else:
 		var health := float(target_actor.get_meta("health", 12.0)) - result.final_damage
 		target_actor.set_meta("health", health)

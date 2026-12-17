@@ -29,9 +29,6 @@ func update(delta: float) -> void:
 			cooldowns.erase(actor_key)
 		else:
 			cooldowns[actor_key] = per_actor
-	for actor in _tracked_actors():
-		if actor.has_meta("mage_shield_timer") and float(actor.get_meta("mage_shield_timer", 0.0)) > 0.0:
-			actor.set_meta("mage_shield_timer", maxf(0.0, float(actor.get_meta("mage_shield_timer", 0.0)) - delta))
 	for pending in pending_casts.duplicate():
 		_tick_pending_cast(pending, delta)
 
@@ -87,6 +84,11 @@ func cast_for_actor(actor: CharacterBody3D, ability_id: String, aim_direction: V
 	var is_mage := _actor_archetype(actor) in ["mágico", "magico", "magical"]
 	if definition.is_spell() != is_mage:
 		return _reject(actor, "UI_ABILITY_NOT_LEARNED")
+	# El escudo de mago es sostenido: si ya está activo, este casteo lo apaga
+	# (sin coste ni cooldown); la absorción con maná ocurre al recibir daño.
+	if definition.effect_kind == "mage_shield" and bool(actor.get_meta("mage_shield_active", false)):
+		actor.set_meta("mage_shield_active", false)
+		return true
 	if _cooldown_left(actor, ability_id) > 0.0:
 		return _reject(actor, "UI_ABILITY_COOLDOWN")
 	var reject_key := _check_requirement(actor, definition, weapon_slot_group)
@@ -109,8 +111,8 @@ func cast_for_actor(actor: CharacterBody3D, ability_id: String, aim_direction: V
 		"melee_strike":
 			_cast_melee_strike(actor, aim, definition)
 		"mage_shield":
-			actor.set_meta("mage_shield_timer", definition.shield_duration)
-			actor.set_meta("mage_shield_bonus", definition.shield_resistance_bonus)
+			actor.set_meta("mage_shield_active", true)
+			actor.set_meta("mage_shield_ratio", definition.shield_mana_per_damage)
 		"heal_ally":
 			pending_casts.append({
 				"actor": actor,
@@ -241,13 +243,20 @@ func _tick_pending_cast(pending: Dictionary, delta: float) -> void:
 	if actor == null or not is_instance_valid(actor) or target == null or not is_instance_valid(target) or definition == null:
 		pending_casts.erase(pending)
 		return
+	var is_local := _is_local_player(actor)
 	if bool(actor.get_meta("downed", false)) or bool(actor.get_meta("dead", false)) or bool(actor.get_meta("pounced", false)) or bool(target.get_meta("dead", false)):
 		pending_casts.erase(pending)
+		if is_local:
+			game.call("_clear_action_progress")
 		return
 	pending["remaining"] = float(pending.get("remaining", 0.0)) - delta
 	if float(pending["remaining"]) > 0.0:
+		if is_local and definition.cast_time > 0.0:
+			game.call("_set_action_progress", "UI_ABILITY_CASTING", clampf(1.0 - float(pending["remaining"]) / definition.cast_time, 0.0, 1.0))
 		return
 	pending_casts.erase(pending)
+	if is_local:
+		game.call("_clear_action_progress")
 	if actor.global_position.distance_to(target.global_position) <= definition.heal_range * 1.5:
 		game.call("_heal_party_member", target, definition.heal_amount)
 
@@ -299,8 +308,7 @@ func _pick_heal_target(actor: CharacterBody3D, aim: Vector3, definition: Ability
 		var distance := to_candidate.length()
 		if distance > definition.heal_range:
 			continue
-		if distance > 0.01 and aim.angle_to(to_candidate.normalized()) > deg_to_rad(40.0):
-			continue
+		# Como la venda: vale cualquier aliado en alcance, sin cono de mira.
 		var fraction := _health_fraction(candidate)
 		if fraction < best_fraction:
 			best_fraction = fraction
@@ -314,24 +322,19 @@ func _health_fraction(actor: CharacterBody3D) -> float:
 	var max_health := float(actor.get_meta("max_health", 0.0))
 	return float(actor.get_meta("health", 0.0)) / max_health if max_health > 0.0 else 1.0
 
-func _tracked_actors() -> Array:
-	var actors: Array = []
-	var seen: Dictionary = {}
-	var candidates: Array = []
+## Barrera sostenida activa en este actor (escudo de mago).
+func is_shield_active(actor: CharacterBody3D) -> bool:
+	return actor != null and is_instance_valid(actor) and bool(actor.get_meta("mage_shield_active", false))
+
+## El jugador local está canalizando (curación): no camina ni ataca.
+func is_channeling_local() -> bool:
 	var player := game.get("player") as CharacterBody3D
-	if player != null:
-		candidates.append(player)
-	candidates.append_array(game.get("allied_bots"))
-	for candidate_value in candidates:
-		var candidate := candidate_value as CharacterBody3D
-		if candidate == null or not is_instance_valid(candidate):
-			continue
-		var key := candidate.get_instance_id()
-		if key in seen:
-			continue
-		seen[key] = true
-		actors.append(candidate)
-	return actors
+	if player == null:
+		return false
+	for pending in pending_casts:
+		if pending.get("actor") == player:
+			return true
+	return false
 
 func _is_local_player(actor: CharacterBody3D) -> bool:
 	return actor == game.get("player")

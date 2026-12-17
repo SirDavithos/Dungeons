@@ -51,8 +51,8 @@ extends Resource
 @export var cast_time: float = 0.0
 
 @export_group("Escudo de mago")
-@export var shield_duration: float = 6.0
-@export var shield_resistance_bonus: float = 15.0
+## Maná consumido por punto de daño absorbido mientras la barrera está activa.
+@export var shield_mana_per_damage: float = 1.0
 
 @export_group("Golpe con escudo")
 @export var bash_range: float = 2.8
@@ -119,10 +119,8 @@ func validate() -> PackedStringArray:
 			if bash_knockback < 0.0 or bash_stagger < 0.0:
 				errors.append("knockback y stagger no pueden ser negativos")
 		"mage_shield":
-			if shield_duration <= 0.0:
-				errors.append("shield_duration debe ser mayor que 0")
-			if shield_resistance_bonus < 0.0:
-				errors.append("shield_resistance_bonus no puede ser negativo")
+			if shield_mana_per_damage <= 0.0:
+				errors.append("shield_mana_per_damage debe ser mayor que 0")
 		"heal_ally":
 			if heal_amount <= 0.0:
 				errors.append("heal_amount debe ser mayor que 0")

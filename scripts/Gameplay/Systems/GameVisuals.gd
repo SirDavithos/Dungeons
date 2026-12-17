@@ -175,6 +175,8 @@ func update_player_visual_state(game: Node3D) -> void:
 		target_color = base_color.lightened(0.25)
 	elif bool(game.get("player_blocking")) and not bool(game.get("player_guard_broken")):
 		target_color = base_color.darkened(0.35)
+	if bool(player.get_meta("mage_shield_active", false)):
+		target_color = Color(0.55, 0.75, 1.0)
 	if bool(game.get("player_guard_broken")):
 		target_color = Color(1.0, 0.18, 0.12)
 	for child in player.get_children():
