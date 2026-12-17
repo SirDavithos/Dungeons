@@ -447,6 +447,14 @@ func _handle_player_input(delta: float) -> void:
 			player.velocity.y = 0.0
 		player.move_and_slide()
 		return
+	if float(player.get_meta("slow_timer", 0.0)) > 0.0 and float(player.get_meta("slow_factor", 1.0)) <= 0.01:
+		player.velocity.x = 0.0
+		player.velocity.z = 0.0
+		player.velocity.y -= 18.0 * delta
+		if player.is_on_floor() and player.velocity.y < 0.0:
+			player.velocity.y = 0.0
+		player.move_and_slide()
+		return
 	_update_player_facing()
 	quick_inventory.handle_input()
 	for slot_index in range(4):
@@ -493,7 +501,8 @@ func _handle_player_input(delta: float) -> void:
 	var camera_right := Vector3(camera_basis.x.x, 0.0, camera_basis.x.z).normalized()
 	var camera_forward := Vector3(-camera_basis.z.x, 0.0, -camera_basis.z.z).normalized()
 	var direction := (camera_right * move_input.x - camera_forward * move_input.y).normalized()
-	var active_speed = (player_move_speed + temporary_speed_bonus) * (0.55 if player_blocking else 1.0)
+	var slow_factor := float(player.get_meta("slow_factor", 1.0)) if float(player.get_meta("slow_timer", 0.0)) > 0.0 else 1.0
+	var active_speed = (player_move_speed + temporary_speed_bonus) * (0.55 if player_blocking else 1.0) * clampf(slow_factor, 0.0, 1.0)
 	if direction.length() > 0.01:
 		player.velocity.x = direction.x * active_speed
 		player.velocity.z = direction.z * active_speed

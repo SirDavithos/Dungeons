@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="AbilityDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/AbilityDefinition.gd" id="1_ability"]
+
+[resource]
+script = ExtResource("1_ability")
+id = "misil_magico"
+name_key = "UI_ABILITY_MISIL_MAGICO"
+description_key = "UI_ABILITY_MISIL_MAGICO_DESC"
+archetype = "mágico"
+required_equipment = "focus"
+effect_kind = "projectile"
+cost_type = "mana"
+cost = 20.0
+cooldown = 5.0
+damage = 16.0
+damage_type_id = "piercing"
+projectile_speed = 18.0
+projectile_range = 20.0
+projectile_color = Color(0.65, 0.5, 1, 1)
+homing = true
+homing_turn_rate = 3.0

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="AbilityDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/AbilityDefinition.gd" id="1_ability"]
+
+[resource]
+script = ExtResource("1_ability")
+id = "patada_rodilla"
+name_key = "UI_ABILITY_PATADA_RODILLA"
+description_key = "UI_ABILITY_PATADA_RODILLA_DESC"
+archetype = "físico"
+required_equipment = "melee_weapon"
+effect_kind = "melee_strike"
+cost_type = "energy"
+cost = 15.0
+cooldown = 5.0
+damage = 10.0
+damage_type_id = "bludgeoning"
+bash_range = 2.4
+bash_arc = 80.0
+bash_max_targets = 1
+bash_knockback = 3.0
+bash_stagger = 0.3
+on_hit_slow_factor = 0.5
+on_hit_slow_duration = 3.0

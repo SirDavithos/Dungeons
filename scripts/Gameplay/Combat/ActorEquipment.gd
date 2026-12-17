@@ -42,7 +42,20 @@ func get_player_combat_profile() -> ActorCombatProfile:
 	var data: Dictionary = game.call("_get_selected_character_data")
 	var profile := ActorCombatProfile.from_character(data, get_player_equipped_dict())
 	profile.source_label = str(game.call("_local_player_display_name"))
+	_apply_mage_shield_bonus(profile, game.get("player") as CharacterBody3D)
 	return profile
+
+## Escudo de mago activo: suma resistencia a cada tipo físico mientras dura
+## la barrera (esos tipos no comparten clave de resistencia común).
+func _apply_mage_shield_bonus(profile: ActorCombatProfile, actor: CharacterBody3D) -> void:
+	if actor == null or not is_instance_valid(actor):
+		return
+	var bonus := float(actor.get_meta("mage_shield_bonus", 0.0))
+	if float(actor.get_meta("mage_shield_timer", 0.0)) <= 0.0 or bonus <= 0.0:
+		return
+	for type in DamageTypeCatalog.get_all_types():
+		if type.category == "physical":
+			profile.add_resistance(type.id, bonus)
 
 func get_bot_equipped_dict(bot: CharacterBody3D) -> Dictionary:
 	if bot == null:
@@ -84,6 +97,7 @@ func get_actor_combat_profile(actor: CharacterBody3D) -> ActorCombatProfile:
 			bot_profile.resistances = profile.resistances
 			bot_profile.protection = profile.protection
 			profile = bot_profile
+	_apply_mage_shield_bonus(profile, actor)
 	return profile
 
 func update_remote_actor_equipment(actor: CharacterBody3D) -> void:

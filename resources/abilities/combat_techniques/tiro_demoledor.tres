@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="AbilityDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/AbilityDefinition.gd" id="1_ability"]
+
+[resource]
+script = ExtResource("1_ability")
+id = "tiro_demoledor"
+name_key = "UI_ABILITY_TIRO_DEMOLEDOR"
+description_key = "UI_ABILITY_TIRO_DEMOLEDOR_DESC"
+archetype = "físico"
+required_equipment = "bow"
+effect_kind = "projectile"
+cost_type = "energy"
+cost = 25.0
+cooldown = 6.0
+damage = 45.0
+damage_type_id = "piercing"
+projectile_speed = 30.0
+projectile_range = 24.0
+projectile_color = Color(0.9, 0.75, 0.4, 1)
+impact_knockback = 10.0
+impact_stagger = 0.8

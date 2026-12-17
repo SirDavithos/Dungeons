@@ -317,6 +317,12 @@ func _spawn_boss_replica(is_ritual: bool = false) -> CharacterBody3D:
 	game.add_child(boss)
 	return boss
 
+## Factor de velocidad por ralentización/congelación (1 si no hay estado).
+func _slow_factor(actor: CharacterBody3D) -> float:
+	if float(actor.get_meta("slow_timer", 0.0)) <= 0.0:
+		return 1.0
+	return clampf(float(actor.get_meta("slow_factor", 1.0)), 0.0, 1.0)
+
 func handle_allied_ai(delta: float) -> void:
 	var player = game.get("player") as CharacterBody3D
 	if player == null:
@@ -336,6 +342,14 @@ func handle_allied_ai(delta: float) -> void:
 		if bool(ally.get_meta("pounced", false)):
 			ally.velocity.x = 0.0
 			ally.velocity.z = 0.0
+			ally.velocity.y -= 18.0 * delta
+			if ally.is_on_floor() and ally.velocity.y < 0.0:
+				ally.velocity.y = 0.0
+			ally.move_and_slide()
+			continue
+		if _slow_factor(ally) <= 0.01:
+			ally.velocity.x = move_toward(ally.velocity.x, 0.0, 4.0)
+			ally.velocity.z = move_toward(ally.velocity.z, 0.0, 4.0)
 			ally.velocity.y -= 18.0 * delta
 			if ally.is_on_floor() and ally.velocity.y < 0.0:
 				ally.velocity.y = 0.0
@@ -383,7 +397,7 @@ func handle_allied_ai(delta: float) -> void:
 				desired_position = target_enemy.global_position - to_enemy.normalized() * desired_attack_distance
 		var to_target = desired_position - ally.global_position
 		to_target.y = 0.0
-		var move_speed = float(ally.get_meta("move_speed", 2.4))
+		var move_speed = float(ally.get_meta("move_speed", 2.4)) * _slow_factor(ally)
 		if bool(ally.get_meta("blocking", false)):
 			move_speed *= ALLY_BLOCK_MOVE_FACTOR
 		if to_target.length() > 0.5:
@@ -534,6 +548,14 @@ func handle_enemy_ai(delta: float) -> void:
 				enemy.velocity.y = 0.0
 			enemy.move_and_slide()
 			continue
+		if _slow_factor(enemy) <= 0.01:
+			enemy.velocity.x = move_toward(enemy.velocity.x, 0.0, 4.0)
+			enemy.velocity.z = move_toward(enemy.velocity.z, 0.0, 4.0)
+			enemy.velocity.y -= 18.0 * delta
+			if enemy.is_on_floor() and enemy.velocity.y < 0.0:
+				enemy.velocity.y = 0.0
+			enemy.move_and_slide()
+			continue
 		var target = _get_enemy_target(enemy, actors)
 		if target == null:
 			_idle_enemy(enemy, delta)
@@ -548,7 +570,7 @@ func handle_enemy_ai(delta: float) -> void:
 					if try_start_pounce(enemy, target):
 						_update_enemy_pounce(enemy, delta, pounce_profile)
 						continue
-		var move_speed = float(enemy.get_meta("move_speed", 2.2))
+		var move_speed = float(enemy.get_meta("move_speed", 2.2)) * _slow_factor(enemy)
 		var movement_goal: Vector3 = desired_direction
 		var ai_profile: EnemyAIProfile = null
 		if enemy.has_meta("ai_profile"):
@@ -1020,6 +1042,14 @@ func _boss_ai(delta: float) -> void:
 			boss_enemy.velocity.y = 0.0
 		boss_enemy.move_and_slide()
 		return
+	if _slow_factor(boss_enemy) <= 0.01:
+		boss_enemy.velocity.x = move_toward(boss_enemy.velocity.x, 0.0, 4.0)
+		boss_enemy.velocity.z = move_toward(boss_enemy.velocity.z, 0.0, 4.0)
+		boss_enemy.velocity.y -= 18.0 * delta
+		if boss_enemy.is_on_floor() and boss_enemy.velocity.y < 0.0:
+			boss_enemy.velocity.y = 0.0
+		boss_enemy.move_and_slide()
+		return
 	var target: CharacterBody3D = null
 	var target_distance := INF
 	var downed_target: CharacterBody3D = null
@@ -1044,7 +1074,7 @@ func _boss_ai(delta: float) -> void:
 	game.set("boss_attack_timer", boss_attack_timer)
 	boss_enemy.look_at(target.global_position, Vector3.UP)
 	if distance > 3.5:
-		var move_speed = float(boss_enemy.get_meta("move_speed", 1.7))
+		var move_speed = float(boss_enemy.get_meta("move_speed", 1.7)) * _slow_factor(boss_enemy)
 		var direction = delta_to_target.normalized()
 		boss_enemy.velocity.x = move_toward(boss_enemy.velocity.x, direction.x * move_speed, 1.0)
 		boss_enemy.velocity.z = move_toward(boss_enemy.velocity.z, direction.z * move_speed, 1.0)

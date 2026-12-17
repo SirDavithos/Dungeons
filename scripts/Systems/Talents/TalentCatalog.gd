@@ -109,9 +109,11 @@ static func get_learned_abilities(character: Dictionary) -> Array[String]:
 	var learned: Array[String] = []
 	for talent_id in _unlocked_ids(character):
 		var definition := get_definition(str(talent_id))
-		if definition != null and not definition.granted_ability_id.is_empty() \
-				and not definition.granted_ability_id in learned:
-			learned.append(definition.granted_ability_id)
+		if definition == null:
+			continue
+		for granted_id in definition.granted_ability_ids:
+			if not granted_id in learned:
+				learned.append(granted_id)
 	return learned
 
 ## Normaliza la asignación manual a las 4 ranuras R/F/V/T: descarta ids no
@@ -250,9 +252,10 @@ static func describe_talent(character: Dictionary, talent_id: String) -> String:
 	if not bonus_text.is_empty():
 		lines.append("")
 		lines.append(bonus_text)
-	if not definition.granted_ability_id.is_empty():
+	if not definition.granted_ability_ids.is_empty():
 		lines.append("")
-		lines.append(_t("UI_TALENT_GRANTS_ABILITY") % AbilityCatalog.get_display_name(definition.granted_ability_id))
+		for granted_id in definition.granted_ability_ids:
+			lines.append(_t("UI_TALENT_GRANTS_ABILITY") % AbilityCatalog.get_display_name(granted_id))
 	if definition.is_root() and definition.starting_kit != null:
 		lines.append("")
 		lines.append(_t("UI_TALENT_ROOT_KIT"))
@@ -345,8 +348,9 @@ static func _validate_requirements() -> void:
 		var talent := definition as TalentDefinition
 		if not talent.is_shared() and not _trees.has(talent.tree_id):
 			push_error("TalentCatalog: '%s' pertenece a la rama inexistente '%s'." % [talent.id, talent.tree_id])
-		if not talent.granted_ability_id.is_empty() and not AbilityCatalog.has_definition(talent.granted_ability_id):
-			push_error("TalentCatalog: '%s' concede la habilidad inexistente '%s'." % [talent.id, talent.granted_ability_id])
+		for granted_id in talent.granted_ability_ids:
+			if not AbilityCatalog.has_definition(granted_id):
+				push_error("TalentCatalog: '%s' concede la habilidad inexistente '%s'." % [talent.id, granted_id])
 		for required_id in talent.requires:
 			var required := get_definition(required_id)
 			if required == null:

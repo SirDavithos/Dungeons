@@ -16,3 +16,4 @@ starting_kit = ExtResource("2_kit")
 bonuses = {
 "max_mana": 15
 }
+granted_ability_ids = Array[String](["curacion_menor", "castigo"])

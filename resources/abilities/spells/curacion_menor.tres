@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="AbilityDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/AbilityDefinition.gd" id="1_ability"]
+
+[resource]
+script = ExtResource("1_ability")
+id = "curacion_menor"
+name_key = "UI_ABILITY_CURACION_MENOR"
+description_key = "UI_ABILITY_CURACION_MENOR_DESC"
+archetype = "mágico"
+required_equipment = "focus"
+effect_kind = "heal_ally"
+cost_type = "mana"
+cost = 20.0
+cooldown = 8.0
+damage = 0.0
+damage_type_id = "piercing"
+heal_amount = 12.0
+heal_range = 10.0
+cast_time = 2.0

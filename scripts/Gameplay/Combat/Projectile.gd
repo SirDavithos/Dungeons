@@ -6,8 +6,8 @@ extends Node3D
 ## crea con callback (aplica daño); los clientes lo crean sin callback como
 ## efecto visual, así que no duplican daño.
 ##
-## `shortcut: la trayectoria es recta y sin caída; si hace falta arco o
-## penetración, se añade aquí y no en cada arma.
+## `shortcut: la trayectoria es recta y sin caída salvo el guiado opcional
+## (`set_homing`); si hace falta arco o penetración, se añade aquí.
 
 ## Margen solo para el proyectil visual (sin callback): el cliente no conoce el
 ## RID del tirador remoto y el visual no debe detenerse en su cuerpo. Los
@@ -20,6 +20,13 @@ var max_distance: float = 24.0
 var traveled: float = 0.0
 var _on_hit: Callable = Callable()
 var _exclude: Array = []
+var homing_target: Node3D = null
+var homing_turn_rate: float = 0.0
+
+## Persigue al objetivo girando la dirección a lo sumo `turn_rate` rad/s.
+func set_homing(target: Node3D, turn_rate: float) -> void:
+	homing_target = target
+	homing_turn_rate = maxf(0.0, turn_rate)
 
 func setup(origin: Vector3, travel_direction: Vector3, travel_speed: float, distance: float, color: Color, on_hit: Callable = Callable(), exclude: Array = []) -> void:
 	direction = travel_direction.normalized()
@@ -36,6 +43,13 @@ func setup(origin: Vector3, travel_direction: Vector3, travel_speed: float, dist
 	material.emission = color
 
 func _physics_process(delta: float) -> void:
+	if homing_target != null and homing_turn_rate > 0.0:
+		if is_instance_valid(homing_target) and homing_target.is_inside_tree():
+			var desired := homing_target.global_position - global_position
+			if not desired.is_zero_approx():
+				direction = direction.slerp(desired.normalized(), clampf(homing_turn_rate * delta, 0.0, 1.0))
+		else:
+			homing_target = null
 	var step := direction * speed * delta
 	# El proyectil con daño comprueba desde el primer frame: si espera a recorrer
 	# GRACE_DISTANCE, un enemigo pegado al cuerpo queda dentro del primer tramo y
