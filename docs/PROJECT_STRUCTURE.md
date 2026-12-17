@@ -269,7 +269,7 @@ Los mapas declaran puntos de suministro tipados para armas, munición y consumib
 | Arquitectura final pendiente: crea, valida y recoge objetos del mundo | Responsabilidad compartida: `GameEnemySystem.gd` para drops de enemigos, `GameDirector.gd` para suministros, coordinación de nivel para drops/recogidas; no se ha fijado un script nuevo | Una única instancia y flujo compartido; autoridad del host en red |
 | Define un tipo de enemigo y lo resuelve por id | `scripts/Gameplay/Enemies/` y `resources/enemies/` | `EnemyDefinition.gd`, `EnemyCatalog.gd`, `goblin_melee.tres`, `goblin_warrior.tres`, `goblin_archer.tres`, `goblin_trained_wolf.tres` |
 | Decide qué enemigo ve u oye a cada jugador y deriva su estado de consciencia | `scripts/Gameplay/Enemies/EnemySenses.gd`, `scripts/Gameplay/Systems/NoiseSystem.gd` | `perceive()`, `can_see()`, `can_hear()`, `emit()`, `consume()` |
-| Gestiona el HUD y los paneles de misión | `scenes/Gameplay/HUD/`, `scripts/Gameplay/HUD/` | `GameplayHUD.tscn`, `GameplayHUD.gd` |
+| Gestiona el HUD y los paneles de misión (incluida la barra de habilidades R/F/V/T) | `scenes/Gameplay/HUD/`, `scripts/Gameplay/HUD/` | `GameplayHUD.tscn`, `GameplayHUD.gd` |
 | Gestiona objetivos y reglas por misión | `scripts/Gameplay/Missions/` | `MissionFlow.gd`, `LevelEventDefinition.gd`, `CampaignTwistDefinition.gd` |
 | Aplica el ciclo de caída de la party (daño, derribo, sangrado, muerte, reanimación, rescate, curación) | `scripts/Gameplay/Systems/` | `PartyLifecycle.gd` |
 | Gestiona el inventario rápido (categorías 1-4, rueda y uso de consumibles) | `scripts/Gameplay/Systems/` | `QuickInventory.gd` |
