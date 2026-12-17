@@ -496,6 +496,8 @@ func load_save_data(save_data: Dictionary) -> bool:
 	chest = loaded_chest
 	equipped = loaded_equipment
 	chest_weight_limit = maxf(0.0, float(save_data.get("chest_weight_limit", DEFAULT_CHEST_WEIGHT)))
+	# Migración: las instancias rotas de guardados anteriores se destruyen.
+	destroy_broken_items()
 	return true
 
 func _instance_from_save_entry(entry: Variant) -> ItemInstance:
@@ -527,3 +529,46 @@ func get_slot_label(slot_name: String) -> String:
 
 func unequip(slot_name: String) -> ItemInstance:
 	return unequip_slot(slot_name)
+
+## Destruye una instancia en todos sus huecos y contenedores: al romperse no
+## queda objeto roto ni reparable, y sus slots quedan libres. Devuelve si
+## había algo que quitar.
+func destroy_item(item: ItemInstance) -> bool:
+	if item == null:
+		return false
+	var removed := false
+	for slot_name in equipped.keys():
+		if equipped[slot_name] == item:
+			equipped[slot_name] = null
+			removed = true
+	while chest.has(item):
+		chest.erase(item)
+		removed = true
+	for container_value in equipped.values():
+		var container := container_value as ItemInstance
+		if container != null and container.contained_item == item:
+			container.contained_item = null
+			removed = true
+	for container_item in chest:
+		if container_item.contained_item == item:
+			container_item.contained_item = null
+			removed = true
+	return removed
+
+## Barrido de rotura: destruye toda instancia equipada o en el cofre que haya
+## llegado a durabilidad cero. Lo usan las rutas que degradan y la carga de
+## guardados (migración de instancias rotas anteriores).
+func destroy_broken_items() -> int:
+	var candidates: Array[ItemInstance] = []
+	for item_value in equipped.values():
+		var item := item_value as ItemInstance
+		if item != null and item.is_broken() and not candidates.has(item):
+			candidates.append(item)
+	for item in chest:
+		if item.is_broken() and not candidates.has(item):
+			candidates.append(item)
+	var destroyed := 0
+	for item in candidates:
+		if destroy_item(item):
+			destroyed += 1
+	return destroyed

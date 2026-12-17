@@ -167,6 +167,9 @@ func resolve_remote_player_attack(sender: CharacterBody3D, aim_direction: Vector
 	var equipment = game.get("equipment")
 	if equipment != null:
 		equipment.call("degrade_item", weapon)
+	# El envío autoritativo de abajo (peer_id/system ya resueltos) replica la rotura.
+	if weapon.is_broken() and system.destroy_broken_items() > 0 and equipment != null:
+		equipment.call("update_remote_actor_equipment", sender)
 	sender.set_meta("attack_cooldown", 0.45 / maxf(0.25, weapon.get_attack_speed()))
 	if is_ranged:
 		var endpoint := sender.global_position + attack_direction * attack_range

@@ -1494,7 +1494,7 @@ No hace falta crear un `match`, una entrada en `InventorySystem` ni una rama en 
 
 ### Instancia y guardado
 
-`ItemInstance` referencia una definición y guarda el estado mutable: `definition_id`, `durability`, `ammo`, `quantity` y, en las faltiqueras, `contained_item` con la instancia del consumible cargado. Comprar o equipar no modifica la definición común. El comportamiento actual conserva una instancia rota con durabilidad cero y deja de aplicarle daño/armadura; la regla final acordada es destruir cualquier objeto en el instante en que se rompe. No debe permanecer disponible para repararlo, soltarlo o recogerlo; la implementación todavía debe actualizarse.
+`ItemInstance` referencia una definición y guarda el estado mutable: `definition_id`, `durability`, `ammo`, `quantity` y, en las faltiqueras, `contained_item` con la instancia del consumible cargado. Comprar o equipar no modifica la definición común. Al romperse, la instancia se destruye en el instante (`destroy_broken_items()`): no permanece disponible para repararla, soltarla ni recogerla, y el barrido al cargar elimina las rotas de guardados anteriores.
 
 El guardado por perfil usa `format = 2` y serializa cada instancia como `{definition_id, durability, ammo, quantity}`; una faltiquera añade `contained_item` de forma anidada y el peso de la instancia incluye ese contenido. `InventorySystem.load_save_data()` acepta también el formato antiguo (diccionario completo con `id`) y lo migra mediante los alias. Un objeto de dos huecos se guarda en sus dos ranuras y, al cargar, ambas comparten la misma instancia para que el desgaste y el desequipado sigan siendo coherentes.
 

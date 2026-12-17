@@ -126,8 +126,8 @@ func get_effect() -> ItemEffect:
 func is_broken() -> bool:
 	return get_max_durability() > 0 and durability <= 0
 
-## Un objeto roto sigue existiendo (y conservando su desgaste) pero deja de
-## aportar daño o armadura, como hacía el catálogo anterior.
+## Al romperse, la instancia se destruye (InventorySystem.destroy_broken_items);
+## el objeto roto nunca persiste ni aporta daño o armadura.
 func get_damage() -> float:
 	return 0.0 if is_broken() or definition == null else definition.damage
 

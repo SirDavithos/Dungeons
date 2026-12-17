@@ -118,6 +118,8 @@ func degrade_actor_equipment(actor: CharacterBody3D) -> void:
 		if item != null and item.get_item_type() in ["armor", "shield"] and not degraded.has(item):
 			degrade_item(item)
 			degraded.append(item)
+	if system.destroy_broken_items() > 0 and actor == game.get("player"):
+		game.call("_notify_inventory_changed")
 	if actor.get_meta("network_player", false):
 		update_remote_actor_equipment(actor)
 		game.call("_send_authoritative_inventory", int(actor.get_meta("peer_id", -1)))
@@ -134,6 +136,8 @@ func degrade_equipped_armor() -> void:
 		if item != null and item.get_item_type() in ["armor", "shield"] and not degraded_items.has(item):
 			degrade_item(item)
 			degraded_items.append(item)
+	if controller.get_inventory_system().destroy_broken_items() > 0:
+		game.call("_notify_inventory_changed")
 
 func degrade_item(item: ItemInstance) -> void:
 	if item == null:

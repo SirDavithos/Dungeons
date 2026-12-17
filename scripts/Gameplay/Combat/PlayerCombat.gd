@@ -265,6 +265,10 @@ func perform_attack() -> void:
 		var equipment = game.get("equipment")
 		if equipment != null:
 			equipment.call("degrade_item", active_weapon)
+		if active_weapon.is_broken():
+			var local_system = game.call("_local_inventory_system")
+			if local_system != null and int(local_system.destroy_broken_items()) > 0:
+				game.call("_notify_inventory_changed")
 	var attack_color: Color = active_weapon.get_icon_color() if is_ranged else Color.WHITE
 	var weapon_type_id := active_weapon.get_damage_type_id()
 	if is_magic_ranged:
