@@ -311,7 +311,7 @@ El refactor ya ha dejado implantadas varias extracciones clave:
 
 - La campaña se carga desde recursos y avanza con `CampaignRouter.gd`.
 - El flujo de objetivos por misión, el fin de misión (victoria/derrota, jefes, resultado) y la recompensa de campaña viven en `MissionFlow.gd`; `Game.gd` conserva envoltorios para subclases y consumidores externos.
-- Los estados temporales (fuego, buffs) viven en `Combat/StatusEffects.gd`, el equipo/defensa del actor en `Combat/ActorEquipment.gd` y la regeneración de recursos y efectos de consumibles en `Combat/ActorResources.gd`; `Game.gd` mantiene las variables de recurso del jugador y `apply_on_fire()` como envoltorio para `FireHazard.gd`.
+- Los estados temporales (fuego, buffs, ralentización/congelación) viven en `Combat/StatusEffects.gd`, el equipo/defensa del actor en `Combat/ActorEquipment.gd` y la regeneración de recursos y efectos de consumibles en `Combat/ActorResources.gd`; `Game.gd` mantiene las variables de recurso del jugador y `apply_on_fire()` como envoltorio para `FireHazard.gd`.
 - `GameCamera.gd` incluye la cámara de muerte y el ciclado de espectado además del seguimiento normal.
 - La IA y spawns de enemigos están encapsulados en `GameEnemySystem.gd`.
 - Los sentidos son por enemigo (`EnemySenses.gd`) y el ruido del grupo se emite a una cola por tick (`NoiseSystem.gd`); `GameEnemySystem` deriva el estado `oculto`/`encontrado`/`buscado` de cada jugador a partir de cuántos enemigos vivos lo conocen.

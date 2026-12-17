@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Game.gd": {
-    "mtime": 1797500293.1341245,
-    "seen": 1797500431.1233568,
-    "ast_hash": "1b83afaed55b588ea95bff54fb77e724",
+    "mtime": 1797501981.9856646,
+    "seen": 1797502149.9201434,
+    "ast_hash": "14e38151ac9686b85ee6c66c196b2040",
     "semantic_hash": ""
   },
   "scripts/Gameplay/GharokLevel.gd": {
@@ -282,15 +282,15 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Enemies/GameEnemySystem.gd": {
-    "mtime": 1797499776.5701146,
-    "seen": 1797500431.1233556,
-    "ast_hash": "ed3f241ef836130c7cf95c8024a924ab",
+    "mtime": 1797501978.6135187,
+    "seen": 1797502149.9201407,
+    "ast_hash": "500f08664b7a2a7600ea55c61d3b436d",
     "semantic_hash": ""
   },
   "scripts/Gameplay/HUD/GameplayHUD.gd": {
-    "mtime": 1797474769.949592,
-    "seen": 1797500431.1233618,
-    "ast_hash": "c2155321d372d2ada9eeba7d29b2c3b6",
+    "mtime": 1797500582.1309886,
+    "seen": 1797502149.9201517,
+    "ast_hash": "a1939cebb30f22fa677c0afa7e7ceb76",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Missions/MissionFlow.gd": {
@@ -468,9 +468,9 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_ROADMAP.md": {
-    "mtime": 1797500405.2673085,
-    "seen": 1797500431.1234562,
-    "ast_hash": "94820f9dd66b0bd8e009cee50691cdab",
+    "mtime": 1797502137.2710328,
+    "seen": 1797502149.9203098,
+    "ast_hash": "eba6b987b2d4cc267a688a5e264dbf76",
     "semantic_hash": ""
   },
   "docs/LORE_IDEAS_SUELTAS.MD": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "docs/PROJECT_STRUCTURE.md": {
-    "mtime": 1797500414.4100187,
-    "seen": 1797500431.123459,
-    "ast_hash": "a0c0b7f71db609ad5f6a2d1ebe6c1faa",
+    "mtime": 1797502141.1148107,
+    "seen": 1797502149.920314,
+    "ast_hash": "574b8b4411c9247a20b0e4ff1b6945cc",
     "semantic_hash": ""
   },
   "extras/README.md": {
@@ -954,9 +954,9 @@
     "semantic_hash": ""
   },
   "resources/talents/arcano/arcano_raiz.tres": {
-    "mtime": 1794485775.6808448,
-    "seen": 1794489180.4064548,
-    "ast_hash": "842aa50c2b9d58bf35ee24ef2932cf78",
+    "mtime": 1797502018.2561557,
+    "seen": 1797502149.9199007,
+    "ast_hash": "0713b756906ed6e016da6b4b2ef09580",
     "semantic_hash": ""
   },
   "resources/talents/arcano/arcano_velo.tres": {
@@ -990,9 +990,9 @@
     "semantic_hash": ""
   },
   "resources/talents/arquero_cazador/arquero_raiz.tres": {
-    "mtime": 1794485775.6850204,
-    "seen": 1794489180.4064658,
-    "ast_hash": "8fcd85caafec147f45b2358d770dda07",
+    "mtime": 1797502018.2527344,
+    "seen": 1797502149.919911,
+    "ast_hash": "3501144e3fff79b6fb5af424487b141f",
     "semantic_hash": ""
   },
   "resources/talents/caballero/caballero_acero.tres": {
@@ -1014,15 +1014,15 @@
     "semantic_hash": ""
   },
   "resources/talents/caballero/caballero_guardia.tres": {
-    "mtime": 1797500267.3991945,
-    "seen": 1797500431.1231585,
-    "ast_hash": "62f065b5c3d86f21b52fff6228c7c97a",
+    "mtime": 1797500794.9461815,
+    "seen": 1797502149.919917,
+    "ast_hash": "d4bfba1c7725a9e72060e5df5480e02b",
     "semantic_hash": ""
   },
   "resources/talents/caballero/caballero_raiz.tres": {
-    "mtime": 1794485775.6930482,
-    "seen": 1794489180.4064753,
-    "ast_hash": "c27d0b806de34b3251ce726867cfe940",
+    "mtime": 1797502018.2527344,
+    "seen": 1797502149.9199183,
+    "ast_hash": "b0bcf8c592b804da5eeada2d521650a7",
     "semantic_hash": ""
   },
   "resources/talents/comun/comun_aguante.tres": {
@@ -1062,9 +1062,9 @@
     "semantic_hash": ""
   },
   "resources/talents/elemental/elemental_llama.tres": {
-    "mtime": 1797500267.3921957,
-    "seen": 1797500431.1231706,
-    "ast_hash": "30b48a6f5027cc0c895033c13b4fa6a7",
+    "mtime": 1797500794.945182,
+    "seen": 1797502149.9199286,
+    "ast_hash": "d81ddf7b4693372acad674b5b718880c",
     "semantic_hash": ""
   },
   "resources/talents/elemental/elemental_mana.tres": {
@@ -1086,9 +1086,9 @@
     "semantic_hash": ""
   },
   "resources/talents/elemental/elemental_raiz.tres": {
-    "mtime": 1794485775.703658,
-    "seen": 1794489180.4064953,
-    "ast_hash": "429619be6da9030925d0529f6ad0c1b8",
+    "mtime": 1797502018.238715,
+    "seen": 1797502149.9199345,
+    "ast_hash": "588920d6eb8a57a29a7e91d667823329",
     "semantic_hash": ""
   },
   "resources/talents/picaro/picaro_crueldad.tres": {
@@ -1104,9 +1104,9 @@
     "semantic_hash": ""
   },
   "resources/talents/picaro/picaro_raiz.tres": {
-    "mtime": 1794485775.7070005,
-    "seen": 1794489180.4064994,
-    "ast_hash": "f370ad65d6753a6526c550d581d8b852",
+    "mtime": 1797502018.2591493,
+    "seen": 1797502149.9199388,
+    "ast_hash": "fe914ca5ae6562867daf060b06a8f52f",
     "semantic_hash": ""
   },
   "resources/talents/picaro/picaro_reflejos.tres": {
@@ -1140,9 +1140,9 @@
     "semantic_hash": ""
   },
   "resources/talents/sacerdote/sacerdote_raiz.tres": {
-    "mtime": 1794485775.712918,
-    "seen": 1794489180.4065096,
-    "ast_hash": "132d46caa6c3f62011df2bb4b967fca5",
+    "mtime": 1797502018.2591493,
+    "seen": 1797502149.9199486,
+    "ast_hash": "aaf18bd54b5cb1063c3304aaba091120",
     "semantic_hash": ""
   },
   "resources/talents/sacerdote/sacerdote_serenidad.tres": {
@@ -1188,15 +1188,15 @@
     "semantic_hash": ""
   },
   "scripts/Systems/Talents/TalentCatalog.gd": {
-    "mtime": 1797500263.4043121,
-    "seen": 1797500431.1234388,
-    "ast_hash": "741fe9fd838edb4df34a6d3b455f7231",
+    "mtime": 1797501960.4947042,
+    "seen": 1797502149.9202797,
+    "ast_hash": "1ee1a9ddcd04b95b603ec78c527047c0",
     "semantic_hash": ""
   },
   "scripts/Systems/Talents/TalentDefinition.gd": {
-    "mtime": 1797500263.3587728,
-    "seen": 1797500431.1234403,
-    "ast_hash": "08ea72b471a16cca7b61cf1a2bdaffa1",
+    "mtime": 1797501956.6939795,
+    "seen": 1797502149.9202821,
+    "ast_hash": "ffcd938e3c3446faa0b02c45cc3f852a",
     "semantic_hash": ""
   },
   "scripts/Systems/Talents/TalentTreeDefinition.gd": {
@@ -1356,9 +1356,9 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Combat/Projectile.gd": {
-    "mtime": 1796955495.447415,
-    "seen": 1796956164.8320007,
-    "ast_hash": "806abf91c716d0026fb4324c6fa612b9",
+    "mtime": 1797501973.6190372,
+    "seen": 1797502149.920115,
+    "ast_hash": "2178f73155ecb5c216f01a875451c190",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Enemies/EnemyAIProfile.gd": {
@@ -1560,9 +1560,9 @@
     "semantic_hash": ""
   },
   "scenes/Gameplay/HUD/GameplayHUD.tscn": {
-    "mtime": 1796954883.4963467,
-    "seen": 1796956164.8318017,
-    "ast_hash": "a454e475100c015ecab0d06ccbc75102",
+    "mtime": 1797500576.754923,
+    "seen": 1797502149.9200149,
+    "ast_hash": "2458da3c0c7e3e21785a94d3d62631ce",
     "semantic_hash": ""
   },
   "scenes/Gameplay/Items/GroundWeapon.tscn": {
@@ -1692,15 +1692,15 @@
     "semantic_hash": ""
   },
   "scripts/Gameplay/Combat/ActorEquipment.gd": {
-    "mtime": 1797475640.876172,
-    "seen": 1797500431.1233277,
-    "ast_hash": "e9e413708d196964a879079edc86521a",
+    "mtime": 1797502121.6948857,
+    "seen": 1797502149.9200933,
+    "ast_hash": "2297394a4c4c7c1ee7361aa95bfee4f5",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Combat/StatusEffects.gd": {
-    "mtime": 1797474767.6606984,
-    "seen": 1797500431.1233418,
-    "ast_hash": "f9b3536b90a3db3909e0e3476619c162",
+    "mtime": 1797501968.899735,
+    "seen": 1797502149.9201171,
+    "ast_hash": "ec78e4e3a2031162a6751b2546845e8e",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Combat/ActorResources.gd": {
@@ -1782,21 +1782,21 @@
     "semantic_hash": ""
   },
   "resources/abilities/combat_techniques/shield_bash.tres": {
-    "mtime": 1797500267.3821986,
-    "seen": 1797500431.1229806,
-    "ast_hash": "a8c557ffae0040c3766b594180560613",
+    "mtime": 1797502018.2367167,
+    "seen": 1797502149.9196784,
+    "ast_hash": "cea72cb630d08251d9005c19eb9c8db7",
     "semantic_hash": ""
   },
   "resources/abilities/spells/fireball_spell.tres": {
-    "mtime": 1797500267.3806808,
-    "seen": 1797500431.1229835,
-    "ast_hash": "5bb4725645f42d4a2243e0104439465b",
+    "mtime": 1797502018.2307148,
+    "seen": 1797502149.9196966,
+    "ast_hash": "229d172b83a86722d0d74f3fc82b98a9",
     "semantic_hash": ""
   },
   "scripts/Gameplay/Combat/AbilityExecutor.gd": {
-    "mtime": 1797500287.390888,
-    "seen": 1797500431.1233244,
-    "ast_hash": "6f386975c97c304e63648afb91007b91",
+    "mtime": 1797502002.250185,
+    "seen": 1797502149.92009,
+    "ast_hash": "c2a3a16826a081cd61affc5794433588",
     "semantic_hash": ""
   },
   "scripts/Systems/Talents/AbilityCatalog.gd": {
@@ -1806,9 +1806,69 @@
     "semantic_hash": ""
   },
   "scripts/Systems/Talents/AbilityDefinition.gd": {
-    "mtime": 1797500258.6537964,
-    "seen": 1797500431.1234374,
-    "ast_hash": "977d3fefccb78bae7c583e1538fc01ec",
+    "mtime": 1797501956.6939795,
+    "seen": 1797502149.9202778,
+    "ast_hash": "2bda0c8f71faa7b42de711eb20bc2e12",
+    "semantic_hash": ""
+  },
+  "resources/abilities/combat_techniques/estocada.tres": {
+    "mtime": 1797502024.9664564,
+    "seen": 1797502149.9196682,
+    "ast_hash": "fcf665184b322637a5df8ac2d6331ec1",
+    "semantic_hash": ""
+  },
+  "resources/abilities/combat_techniques/patada_rodilla.tres": {
+    "mtime": 1797502024.9977455,
+    "seen": 1797502149.919672,
+    "ast_hash": "e7b13619d46a25e74b80cfc3052d5000",
+    "semantic_hash": ""
+  },
+  "resources/abilities/combat_techniques/pelea_sucia.tres": {
+    "mtime": 1797502024.9977455,
+    "seen": 1797502149.9196746,
+    "ast_hash": "4e9070e6b94bbbfae45ef07d269d96f0",
+    "semantic_hash": ""
+  },
+  "resources/abilities/combat_techniques/tiro_demoledor.tres": {
+    "mtime": 1797502024.9997463,
+    "seen": 1797502149.9196818,
+    "ast_hash": "7568e4a3e510a1e56547fa993d0faaaf",
+    "semantic_hash": ""
+  },
+  "resources/abilities/combat_techniques/tiro_doble.tres": {
+    "mtime": 1797502024.9997463,
+    "seen": 1797502149.9196846,
+    "ast_hash": "2c18f0c440b50dbd1e3779113e69dfec",
+    "semantic_hash": ""
+  },
+  "resources/abilities/spells/castigo.tres": {
+    "mtime": 1797502025.0278955,
+    "seen": 1797502149.9196875,
+    "ast_hash": "f040234f56f42b20de8636b1adabdfee",
+    "semantic_hash": ""
+  },
+  "resources/abilities/spells/curacion_menor.tres": {
+    "mtime": 1797502025.0278955,
+    "seen": 1797502149.919691,
+    "ast_hash": "b94c63c3f110f56e52f1cfd13a4aaa26",
+    "semantic_hash": ""
+  },
+  "resources/abilities/spells/escudo_mago.tres": {
+    "mtime": 1797502025.0127547,
+    "seen": 1797502149.9196935,
+    "ast_hash": "376c543bcc75cf389872f83b06c55c0d",
+    "semantic_hash": ""
+  },
+  "resources/abilities/spells/misil_magico.tres": {
+    "mtime": 1797502024.9977455,
+    "seen": 1797502149.9196994,
+    "ast_hash": "820c3b2f805fe8dddfcea736fc19da14",
+    "semantic_hash": ""
+  },
+  "resources/abilities/spells/toque_hielo.tres": {
+    "mtime": 1797502025.0127547,
+    "seen": 1797502149.9197025,
+    "ast_hash": "24e2732fd18e3c470680e48703694c86",
     "semantic_hash": ""
   }
 }
