@@ -74,6 +74,8 @@ var player_energy_regen_delay: float = 0.0
 var player_attack_power: float = 5.0
 var player_move_speed: float = 5.5
 var player_talent_bonuses: Dictionary = {}
+var learned_abilities: Array = []
+var assigned_abilities: Array = ["", "", "", ""]
 var player_attack_cooldown: float = 0.0
 var player_push_cooldown: float = 0.0
 var boss_attack_timer: float = 0.0
@@ -117,6 +119,7 @@ var world_loot: WorldLoot = WorldLoot.new()
 var quick_inventory: QuickInventory = QuickInventory.new()
 var enemy_attacks: EnemyAttacks = EnemyAttacks.new()
 var player_combat: PlayerCombat = PlayerCombat.new()
+var ability_executor: AbilityExecutor = AbilityExecutor.new()
 var party_spawn: PartySpawn = PartySpawn.new()
 var debug_commands: DebugCommands
 var party_sync: PartySync = PartySync.new()
@@ -182,6 +185,7 @@ func _ready() -> void:
 	quick_inventory.setup(self)
 	enemy_attacks.setup(self)
 	player_combat.setup(self)
+	ability_executor.setup(self)
 	party_spawn.setup(self, CHARACTER_MOVE_SPEED, NO_SHIELD_BLOCK_COST_FACTOR)
 	debug_commands = DebugCommandsScene.instantiate() as DebugCommands
 	add_child(debug_commands)
@@ -294,6 +298,7 @@ func _process(delta: float) -> void:
 	if _simulates_enemies():
 		actor_resources.update_player(delta)
 	status_effects.update_all(delta)
+	ability_executor.update(delta)
 	player_attack_cooldown = max(0.0, player_attack_cooldown - delta)
 	player_push_cooldown = maxf(0.0, player_push_cooldown - delta)
 	player_parry_timer = max(0.0, player_parry_timer - delta)
@@ -382,6 +387,8 @@ func _apply_selected_character_stats() -> void:
 	var power_value = float(stats.get("power", 10))
 	var archetype = str(data.get("archetype", "físico")).to_lower()
 	player_talent_bonuses = TalentCatalog.get_bonuses(data.get("unlocked_talents", []))
+	learned_abilities = TalentCatalog.get_learned_abilities(data)
+	assigned_abilities = TalentCatalog.sanitize_assigned_abilities(data)
 
 	player_resource_kind = "mana" if archetype in ["mágico", "magical"] else "energy"
 	player_max_health = max_health_value
@@ -442,6 +449,9 @@ func _handle_player_input(delta: float) -> void:
 		return
 	_update_player_facing()
 	quick_inventory.handle_input()
+	for slot_index in range(4):
+		if Input.is_action_just_pressed(AbilityExecutor.SLOT_ACTIONS[slot_index]):
+			ability_executor.try_cast_local(slot_index)
 	var push_requested := Input.is_action_pressed("defend_parry") and Input.is_action_just_pressed("attack_primary")
 	if push_requested:
 		player_combat.perform_push()
@@ -782,6 +792,9 @@ func _rpc_request_player_push(aim_direction: Vector3, weapon_slot: String) -> vo
 
 func _rpc_request_ranged_shot(aim_direction: Vector3, weapon_slot: String) -> void:
 	_request_ranged_shot.rpc_id(1, aim_direction, weapon_slot)
+
+func _rpc_request_ability_cast(slot_index: int, aim_direction: Vector3, weapon_slot: String) -> void:
+	_request_ability_cast.rpc_id(1, slot_index, aim_direction, weapon_slot)
 
 func _rpc_request_melee_swing(aim_direction: Vector3, weapon_slot: String) -> void:
 	_request_melee_swing.rpc_id(1, aim_direction, weapon_slot)
@@ -1312,6 +1325,15 @@ func _request_ranged_shot(aim_direction: Vector3, weapon_slot: String) -> void:
 	if sender_actor == null:
 		return
 	remote_player_sync.resolve_remote_player_attack(sender_actor, aim_direction, weapon_slot, true)
+
+## Petición de casteo de un cliente. El anfitrión deriva habilidad, equipo,
+## recurso y cooldown de su estado autoritativo del remitente.
+@rpc("any_peer", "call_remote", "reliable")
+func _request_ability_cast(slot_index: int, aim_direction: Vector3, weapon_slot: String) -> void:
+	var sender_actor := remote_player_sync.validated_attack_sender()
+	if sender_actor == null:
+		return
+	ability_executor.cast_remote(sender_actor, slot_index, aim_direction, weapon_slot)
 
 @rpc("authority", "call_remote", "unreliable")
 func _sync_attack_visual(enemy_id: int, direction: String, damage: float) -> void:

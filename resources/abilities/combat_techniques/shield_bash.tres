@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="AbilityDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/AbilityDefinition.gd" id="1_ability"]
+
+[resource]
+script = ExtResource("1_ability")
+id = "shield_bash"
+name_key = "UI_ABILITY_SHIELD_BASH"
+description_key = "UI_ABILITY_SHIELD_BASH_DESC"
+archetype = "físico"
+effect_kind = "shield_bash"
+cost_type = "energy"
+cost = 20.0
+cooldown = 5.0
+damage = 18.0
+damage_type_id = "bludgeoning"
+bash_range = 2.8
+bash_arc = 110.0
+bash_max_targets = 3
+bash_knockback = 8.0
+bash_stagger = 0.8

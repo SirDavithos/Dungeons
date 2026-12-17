@@ -44,6 +44,8 @@ var level: int = 1
 var talent_points: int = 0
 var unlocked_talents: Array = []
 var unlocked_skills: Array = []
+## Asignación manual a las 4 ranuras R/F/V/T (ids de habilidad o "").
+var assigned_abilities: Array = ["", "", "", ""]
 
 var max_health: int = 100
 var max_mana: int = 80
@@ -181,6 +183,7 @@ func to_dictionary() -> Dictionary:
         "talent_points": talent_points,
         "unlocked_talents": unlocked_talents,
         "unlocked_skills": unlocked_skills,
+        "assigned_abilities": assigned_abilities,
         "max_health": max_health,
         "max_mana": max_mana,
         "max_energy": max_energy,

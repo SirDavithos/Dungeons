@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="AbilityDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Systems/Talents/AbilityDefinition.gd" id="1_ability"]
+
+[resource]
+script = ExtResource("1_ability")
+id = "fireball_spell"
+name_key = "UI_ABILITY_FIREBALL"
+description_key = "UI_ABILITY_FIREBALL_DESC"
+archetype = "mágico"
+effect_kind = "fireball_projectile"
+cost_type = "mana"
+cost = 25.0
+cooldown = 4.0
+damage = 30.0
+damage_type_id = "fire"
+projectile_speed = 22.0
+projectile_range = 18.0
+projectile_color = Color(1, 0.45, 0.1, 1)
+fire_tick_damage = 8.0
+fire_tick_interval = 1.0
+fire_linger_duration = 4.0

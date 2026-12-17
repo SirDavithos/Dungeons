@@ -157,6 +157,57 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 13
 autowrap_mode = 3
 
+[node name="AbilitiesTitle" type="Label" parent="Margin/VBox/Body/TalentsPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Habilidades"
+
+[node name="AbilitiesHint" type="Label" parent="Margin/VBox/Body/TalentsPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+modulate = Color(0.78, 0.72, 0.62, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
+text = "Elige una ranura (R/F/V/T) y asigna una habilidad aprendida."
+
+[node name="AbilitySlots" type="HBoxContainer" parent="Margin/VBox/Body/TalentsPanel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AbilitySlot0" type="Button" parent="Margin/VBox/Body/TalentsPanel/VBox/AbilitySlots"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "R: —"
+
+[node name="AbilitySlot1" type="Button" parent="Margin/VBox/Body/TalentsPanel/VBox/AbilitySlots"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "F: —"
+
+[node name="AbilitySlot2" type="Button" parent="Margin/VBox/Body/TalentsPanel/VBox/AbilitySlots"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "V: —"
+
+[node name="AbilitySlot3" type="Button" parent="Margin/VBox/Body/TalentsPanel/VBox/AbilitySlots"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "T: —"
+
+[node name="LearnedAbilities" type="VBoxContainer" parent="Margin/VBox/Body/TalentsPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
 [node name="TalentStatusLabel" type="Label" parent="Margin/VBox/Body/TalentsPanel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -241,3 +292,7 @@ title = "Reiniciar talentos"
 [connection signal="pressed" from="Margin/VBox/Navigation/LobbyButton" to="." method="_on_back_pressed"]
 [connection signal="pressed" from="BackButton" to="." method="_on_back_pressed"]
 [connection signal="confirmed" from="ResetDialog" to="." method="_on_reset_confirmed"]
+[connection signal="pressed" from="Margin/VBox/Body/TalentsPanel/VBox/AbilitySlots/AbilitySlot0" to="." method="_on_ability_slot_pressed" binds=[0]]
+[connection signal="pressed" from="Margin/VBox/Body/TalentsPanel/VBox/AbilitySlots/AbilitySlot1" to="." method="_on_ability_slot_pressed" binds=[1]]
+[connection signal="pressed" from="Margin/VBox/Body/TalentsPanel/VBox/AbilitySlots/AbilitySlot2" to="." method="_on_ability_slot_pressed" binds=[2]]
+[connection signal="pressed" from="Margin/VBox/Body/TalentsPanel/VBox/AbilitySlots/AbilitySlot3" to="." method="_on_ability_slot_pressed" binds=[3]]

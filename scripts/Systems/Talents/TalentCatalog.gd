@@ -102,6 +102,32 @@ static func has_root(character: Dictionary) -> bool:
 			return true
 	return false
 
+## Habilidades activas concedidas por los talentos aprendidos, en orden de
+## aprendizaje y sin duplicar. Son las aprendidas; asignarlas a ranuras es
+## responsabilidad de `assigned_abilities` (ver sanitize más abajo).
+static func get_learned_abilities(character: Dictionary) -> Array[String]:
+	var learned: Array[String] = []
+	for talent_id in _unlocked_ids(character):
+		var definition := get_definition(str(talent_id))
+		if definition != null and not definition.granted_ability_id.is_empty() \
+				and not definition.granted_ability_id in learned:
+			learned.append(definition.granted_ability_id)
+	return learned
+
+## Normaliza la asignación manual a las 4 ranuras R/F/V/T: descarta ids no
+## aprendidos, desconocidos o duplicados y rellena con "" hasta 4.
+## No muta el diccionario recibido.
+static func sanitize_assigned_abilities(character: Dictionary) -> Array:
+	var learned := get_learned_abilities(character)
+	var result: Array = ["", "", "", ""]
+	var raw = character.get("assigned_abilities", [])
+	if raw is Array:
+		for index in mini(4, raw.size()):
+			var ability_id := str(raw[index])
+			if ability_id in learned and not ability_id in result:
+				result[index] = ability_id
+	return result
+
 static func get_bonuses(unlocked_talents: Array) -> Dictionary:
 	var totals: Dictionary = {}
 	for talent_id in unlocked_talents:
@@ -224,6 +250,9 @@ static func describe_talent(character: Dictionary, talent_id: String) -> String:
 	if not bonus_text.is_empty():
 		lines.append("")
 		lines.append(bonus_text)
+	if not definition.granted_ability_id.is_empty():
+		lines.append("")
+		lines.append(_t("UI_TALENT_GRANTS_ABILITY") % AbilityCatalog.get_display_name(definition.granted_ability_id))
 	if definition.is_root() and definition.starting_kit != null:
 		lines.append("")
 		lines.append(_t("UI_TALENT_ROOT_KIT"))
@@ -316,6 +345,8 @@ static func _validate_requirements() -> void:
 		var talent := definition as TalentDefinition
 		if not talent.is_shared() and not _trees.has(talent.tree_id):
 			push_error("TalentCatalog: '%s' pertenece a la rama inexistente '%s'." % [talent.id, talent.tree_id])
+		if not talent.granted_ability_id.is_empty() and not AbilityCatalog.has_definition(talent.granted_ability_id):
+			push_error("TalentCatalog: '%s' concede la habilidad inexistente '%s'." % [talent.id, talent.granted_ability_id])
 		for required_id in talent.requires:
 			var required := get_definition(required_id)
 			if required == null:

@@ -648,3 +648,18 @@ UI_DAMAGE_TYPE_FIRE,Fire,Fuego
 UI_DAMAGE_TYPE_UNKNOWN,Unknown,Desconocido
 UI_GUARD_BROKEN,Guard broken,Guardia rota
 UI_ON_FIRE,On fire!,¡En llamas!
+UI_ABILITY_FIREBALL,Fireball,Bola de fuego
+UI_ABILITY_FIREBALL_DESC,Launches a fireball that ignites on impact.,Lanza una bola de fuego que prende al impactar.
+UI_ABILITY_SHIELD_BASH,Shield bash,Golpe con escudo
+UI_ABILITY_SHIELD_BASH_DESC,A crushing blow with your shield that knocks enemies back.,Un golpe contundente con tu escudo que empuja a los enemigos.
+UI_TALENT_GRANTS_ABILITY,Grants the ability: %s,Otorga la habilidad: %s
+UI_ABILITIES,Abilities,Habilidades
+UI_ABILITY_ASSIGN_HINT,Select a slot (R/F/V/T), then assign a learned ability. Click an assigned ability again to remove it.,Elige una ranura (R/F/V/T) y asigna una habilidad aprendida. Haz clic en una ya asignada para quitarla.
+UI_ABILITY_SLOT_EMPTY,Empty,Vacía
+UI_ABILITY_EMPTY_SLOT,No ability in that slot.,Sin habilidad en esa ranura.
+UI_ABILITY_COOLDOWN,Not ready yet.,Aún en enfriamiento.
+UI_ABILITY_NOT_LEARNED,Ability not learned.,Habilidad no aprendida.
+UI_ABILITY_REQUIRES_FOCUS,Requires a focus equipped.,Requiere un foco equipado.
+UI_ABILITY_REQUIRES_SHIELD,Requires a shield equipped.,Requiere un escudo equipado.
+UI_NOT_ENOUGH_ENERGY,Not enough energy,No tienes energía suficiente
+UI_NO_LEARNED_ABILITIES,No learned abilities yet,Sin habilidades aprendidas todavía

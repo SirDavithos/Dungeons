@@ -14,6 +14,13 @@ extends Control
 @onready var talent_input_hint: Label = %TalentInputHint
 @onready var tree_view: TalentTreeView = %TalentTreeView
 @onready var talent_detail_label: Label = %TalentDetailLabel
+@onready var abilities_title: Label = %AbilitiesTitle
+@onready var abilities_hint: Label = %AbilitiesHint
+@onready var ability_slot_0: Button = %AbilitySlot0
+@onready var ability_slot_1: Button = %AbilitySlot1
+@onready var ability_slot_2: Button = %AbilitySlot2
+@onready var ability_slot_3: Button = %AbilitySlot3
+@onready var learned_abilities_box: VBoxContainer = %LearnedAbilities
 @onready var talent_status_label: Label = %TalentStatusLabel
 @onready var restore_button: Button = %RestoreButton
 @onready var reset_button: Button = %ResetButton
@@ -28,6 +35,8 @@ extends Control
 var character_data: Dictionary = {}
 var draft: Dictionary = {}
 var is_dirty: bool = false
+var selected_ability_slot: int = 0
+var ability_slot_buttons: Array = []
 
 func _ready() -> void:
 	character_data = RpgScreenStyle.get_managed_character()
@@ -37,6 +46,10 @@ func _ready() -> void:
 		return
 	draft = character_data.duplicate(true)
 	TalentCatalog.sync_talent_points(draft)
+	draft["assigned_abilities"] = TalentCatalog.sanitize_assigned_abilities(draft)
+	ability_slot_buttons = [ability_slot_0, ability_slot_1, ability_slot_2, ability_slot_3]
+	for slot_button in ability_slot_buttons:
+		RpgScreenStyle.style_nav_button(slot_button)
 	for panel in [portrait_panel, info_panel, talents_panel]:
 		panel.add_theme_stylebox_override("panel", RpgScreenStyle.panel_style())
 	for button in [restore_button, reset_button, save_button, inventory_button, shop_button, lobby_button]:
@@ -69,6 +82,8 @@ func _apply_language_labels() -> void:
 	reset_button.text = tr("UI_TALENT_RESET")
 	save_button.text = tr("UI_TALENT_SAVE")
 	talent_input_hint.text = tr("UI_TALENT_INPUT_HINT")
+	abilities_title.text = tr("UI_ABILITIES")
+	abilities_hint.text = tr("UI_ABILITY_ASSIGN_HINT")
 	talent_detail_label.text = tr("UI_TALENT_SELECT_HINT")
 	gold_label.text = tr("UI_CURRENCY_BALANCE") % [
 		int(draft.get("gold", 0)),
@@ -77,6 +92,7 @@ func _apply_language_labels() -> void:
 	]
 	if tree_view != null:
 		tree_view.refresh()
+	_refresh_abilities_ui()
 	_refresh_talent_header()
 	_refresh_stats()
 	_update_dirty_state()
@@ -114,10 +130,12 @@ func _update_dirty_state() -> void:
 func _has_draft_changes() -> bool:
 	var draft_talents: Array = draft.get("unlocked_talents", [])
 	var saved_talents: Array = character_data.get("unlocked_talents", [])
+	var saved_assigned: Array = TalentCatalog.sanitize_assigned_abilities(character_data)
 	return (
 		draft_talents != saved_talents
 		or int(draft.get("talent_points", 0)) != int(character_data.get("talent_points", 0))
 		or str(draft.get("talent_tree_id", "")) != str(character_data.get("talent_tree_id", ""))
+		or draft.get("assigned_abilities", []) != saved_assigned
 	)
 
 func _active_tree_id() -> String:
@@ -142,9 +160,55 @@ func _on_talent_focused(talent_id: String) -> void:
 	talent_detail_label.text = TalentCatalog.describe_talent(draft, talent_id)
 
 func _on_talent_draft_changed() -> void:
+	# Aprender/desaprender talentos puede invalidar asignaciones vigentes.
+	draft["assigned_abilities"] = TalentCatalog.sanitize_assigned_abilities(draft)
 	_refresh_stats()
 	_refresh_talent_header()
+	_refresh_abilities_ui()
 	_update_dirty_state()
+
+func _on_ability_slot_pressed(slot_index: int) -> void:
+	selected_ability_slot = clampi(slot_index, 0, 3)
+	_refresh_abilities_ui()
+
+func _on_learned_ability_pressed(ability_id: String) -> void:
+	var assigned: Array = TalentCatalog.sanitize_assigned_abilities(draft)
+	var existing_index := assigned.find(ability_id)
+	if existing_index >= 0:
+		assigned[existing_index] = ""
+	else:
+		assigned[selected_ability_slot] = ability_id
+	draft["assigned_abilities"] = assigned
+	_refresh_abilities_ui()
+	_update_dirty_state()
+
+func _refresh_abilities_ui() -> void:
+	if abilities_title == null or learned_abilities_box == null:
+		return
+	var assigned: Array = draft.get("assigned_abilities", ["", "", "", ""])
+	for index in range(4):
+		var button := ability_slot_buttons[index] as Button
+		if button == null:
+			continue
+		var ability_id := str(assigned[index]) if index < assigned.size() else ""
+		var label := AbilityCatalog.get_display_name(ability_id) if not ability_id.is_empty() else tr("UI_ABILITY_SLOT_EMPTY")
+		button.text = "%s: %s" % [AbilityExecutor.SLOT_KEYS[index], label]
+		button.modulate = Color(1.0, 0.9, 0.6) if index == selected_ability_slot else Color.WHITE
+	for child in learned_abilities_box.get_children():
+		child.queue_free()
+	var learned := TalentCatalog.get_learned_abilities(draft)
+	if learned.is_empty():
+		var empty_label := Label.new()
+		empty_label.text = tr("UI_NO_LEARNED_ABILITIES")
+		learned_abilities_box.add_child(empty_label)
+		return
+	for ability_id in learned:
+		var button := Button.new()
+		button.text = AbilityCatalog.get_display_name(ability_id) + (" ✓" if ability_id in assigned else "")
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		RpgScreenStyle.style_nav_button(button)
+		button.pressed.connect(_on_learned_ability_pressed.bind(ability_id))
+		learned_abilities_box.add_child(button)
 
 func _on_talent_status(message: String) -> void:
 	talent_status_label.text = message
@@ -155,6 +219,9 @@ func _on_restore_pressed() -> void:
 		talent_status_label.text = tr("UI_TALENT_RESTORE_NONE")
 		return
 	talent_status_label.text = tr("UI_TALENT_RESTORE_DONE") % removed
+	draft["assigned_abilities"] = TalentCatalog.sanitize_assigned_abilities(draft)
+	_refresh_abilities_ui()
+	_update_dirty_state()
 
 func _on_reset_pressed() -> void:
 	if not _has_draft_changes():
@@ -168,7 +235,9 @@ func _on_reset_pressed() -> void:
 func _on_reset_confirmed() -> void:
 	draft = character_data.duplicate(true)
 	TalentCatalog.sync_talent_points(draft)
+	draft["assigned_abilities"] = TalentCatalog.sanitize_assigned_abilities(draft)
 	tree_view.setup(draft, _tree_ids_for_draft(), true)
+	_refresh_abilities_ui()
 	talent_detail_label.text = tr("UI_TALENT_SELECT_HINT")
 	_refresh_talent_header()
 	_refresh_stats()
@@ -179,6 +248,7 @@ func _on_reset_confirmed() -> void:
 func _on_save_pressed() -> void:
 	var was_applied := bool(character_data.get("starting_kit_applied", false))
 	character_data["unlocked_talents"] = draft.get("unlocked_talents", []).duplicate()
+	character_data["assigned_abilities"] = TalentCatalog.sanitize_assigned_abilities(draft).duplicate()
 	character_data["talent_points"] = int(draft.get("talent_points", 0))
 	character_data["talent_tree_id"] = str(draft.get("talent_tree_id", ""))
 	var root := TalentCatalog.get_root(str(character_data.get("talent_tree_id", "")))

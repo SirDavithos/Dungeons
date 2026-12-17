@@ -37,6 +37,9 @@ const BONUS_KEYS: Array[String] = [
 ## Solo la raíz de una rama entrega equipo inicial.
 @export var starting_kit: StartingKit = null
 @export var bonuses: Dictionary = {}
+## Habilidad activa que este nodo concede al aprenderlo (vacío = ninguna).
+## La existencia del id la valida TalentCatalog contra AbilityCatalog.
+@export var granted_ability_id: String = ""
 
 func is_root() -> bool:
 	return tier == 0
@@ -70,6 +73,8 @@ func validate() -> PackedStringArray:
 	for required_id in requires:
 		if required_id.strip_edges().is_empty():
 			errors.append("requires contiene un id vacío")
+	if granted_ability_id != granted_ability_id.strip_edges():
+		errors.append("granted_ability_id no debe llevar espacios extremos")
 	for bonus_key in bonuses:
 		if not str(bonus_key) in BONUS_KEYS:
 			errors.append("bonuses usa la clave desconocida '%s'" % str(bonus_key))

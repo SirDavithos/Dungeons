@@ -28,7 +28,7 @@ const DEFAULT_INPUT_BINDINGS: Dictionary = {
 	"skill_1": {"type": "key", "code": KEY_R},
 	"skill_2": {"type": "key", "code": KEY_F},
 	"skill_3": {"type": "key", "code": KEY_V},
-	"skill_4": {"type": "key", "code": KEY_X},
+	"skill_4": {"type": "key", "code": KEY_T},
 	"open_chat": {"type": "key", "code": KEY_U},
 	"attack_primary": {"type": "mouse", "code": MOUSE_BUTTON_LEFT},
 	"defend_parry": {"type": "mouse", "code": MOUSE_BUTTON_RIGHT},
@@ -126,6 +126,11 @@ func _load_settings() -> void:
 			var stored_binding = stored_bindings.get(action_name, null)
 			if stored_binding is Dictionary:
 				input_bindings[action_name] = _clone_binding(stored_binding)
+	# skill_4 pasó de X a T al conectar las habilidades (R/F/V/T); migra el
+	# binding por defecto antiguo para no dejar la cuarta ranura muerta.
+	var skill_4_binding = input_bindings.get("skill_4", null)
+	if skill_4_binding is Dictionary and int(skill_4_binding.get("code", 0)) == KEY_X:
+		input_bindings["skill_4"] = {"type": "key", "code": KEY_T}
 
 ## `graphics_quality` nació como "Media" antes de que la pantalla usara
 ## "Bajo/Medio/Alto": normalizar al leer evita aplicar un valor que la interfaz

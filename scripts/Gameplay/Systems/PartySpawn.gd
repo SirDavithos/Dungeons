@@ -337,6 +337,8 @@ func spawn_remote_player(peer_id: int, player_info: Dictionary, character_data: 
 	remote_actor.set_meta("temporary_buff_time", 0.0)
 	var remote_archetype := str(character_data.get("archetype", "físico")).to_lower()
 	remote_actor.set_meta("archetype", remote_archetype)
+	remote_actor.set_meta("learned_abilities", TalentCatalog.get_learned_abilities(character_data))
+	remote_actor.set_meta("assigned_abilities", TalentCatalog.sanitize_assigned_abilities(character_data))
 	var remote_max_mana := float(remote_stats.get("max_mana", 0.0))
 	var remote_max_energy := float(remote_stats.get("max_energy", 100.0))
 	remote_actor.set_meta("resource_kind", "mana" if remote_archetype in ["mágico", "magical"] else "energy")

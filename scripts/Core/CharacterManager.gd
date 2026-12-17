@@ -136,6 +136,9 @@ func _normalize_character_data(character: Dictionary) -> void:
 	if not skills is Array:
 		skills = []
 	character["unlocked_skills"] = skills
+	# Ranuras sin asignar en guardados anteriores; se descartan las que ya no
+	# correspondan a una habilidad aprendida (p. ej. tras un respec).
+	character["assigned_abilities"] = TalentCatalog.sanitize_assigned_abilities(character)
 	character["talent_points"] = maxi(0, int(character.get("level", 1)) - talents.size())
 	# Guardados anteriores al árbol no traen rama: asignar una válida del
 	# arquetipo para que puedan elegir su raíz en vez de quedarse bloqueados.

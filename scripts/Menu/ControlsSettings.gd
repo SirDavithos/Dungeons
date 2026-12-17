@@ -47,7 +47,7 @@ func _setup_action_names() -> void:
 		{"label_key": "UI_ACTION_SKILL_1", "action": "skill_1", "default": KEY_R},
 		{"label_key": "UI_ACTION_SKILL_2", "action": "skill_2", "default": KEY_F},
 		{"label_key": "UI_ACTION_SKILL_3", "action": "skill_3", "default": KEY_V},
-		{"label_key": "UI_ACTION_SKILL_4", "action": "skill_4", "default": KEY_X},
+		{"label_key": "UI_ACTION_SKILL_4", "action": "skill_4", "default": KEY_T},
 		{"label_key": "UI_ACTION_TEXT_CHAT", "action": "open_chat", "default": KEY_U},
 		{"label_key": "UI_ACTION_PRIMARY_ATTACK", "action": "attack_primary", "default": MOUSE_BUTTON_LEFT},
 		{"label_key": "UI_ACTION_PARRY_DEFEND", "action": "defend_parry", "default": MOUSE_BUTTON_RIGHT},

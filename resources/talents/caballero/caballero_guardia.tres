@@ -14,3 +14,4 @@ requires = Array[String](["caballero_aguante"])
 bonuses = {
 "resistance": 4
 }
+granted_ability_id = "shield_bash"
