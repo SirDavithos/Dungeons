@@ -31,6 +31,8 @@ extends Resource
 @export var fire_tick_damage: float = 8.0
 @export var fire_tick_interval: float = 1.0
 @export var fire_linger_duration: float = 4.0
+@export var impact_knockback: float = 0.0
+@export var impact_stagger: float = 0.0
 
 @export_group("Golpe con escudo")
 @export var bash_range: float = 2.8
@@ -73,6 +75,8 @@ func validate() -> PackedStringArray:
 				errors.append("projectile_range debe ser mayor que 0")
 			if fire_tick_damage < 0.0 or fire_tick_interval <= 0.0 or fire_linger_duration < 0.0:
 				errors.append("los parámetros de fuego deben ser válidos")
+			if impact_knockback < 0.0 or impact_stagger < 0.0:
+				errors.append("impact_knockback e impact_stagger no pueden ser negativos")
 		"shield_bash":
 			if bash_range <= 0.0:
 				errors.append("bash_range debe ser mayor que 0")

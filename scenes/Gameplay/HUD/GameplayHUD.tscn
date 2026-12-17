@@ -89,6 +89,61 @@ size_flags_horizontal = 3
 custom_minimum_size = Vector2(0, 62)
 focus_mode = 0
 
+[node name="AbilityRoot" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+z_index = 10
+layout_mode = 3
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -360.0
+offset_top = -196.0
+offset_right = -14.0
+offset_bottom = -132.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 4
+
+[node name="AbilityPanel" type="HBoxContainer" parent="AbilityRoot"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="AbilitySlot1" type="Button" parent="AbilityRoot/AbilityPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 62)
+focus_mode = 0
+
+[node name="AbilitySlot2" type="Button" parent="AbilityRoot/AbilityPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 62)
+focus_mode = 0
+
+[node name="AbilitySlot3" type="Button" parent="AbilityRoot/AbilityPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 62)
+focus_mode = 0
+
+[node name="AbilitySlot4" type="Button" parent="AbilityRoot/AbilityPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 62)
+focus_mode = 0
+
 [node name="QuickMessage" type="Label" parent="."]
 unique_name_in_owner = true
 z_index = 10

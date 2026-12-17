@@ -128,6 +128,12 @@ func _on_fireball_hit(collider: Object, source: CharacterBody3D, raw_damage: flo
 		combat.call("show_hit_indicator", target, direction, final_damage)
 		if bool(game.call("_is_network_game")) and bool(game.call("_is_network_server")):
 			game.call("_broadcast_attack_visual", int(game.call("_ensure_network_enemy_id", target)), direction, final_damage)
+	# El impacto empuja (y puede rescatar de un pounce), igual que el golpe con escudo.
+	# Solo en la ruta enemiga (final_damage >= 0); el fuego amigo no empuja.
+	if final_damage >= 0.0 and definition.impact_knockback > 0.0:
+		var enemy_system = game.get("enemy_system")
+		if enemy_system != null:
+			enemy_system.call("apply_push", target, target.global_position - source.global_position, definition.impact_knockback, definition.impact_stagger)
 	#shortcut: al aliado se le prende al impactar aunque el bloqueo absorba el golpe; si se quiere precisión, aplicar según daño final.
 	game.call("apply_on_fire", target, definition.fire_tick_damage, definition.fire_tick_interval, definition.fire_linger_duration)
 	if final_damage > 0.0 and float(target.get_meta("health", 12.0)) <= 0.0:
@@ -233,6 +239,10 @@ func _raw_damage(actor: CharacterBody3D, definition: AbilityDefinition) -> float
 		bonuses = actor.get_meta("talent_bonuses", {})
 	var pct_key := "magic_damage_pct" if definition.effect_kind == "fireball_projectile" else "melee_damage_pct"
 	return (definition.damage + power_component) * (1.0 + float(bonuses.get(pct_key, 0.0)) / 100.0)
+
+## Restante de cooldown de una habilidad de un actor (lo lee el HUD).
+func cooldown_remaining(actor: CharacterBody3D, ability_id: String) -> float:
+	return _cooldown_left(actor, ability_id)
 
 func _cooldown_left(actor: CharacterBody3D, ability_id: String) -> float:
 	var per_actor: Dictionary = cooldowns.get(actor.get_instance_id(), {})

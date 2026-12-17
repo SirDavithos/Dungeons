@@ -23,6 +23,7 @@ var mission_kill_target: float = 10.0
 var party_hud_members: Array = []
 @onready var quick_inventory_panel: HBoxContainer = %QuickPanel
 var quick_inventory_slots: Array[Button] = []
+var ability_slots: Array[Button] = []
 @onready var quick_inventory_message: Label = %QuickMessage
 @onready var pause_overlay: ColorRect = %PauseOverlay
 @onready var pause_title_label: Label = %PauseTitleLabel
@@ -50,6 +51,9 @@ func setup(game_owner: Node, kill_target: float) -> void:
 	quick_inventory_slots.assign([%QuickSlot1, %QuickSlot2, %QuickSlot3, %QuickSlot4])
 	for index in range(quick_inventory_slots.size()):
 		quick_inventory_slots[index].pressed.connect(func(): game.call("_use_quick_inventory_item", index))
+	ability_slots.assign([%AbilitySlot1, %AbilitySlot2, %AbilitySlot3, %AbilitySlot4])
+	for index in range(ability_slots.size()):
+		ability_slots[index].pressed.connect(_on_ability_slot_pressed.bind(index))
 	game.set("objective_label", objective_label)
 	game.set("status_label", status_label)
 	game.set("quick_inventory_message", quick_inventory_message)
@@ -225,6 +229,7 @@ func _get_party_item_summary(character: CharacterBody3D, is_player: bool) -> Str
 func refresh() -> void:
 	_update_party_hud()
 	_update_quick_inventory_hud()
+	_update_ability_hud()
 	if player_health_bar != null:
 		player_health_bar.max_value = float(game.get("player_max_health"))
 		player_health_bar.value = float(game.get("player_health"))
@@ -293,6 +298,31 @@ func _update_status_label() -> void:
 
 func update_quick_inventory() -> void:
 	_update_quick_inventory_hud()
+
+func _on_ability_slot_pressed(slot_index: int) -> void:
+	var executor = game.get("ability_executor")
+	if executor != null:
+		executor.call("try_cast_local", slot_index)
+
+## Barra de habilidades R/F/V/T: nombre asignado y cooldown restante; en gris
+## mientras enfría, como los slots del inventario rápido sin carga.
+func _update_ability_hud() -> void:
+	var assigned: Array = game.get("assigned_abilities")
+	var executor = game.get("ability_executor")
+	var player = game.get("player")
+	for index in range(ability_slots.size()):
+		var slot := ability_slots[index]
+		var ability_id := str(assigned[index]) if index < assigned.size() else ""
+		if ability_id.is_empty() or not AbilityCatalog.has_definition(ability_id):
+			slot.text = "%s\n%s\n" % [AbilityExecutor.SLOT_KEYS[index], tr("UI_ABILITY_SLOT_EMPTY")]
+			slot.modulate = Color(0.6, 0.6, 0.6)
+			continue
+		var left := 0.0
+		if executor != null and player != null and is_instance_valid(player):
+			left = float(executor.call("cooldown_remaining", player, ability_id))
+		var cooldown_text := "%.1f s" % left if left > 0.0 else ""
+		slot.text = "%s\n%s\n%s" % [AbilityExecutor.SLOT_KEYS[index], AbilityCatalog.get_display_name(ability_id), cooldown_text]
+		slot.modulate = Color(0.55, 0.55, 0.55) if left > 0.0 else Color.WHITE
 
 func _update_quick_inventory_hud() -> void:
 	var current_category = int(game.get("quick_inventory_category"))
