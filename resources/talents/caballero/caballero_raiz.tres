@@ -16,3 +16,4 @@ starting_kit = ExtResource("2_kit")
 bonuses = {
 "melee_damage_pct": 5.0
 }
+granted_ability_id = "shield_bash"
