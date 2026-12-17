@@ -11,7 +11,7 @@ theme_override_font_sizes/font_size = 16
 autowrap_mode = 3
 
 [node name="DescriptionLabel" type="Label" parent="."]
-modulate = Color(0.8, 0.8, 0.8, 1)
+theme_override_colors/font_color = Color(0.35, 0.26, 0.16, 1)
 layout_mode = 2
 size_flags_horizontal = 3
 autowrap_mode = 3

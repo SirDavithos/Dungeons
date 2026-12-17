@@ -54,6 +54,7 @@ func setup(game_owner: Node, kill_target: float) -> void:
 	ability_slots.assign([%AbilitySlot1, %AbilitySlot2, %AbilitySlot3, %AbilitySlot4])
 	for index in range(ability_slots.size()):
 		ability_slots[index].pressed.connect(_on_ability_slot_pressed.bind(index))
+	_apply_dark_hud_theme()
 	game.set("objective_label", objective_label)
 	game.set("status_label", status_label)
 	game.set("quick_inventory_message", quick_inventory_message)
@@ -200,9 +201,12 @@ func _add_party_member_hud(parent: VBoxContainer, is_player: bool, display_name:
 	member_box.name = "PlayerFrame" if is_player else "AllyFrame_%s" % display_name
 	var face := member_box.get_node("Header/Face") as Label
 	face.text = "◆" if is_player else "◇"
+	face.add_theme_color_override("font_color", Color(0.9, 0.84, 0.72))
 	var name_label := member_box.get_node("Header/NameLabel") as Label
 	name_label.text = display_name
+	name_label.add_theme_color_override("font_color", Color(0.9, 0.84, 0.72))
 	var item_label := member_box.get_node("Header/ItemLabel") as Label
+	item_label.add_theme_color_override("font_color", Color(0.9, 0.84, 0.72))
 	var health_bar := member_box.get_node("HealthBar") as ProgressBar
 	var resource_bar := member_box.get_node("ResourceBar") as ProgressBar
 	if not is_player:
@@ -447,3 +451,51 @@ func _style_party_bar(bar: ProgressBar, fill_color: Color) -> void:
 	fill.set_corner_radius_all(2)
 	bar.add_theme_stylebox_override("background", background)
 	bar.add_theme_stylebox_override("fill", fill)
+
+# El HUD en partida conserva la paleta oscura anterior: el tema claro es solo para menús.
+func _apply_dark_hud_theme() -> void:
+	for panel in [result_panel, action_progress_panel]:
+		panel.add_theme_stylebox_override("panel", _dark_hud_panel_style())
+	var pause_panel := get_node_or_null("PauseOverlay/PauseCenter/PausePanel") as PanelContainer
+	if pause_panel != null:
+		pause_panel.add_theme_stylebox_override("panel", _dark_hud_panel_style())
+	var buttons := [next_mission_button, return_button, result_retry_button, pause_resume_button, pause_retry_button, pause_lobby_button]
+	for slot in quick_inventory_slots:
+		buttons.append(slot)
+	for slot in ability_slots:
+		buttons.append(slot)
+	for button in buttons:
+		button.add_theme_color_override("font_color", Color(0.9, 0.84, 0.72))
+		button.add_theme_color_override("font_hover_color", Color(1.0, 0.94, 0.78))
+		button.add_theme_color_override("font_focus_color", Color(1.0, 0.94, 0.78))
+		button.add_theme_color_override("font_pressed_color", Color(1.0, 0.94, 0.78))
+		button.add_theme_stylebox_override("normal", _dark_hud_button_style(Color(0.1, 0.075, 0.06), Color(0.3, 0.23, 0.15)))
+		button.add_theme_stylebox_override("hover", _dark_hud_button_style(Color(0.18, 0.12, 0.075), Color(0.65, 0.48, 0.22)))
+		button.add_theme_stylebox_override("pressed", _dark_hud_button_style(Color(0.28, 0.18, 0.09), Color(0.9, 0.7, 0.32)))
+		button.add_theme_stylebox_override("focus", _dark_hud_button_style(Color(0.2, 0.14, 0.08), Color(0.82, 0.62, 0.28)))
+	for label in [objective_label, status_label, player_label, enemy_label, player_health_value_label, enemy_health_value_label, quick_inventory_message, result_label, action_progress_label, pause_title_label]:
+		label.add_theme_color_override("font_color", Color(0.9, 0.84, 0.72))
+
+func _dark_hud_panel_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.06, 0.05, 0.96)
+	style.border_color = Color(0.35, 0.27, 0.18, 0.95)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(4)
+	style.content_margin_left = 12.0
+	style.content_margin_right = 12.0
+	style.content_margin_top = 10.0
+	style.content_margin_bottom = 10.0
+	return style
+
+func _dark_hud_button_style(background: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = background
+	style.border_color = border
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(3)
+	style.content_margin_left = 12.0
+	style.content_margin_right = 12.0
+	style.content_margin_top = 6.0
+	style.content_margin_bottom = 6.0
+	return style

@@ -19,23 +19,23 @@ func setup(new_slot_name: String, new_slot_label: String, current_item: ItemInst
 	queue_redraw()
 
 func _draw() -> void:
-	var border = Color(0.7, 0.58, 0.3) if item != null else Color(0.28, 0.29, 0.34)
+	var border = Color(0.7, 0.58, 0.3) if item != null else Color(0.55, 0.45, 0.32)
 	var box = StyleBoxFlat.new()
-	box.bg_color = Color(0.08, 0.08, 0.1, 0.96)
+	box.bg_color = Color(0.99, 0.96, 0.89, 0.96)
 	box.border_color = border
 	box.set_border_width_all(1)
 	draw_style_box(box, Rect2(Vector2.ZERO, size))
-	draw_string(ThemeDB.fallback_font, Vector2(8.0, 18.0), _localized_slot_label(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 16.0, 12, Color(0.75, 0.72, 0.66))
+	draw_string(ThemeDB.fallback_font, Vector2(8.0, 18.0), _localized_slot_label(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 16.0, 12, Color(0.3, 0.2, 0.11))
 	if item == null:
-		draw_string(ThemeDB.fallback_font, Vector2(8.0, 40.0), tr("UI_DRAG_ITEM_HERE"), HORIZONTAL_ALIGNMENT_LEFT, size.x - 16.0, 12, Color(0.45, 0.46, 0.52))
+		draw_string(ThemeDB.fallback_font, Vector2(8.0, 40.0), tr("UI_DRAG_ITEM_HERE"), HORIZONTAL_ALIGNMENT_LEFT, size.x - 16.0, 12, Color(0.42, 0.33, 0.21))
 	else:
 		draw_circle(Vector2(20.0, 40.0), 11.0, item.get_icon_color())
-		draw_string(ThemeDB.fallback_font, Vector2(38.0, 44.0), item.get_display_name(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 11, Color.WHITE)
+		draw_string(ThemeDB.fallback_font, Vector2(38.0, 44.0), item.get_display_name(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 11, Color(0.2, 0.12, 0.06))
 		if item.is_pouch():
 			var content_name := tr("UI_POUCH_EMPTY") if item.contained_item == null else item.contained_item.get_display_name()
-			draw_string(ThemeDB.fallback_font, Vector2(38.0, 54.0), content_name, HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 9, Color(0.8, 0.75, 0.65))
+			draw_string(ThemeDB.fallback_font, Vector2(38.0, 54.0), content_name, HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 9, Color(0.42, 0.32, 0.19))
 		elif item.get_max_durability() > 0:
-			draw_string(ThemeDB.fallback_font, Vector2(38.0, 54.0), tr("UI_ITEM_DURABILITY_SHORT") % [item.durability, item.get_max_durability()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 9, Color(0.8, 0.75, 0.65))
+			draw_string(ThemeDB.fallback_font, Vector2(38.0, 54.0), tr("UI_ITEM_DURABILITY_SHORT") % [item.durability, item.get_max_durability()], HORIZONTAL_ALIGNMENT_LEFT, size.x - 44.0, 9, Color(0.42, 0.32, 0.19))
 
 func _localized_slot_label() -> String:
 	var slot_translation_keys: Dictionary = {

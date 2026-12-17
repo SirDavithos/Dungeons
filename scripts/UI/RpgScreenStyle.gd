@@ -5,8 +5,8 @@ const CurrencySystem = preload("res://scripts/Systems/CurrencySystem.gd")
 
 static func panel_style() -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.06, 0.05, 0.96)
-	style.border_color = Color(0.35, 0.27, 0.18, 0.95)
+	style.bg_color = Color(0.98, 0.94, 0.85, 0.97)
+	style.border_color = Color(0.5, 0.38, 0.22, 0.95)
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(4)
 	style.content_margin_left = 12.0
@@ -31,13 +31,13 @@ static func style_button(button: Button) -> Button:
 
 static func style_tab_bar(tab_bar: TabBar) -> TabBar:
 	tab_bar.add_theme_font_size_override("font_size", 15)
-	tab_bar.add_theme_color_override("font_unselected_color", Color(0.78, 0.72, 0.62, 1.0))
-	tab_bar.add_theme_color_override("font_selected_color", Color(1.0, 0.94, 0.78, 1.0))
-	tab_bar.add_theme_color_override("font_hovered_color", Color(1.0, 0.90, 0.70, 1.0))
-	tab_bar.add_theme_stylebox_override("tab_unselected", _tab_style(Color(0.1, 0.075, 0.06), Color(0.3, 0.23, 0.15)))
-	tab_bar.add_theme_stylebox_override("tab_selected", _tab_style(Color(0.24, 0.16, 0.08), Color(0.85, 0.62, 0.25)))
-	tab_bar.add_theme_stylebox_override("tab_hovered", _tab_style(Color(0.18, 0.12, 0.075), Color(0.65, 0.48, 0.22)))
-	tab_bar.add_theme_stylebox_override("tab_focus", _tab_style(Color(0.0, 0.0, 0.0, 0.0), Color(0.9, 0.7, 0.32)))
+	tab_bar.add_theme_color_override("font_unselected_color", Color(0.36, 0.27, 0.16, 1.0))
+	tab_bar.add_theme_color_override("font_selected_color", Color(0.16, 0.1, 0.05, 1.0))
+	tab_bar.add_theme_color_override("font_hovered_color", Color(0.16, 0.1, 0.05, 1.0))
+	tab_bar.add_theme_stylebox_override("tab_unselected", _tab_style(Color(0.93, 0.85, 0.66), Color(0.5, 0.38, 0.22)))
+	tab_bar.add_theme_stylebox_override("tab_selected", _tab_style(Color(0.87, 0.74, 0.53), Color(0.6, 0.42, 0.16)))
+	tab_bar.add_theme_stylebox_override("tab_hovered", _tab_style(Color(0.9, 0.8, 0.6), Color(0.55, 0.4, 0.18)))
+	tab_bar.add_theme_stylebox_override("tab_focus", _tab_style(Color(0.0, 0.0, 0.0, 0.0), Color(0.6, 0.42, 0.16)))
 	return tab_bar
 
 static func _tab_style(background: Color, border: Color) -> StyleBoxFlat:
@@ -47,13 +47,13 @@ static func _tab_style(background: Color, border: Color) -> StyleBoxFlat:
 	return style
 
 static func _apply_button_colors(button: Button) -> void:
-	button.add_theme_color_override("font_color", Color(0.9, 0.84, 0.72))
-	button.add_theme_color_override("font_hover_color", Color(1.0, 0.94, 0.78))
-	button.add_theme_color_override("font_focus_color", Color(1.0, 0.94, 0.78))
-	button.add_theme_stylebox_override("normal", _button_style(Color(0.1, 0.075, 0.06), Color(0.3, 0.23, 0.15)))
-	button.add_theme_stylebox_override("hover", _button_style(Color(0.18, 0.12, 0.075), Color(0.65, 0.48, 0.22)))
-	button.add_theme_stylebox_override("focus", _button_style(Color(0.2, 0.14, 0.08), Color(0.82, 0.62, 0.28)))
-	button.add_theme_stylebox_override("pressed", _button_style(Color(0.28, 0.18, 0.09), Color(0.9, 0.7, 0.32)))
+	button.add_theme_color_override("font_color", Color(0.23, 0.14, 0.08))
+	button.add_theme_color_override("font_hover_color", Color(0.16, 0.1, 0.05))
+	button.add_theme_color_override("font_focus_color", Color(0.16, 0.1, 0.05))
+	button.add_theme_stylebox_override("normal", _button_style(Color(0.93, 0.85, 0.66), Color(0.5, 0.38, 0.22)))
+	button.add_theme_stylebox_override("hover", _button_style(Color(0.9, 0.8, 0.6), Color(0.55, 0.4, 0.18)))
+	button.add_theme_stylebox_override("focus", _button_style(Color(0.9, 0.8, 0.6), Color(0.6, 0.42, 0.16)))
+	button.add_theme_stylebox_override("pressed", _button_style(Color(0.84, 0.7, 0.48), Color(0.6, 0.42, 0.16)))
 
 static func _button_style(background: Color, border: Color) -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()

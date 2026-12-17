@@ -150,7 +150,7 @@ func render_stock() -> void:
 	if item_ids.is_empty():
 		var empty_label = Label.new()
 		empty_label.text = tr("UI_SHOP_EMPTY_CATEGORY")
-		empty_label.modulate = Color(0.8, 0.8, 0.8, 1.0)
+		empty_label.add_theme_color_override("font_color", Color(0.36, 0.27, 0.16))
 		empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		stock_list.add_child(empty_label)
 		return

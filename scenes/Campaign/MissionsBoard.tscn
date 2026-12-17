@@ -36,7 +36,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.07, 0.055, 0.045, 1)
+color = Color(0.9, 0.81, 0.62, 1)
 
 [node name="BoardLayer" type="Control" parent="."]
 unique_name_in_owner = true
@@ -72,7 +72,7 @@ text = "Tablero de campañas"
 [node name="HintLabel" type="Label" parent="BoardLayer/Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.65, 0.53, 1)
+theme_override_colors/font_color = Color(0.36, 0.27, 0.16, 1)
 text = "Elige una campaña para desplegar su pergamino."
 
 [node name="Scroll" type="ScrollContainer" parent="BoardLayer/Margin/VBox"]

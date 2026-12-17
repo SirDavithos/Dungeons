@@ -251,7 +251,7 @@ func _refresh_states() -> void:
 		elif TalentCatalogSystem.get_unlock_block_reason(character, str(talent_id)).is_empty():
 			button.modulate = Color(1.0, 1.0, 1.0)
 		else:
-			button.modulate = Color(0.58, 0.58, 0.58)
+			button.modulate = Color(0.75, 0.75, 0.75)
 	queue_redraw()
 
 func _on_node_pressed(talent_id: String) -> void:
@@ -322,7 +322,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	if font == null:
 		return
-	var title_color := Color(0.95, 0.88, 0.72)
+	var title_color := Color(0.23, 0.14, 0.08)
 	for title in _branch_titles:
 		var rect: Rect2 = title["rect"]
 		var text := TalentCatalogSystem.get_tree_name(str(title["tree_id"]))

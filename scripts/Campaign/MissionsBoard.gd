@@ -89,7 +89,7 @@ func _rebuild_campaign_cards() -> void:
 		empty_label.text = tr("UI_NO_CAMPAIGNS")
 		empty_label.custom_minimum_size = Vector2(0, 80)
 		empty_label.add_theme_font_size_override("font_size", 20)
-		empty_label.add_theme_color_override("font_color", Color(0.72, 0.65, 0.53, 1))
+		empty_label.add_theme_color_override("font_color", Color(0.36, 0.27, 0.16, 1))
 		campaign_grid.add_child(empty_label)
 		return
 	for campaign in _campaigns:

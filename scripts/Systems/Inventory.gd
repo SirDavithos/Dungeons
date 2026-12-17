@@ -150,7 +150,7 @@ func render_items() -> void:
 	if inventory_system.chest.is_empty():
 		var empty_label = Label.new()
 		empty_label.text = tr("UI_CHEST_EMPTY")
-		empty_label.modulate = Color(0.75, 0.72, 0.66)
+		empty_label.add_theme_color_override("font_color", Color(0.36, 0.27, 0.16))
 		right_items.add_child(empty_label)
 	else:
 		for item_index in range(inventory_system.chest.size()):
@@ -194,7 +194,7 @@ func _add_pouch_row(slot_name: String) -> void:
 	var clear_button := row_area.get_node("HBox/ClearButton") as Button
 	if pouch == null:
 		label.text = tr("UI_POUCH_NO_POUCH")
-		label.modulate = Color(0.62, 0.6, 0.56)
+		label.add_theme_color_override("font_color", Color(0.36, 0.27, 0.16))
 	else:
 		var content := pouch.contained_item
 		var content_name := tr("UI_POUCH_EMPTY") if content == null else content.get_display_name()

@@ -19,9 +19,9 @@ func setup(item_data: ItemInstance, container_name: String, item_index: int) -> 
 func _draw() -> void:
 	if item == null:
 		return
-	draw_style_box(_make_box(Color(0.08, 0.07, 0.09, 0.96), Color(0.45, 0.39, 0.28)), Rect2(Vector2.ZERO, size))
+	draw_style_box(_make_box(Color(0.99, 0.96, 0.89, 0.96), Color(0.55, 0.44, 0.28)), Rect2(Vector2.ZERO, size))
 	draw_circle(Vector2(size.x * 0.5, 27.0), 18.0, item.get_icon_color())
-	draw_string(ThemeDB.fallback_font, Vector2(6.0, 56.0), item.get_display_name(), HORIZONTAL_ALIGNMENT_CENTER, size.x - 12.0, 11, Color.WHITE)
+	draw_string(ThemeDB.fallback_font, Vector2(6.0, 56.0), item.get_display_name(), HORIZONTAL_ALIGNMENT_CENTER, size.x - 12.0, 11, Color(0.2, 0.12, 0.06))
 	var detail = tr("UI_ITEM_WEIGHT_SHORT") % item.get_weight()
 	if item.is_pouch():
 		detail = tr("UI_POUCH_EMPTY") if item.contained_item == null else item.contained_item.get_display_name()
@@ -29,7 +29,7 @@ func _draw() -> void:
 		detail = tr("UI_ITEM_DURABILITY_SHORT") % [item.durability, item.get_max_durability()]
 	elif item.get_effect() != null and not item.get_effect().is_empty():
 		detail = tr("UI_CONSUMABLE")
-	draw_string(ThemeDB.fallback_font, Vector2(6.0, 70.0), detail, HORIZONTAL_ALIGNMENT_CENTER, size.x - 12.0, 10, Color(0.8, 0.75, 0.65))
+	draw_string(ThemeDB.fallback_font, Vector2(6.0, 70.0), detail, HORIZONTAL_ALIGNMENT_CENTER, size.x - 12.0, 10, Color(0.42, 0.32, 0.19))
 
 func _make_box(background: Color, border: Color) -> StyleBoxFlat:
 	var box = StyleBoxFlat.new()

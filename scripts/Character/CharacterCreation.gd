@@ -174,7 +174,24 @@ func create_button(text: String, color: Color = Color(0.2, 0.2, 0.2, 1.0), press
 	var button = Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(0, 54)
-	button.modulate = color
+	# Sin modulate: el tinte de categoría va al fondo y la letra queda café oscuro legible.
+	button.add_theme_color_override("font_color", Color(0.23, 0.14, 0.08))
+	button.add_theme_color_override("font_hover_color", Color(0.16, 0.1, 0.05))
+	button.add_theme_color_override("font_focus_color", Color(0.16, 0.1, 0.05))
+	button.add_theme_color_override("font_pressed_color", Color(0.16, 0.1, 0.05))
+	var states := {"normal": color.lightened(0.55), "hover": color.lightened(0.45), "pressed": color.lightened(0.35), "focus": color.lightened(0.45)}
+	for state in states:
+		var style := StyleBoxFlat.new()
+		var background: Color = states[state]
+		style.bg_color = background
+		style.border_color = color.darkened(0.25)
+		style.set_border_width_all(2 if state == "focus" else 1)
+		style.set_corner_radius_all(3)
+		style.content_margin_left = 12.0
+		style.content_margin_right = 12.0
+		style.content_margin_top = 6.0
+		style.content_margin_bottom = 6.0
+		button.add_theme_stylebox_override(state, style)
 	if pressed_callback.is_valid():
 		button.pressed.connect(pressed_callback)
 	return button

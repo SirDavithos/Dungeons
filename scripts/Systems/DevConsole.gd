@@ -49,6 +49,7 @@ func _ready() -> void:
 	root.visible = false
 	output.bbcode_enabled = false
 	output.scroll_following = true
+	_pin_dark_console_theme()
 	_apply_language()
 	var localization_manager = get_node_or_null("/root/LocalizationManager")
 	if localization_manager != null and localization_manager.has_signal("language_changed"):
@@ -605,3 +606,45 @@ func _apply_language(_locale_code: String = "") -> void:
 	title_label.text = tr("UI_DEV_CONSOLE_TITLE")
 	hint_label.text = tr("UI_DEV_CONSOLE_HINT")
 	input_line.placeholder_text = tr("UI_DEV_CONSOLE_PLACEHOLDER")
+
+# La consola conserva la paleta oscura anterior: el tema claro es solo para menús.
+func _pin_dark_console_theme() -> void:
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.08, 0.06, 0.05, 0.96)
+	panel_style.border_color = Color(0.35, 0.27, 0.18, 0.95)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(4)
+	panel_style.content_margin_left = 12.0
+	panel_style.content_margin_right = 12.0
+	panel_style.content_margin_top = 10.0
+	panel_style.content_margin_bottom = 10.0
+	($Root/Panel as PanelContainer).add_theme_stylebox_override("panel", panel_style)
+	var cream := Color(0.9, 0.84, 0.72)
+	title_label.add_theme_color_override("font_color", cream)
+	output.add_theme_color_override("default_color", cream)
+	input_line.add_theme_color_override("font_color", cream)
+	input_line.add_theme_color_override("font_placeholder_color", Color(0.55, 0.5, 0.42))
+	input_line.add_theme_color_override("font_selected_color", Color(1.0, 0.94, 0.78))
+	input_line.add_theme_color_override("selection_color", Color(0.4, 0.3, 0.15, 0.7))
+	input_line.add_theme_color_override("caret_color", Color(0.82, 0.62, 0.28))
+	var input_style := StyleBoxFlat.new()
+	input_style.bg_color = Color(0.06, 0.05, 0.04)
+	input_style.border_color = Color(0.3, 0.23, 0.15)
+	input_style.set_border_width_all(1)
+	input_style.set_corner_radius_all(3)
+	input_style.content_margin_left = 8.0
+	input_style.content_margin_right = 8.0
+	input_style.content_margin_top = 6.0
+	input_style.content_margin_bottom = 6.0
+	var input_focus_style := StyleBoxFlat.new()
+	input_focus_style.bg_color = Color(0.09, 0.07, 0.05)
+	input_focus_style.border_color = Color(0.82, 0.62, 0.28)
+	input_focus_style.set_border_width_all(2)
+	input_focus_style.set_corner_radius_all(3)
+	input_focus_style.content_margin_left = 8.0
+	input_focus_style.content_margin_right = 8.0
+	input_focus_style.content_margin_top = 6.0
+	input_focus_style.content_margin_bottom = 6.0
+	input_line.add_theme_stylebox_override("normal", input_style)
+	input_line.add_theme_stylebox_override("read_only", input_style)
+	input_line.add_theme_stylebox_override("focus", input_focus_style)
