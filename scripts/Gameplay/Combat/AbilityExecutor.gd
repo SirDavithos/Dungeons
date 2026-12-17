@@ -85,7 +85,7 @@ func cast_for_actor(actor: CharacterBody3D, ability_id: String, aim_direction: V
 			if weapon == null or weapon.is_broken() or weapon.get_attack_mode() != "arcane_focus":
 				return _reject(actor, "UI_ABILITY_REQUIRES_FOCUS")
 		"shield_bash":
-			var shield := _resolve_shield(actor)
+			var shield := _resolve_shield(actor, weapon_slot_group)
 			if shield == null or shield.is_broken():
 				return _reject(actor, "UI_ABILITY_REQUIRES_SHIELD")
 	var cost_kind := definition.cost_type.to_lower()
@@ -198,17 +198,21 @@ func _resolve_weapon(actor: CharacterBody3D, weapon_slot_group: String) -> ItemI
 	var group := weapon_slot_group if weapon_slot_group in ["weapon_1", "weapon_2"] else "weapon_1"
 	return game.call("_get_inventory_weapon", system, group) as ItemInstance
 
-func _resolve_shield(actor: CharacterBody3D) -> ItemInstance:
-	if _is_local_player(actor):
-		var equipment = game.get("equipment")
-		return equipment.call("get_equipped_shield") as ItemInstance if equipment != null else null
+## El escudo debe estar en la mano secundaria del set activo (weapon_X_2),
+## igual que el foco en la principal: un escudo en el otro set no habilita
+## el golpe. En remoto el grupo sale de la petición, como el arma.
+func _resolve_shield(actor: CharacterBody3D, weapon_slot_group: String = "") -> ItemInstance:
 	var system := _actor_system(actor)
 	if system == null:
 		return null
-	for entry in system.equipped.values():
-		var item := entry as ItemInstance
-		if item != null and item.get_item_type() == ItemDefinition.TYPE_SHIELD:
-			return item
+	var group := weapon_slot_group
+	if _is_local_player(actor):
+		group = str(game.call("_active_weapon_slot_group"))
+	if group not in ["weapon_1", "weapon_2"]:
+		group = "weapon_1"
+	var shield := system.equipped.get(group + "_2") as ItemInstance
+	if shield != null and shield.get_item_type() == ItemDefinition.TYPE_SHIELD:
+		return shield
 	return null
 
 func _resource_available(actor: CharacterBody3D, cost_kind: String) -> float:
