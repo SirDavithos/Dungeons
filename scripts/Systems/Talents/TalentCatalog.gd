@@ -103,22 +103,14 @@ static func has_root(character: Dictionary) -> bool:
 	return false
 
 ## Habilidades activas concedidas por los talentos aprendidos, en orden de
-## aprendizaje y sin duplicar. Solo cuentan las del arquetipo del personaje
-## (hechizos para el mágico, técnicas para el físico): un nodo concedido de la
-## otra rama —posible en guardados antiguos— no ofrece su habilidad, y el
-## saneado de asignaciones la retira de las ranuras. Asignarlas a ranuras es
+## aprendizaje y sin duplicar. Son las aprendidas; asignarlas a ranuras es
 ## responsabilidad de `assigned_abilities` (ver sanitize más abajo).
 static func get_learned_abilities(character: Dictionary) -> Array[String]:
-	var want_spell := str(character.get("archetype", "físico")).to_lower() in ["mágico", "magico", "magical"]
 	var learned: Array[String] = []
 	for talent_id in _unlocked_ids(character):
 		var definition := get_definition(str(talent_id))
-		if definition == null or definition.granted_ability_id.is_empty():
-			continue
-		var ability := AbilityCatalog.get_definition(definition.granted_ability_id)
-		if ability == null or ability.is_spell() != want_spell:
-			continue
-		if not definition.granted_ability_id in learned:
+		if definition != null and not definition.granted_ability_id.is_empty() \
+				and not definition.granted_ability_id in learned:
 			learned.append(definition.granted_ability_id)
 	return learned
 
