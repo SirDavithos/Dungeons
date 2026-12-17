@@ -188,7 +188,7 @@ func result_message(result: String) -> void:
 ## misiones en orden. Repetir niveles sueltos no completa el contador.
 func grant_campaign_reward() -> void:
 	var game_state = game.get_node_or_null("/root/GameState")
-	if game_state == null or not bool(game.call("_can_control_session_flow")):
+	if game_state == null or not can_control_session_flow():
 		return
 	if not CampaignRouterSystem.record_mission_victory(game_state):
 		return
@@ -201,3 +201,64 @@ func grant_campaign_reward() -> void:
 		return
 	CurrencySystem.add_coins(character, "gold", campaign.completion_reward_gold)
 	manager.save_now()
+
+## --- Flujo de sesión tras el resultado (botones del panel) -------------------
+
+func on_return_to_lobby() -> void:
+	if bool(game.call("_is_network_game")) and not bool(game.call("_is_network_server")):
+		# Un cliente no puede volver al lobby por su cuenta: abandona la sesión.
+		var room_manager = game.get_node_or_null("/root/RoomManager")
+		if room_manager != null:
+			room_manager.call("leave_room")
+		var tree := game.get_tree()
+		if tree != null:
+			tree.call_deferred("change_scene_to_file", "res://scenes/Menu/MainMenu.tscn")
+		return
+	if not can_control_session_flow():
+		return
+	change_session_scene("res://scenes/Campaign/Lobby.tscn")
+
+func on_next_mission_pressed() -> void:
+	if not can_control_session_flow():
+		return
+	var game_state = game.get_node_or_null("/root/GameState")
+	var next_mission = CampaignRouterSystem.advance_to_next_mission(game_state)
+	if next_mission == null or next_mission.scene == null:
+		return
+	change_session_scene(next_mission.scene.resource_path)
+
+func on_retry_pressed() -> void:
+	if not can_control_session_flow():
+		return
+	var game_state = game.get_node_or_null("/root/GameState")
+	var mission = CampaignRouterSystem.get_current_mission(game_state)
+	if mission != null and mission.scene != null:
+		change_session_scene(mission.scene.resource_path)
+	else:
+		change_session_scene("res://scenes/Gameplay/BastionLevel.tscn")
+
+func can_control_session_flow() -> bool:
+	return not bool(game.call("_is_network_game")) or bool(game.call("_is_network_server"))
+
+func change_session_scene(target_path: String) -> void:
+	if target_path.is_empty() or not ResourceLoader.exists(target_path):
+		return
+	var tree := game.get_tree()
+	if tree == null:
+		return
+	if not bool(game.call("_is_network_game")):
+		tree.change_scene_to_file(target_path)
+		return
+	if not bool(game.call("_is_network_server")):
+		return
+	game.call("_rpc_sync_session_scene", target_path)
+	change_session_scene_locally(target_path)
+
+func change_session_scene_locally(target_path: String) -> void:
+	if target_path.is_empty() or not ResourceLoader.exists(target_path):
+		return
+	var tree := game.get_tree()
+	if tree == null:
+		return
+	tree.paused = false
+	tree.change_scene_to_file(target_path)

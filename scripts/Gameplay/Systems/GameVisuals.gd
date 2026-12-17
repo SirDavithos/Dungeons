@@ -160,6 +160,159 @@ func update_combatant_attack_visual(character: CharacterBody3D) -> void:
 func set_enemy_color(enemy: CharacterBody3D, color: Color) -> void:
 	set_body_color(enemy, color)
 
+## Estado visual por frame del jugador local: color según parry/bloqueo/guardia
+## rota y cubo del arma según cooldown. Lo invoca `Game` en su `_process`.
+func update_player_visual_state(game: Node3D) -> void:
+	var player := game.get("player") as CharacterBody3D
+	if player == null:
+		return
+	var base_color = Color(0.2, 0.7, 1.0)
+	var character_data: Dictionary = game.call("_get_selected_character_data")
+	if not character_data.is_empty() and character_data.has("color"):
+		base_color = character_data["color"]
+	var target_color = base_color
+	if float(game.get("player_parry_timer")) > 0.0:
+		target_color = base_color.lightened(0.25)
+	elif bool(game.get("player_blocking")) and not bool(game.get("player_guard_broken")):
+		target_color = base_color.darkened(0.35)
+	if bool(game.get("player_guard_broken")):
+		target_color = Color(1.0, 0.18, 0.12)
+	for child in player.get_children():
+		if child is MeshInstance3D:
+			var mesh = child as MeshInstance3D
+			if mesh.name == "WeaponColorCube":
+				continue
+			if mesh.material_override is StandardMaterial3D:
+				var material = mesh.material_override as StandardMaterial3D
+				material.albedo_color = target_color
+				material.emission_enabled = true
+				material.emission = target_color
+	update_player_weapon_visual(game)
+
+## Cubo de color del arma activa del jugador (rojo durante el cooldown).
+func update_player_weapon_visual(game: Node3D) -> void:
+	var player := game.get("player") as CharacterBody3D
+	if player == null:
+		return
+	var weapon_cube = player.get_node_or_null("WeaponColorCube") as MeshInstance3D
+	if weapon_cube == null:
+		return
+	var active_weapon := game.call("_get_active_weapon") as ItemInstance
+	weapon_cube.visible = active_weapon != null
+	if active_weapon == null:
+		return
+	var weapon_color := active_weapon.get_icon_color()
+	if float(game.get("player_attack_cooldown")) > 0.0:
+		weapon_color = Color(1.0, 0.18, 0.08)
+	var material = weapon_cube.material_override as StandardMaterial3D
+	if material == null:
+		material = StandardMaterial3D.new()
+		weapon_cube.material_override = material
+	material.albedo_color = weapon_color
+	material.emission_enabled = true
+	material.emission = weapon_color
+
+## Barra de salud de un aliado: en el suelo muestra el sangrado restante.
+func update_ally_health_bar(game: Node3D, ally: CharacterBody3D) -> void:
+	if ally == null or not is_instance_valid(ally):
+		return
+	var root := ally.get_node_or_null("HealthBar") as Node3D
+	var fill := ally.get_node_or_null("HealthBar/Fill") as MeshInstance3D
+	if root == null or fill == null:
+		return
+	var current_health = float(ally.get_meta("health", 100.0))
+	var max_health = float(ally.get_meta("max_health", 100.0))
+	if ally.get_meta("downed", false) and not ally.get_meta("dead", false):
+		current_health = float(ally.get_meta("bleed_health", PartyLifecycle.PARTY_MEMBER_BLEED_HEALTH))
+		max_health = PartyLifecycle.PARTY_MEMBER_BLEED_HEALTH
+	var ratio = clamp(current_health / maxf(1.0, max_health), 0.0, 1.0)
+	fill.scale.x = ratio
+	var fill_material = fill.material_override as StandardMaterial3D
+	if fill_material != null:
+		fill_material.albedo_color = Color(0.15, 0.85, 0.35, 1.0) if ratio > 0.4 else Color(0.9, 0.6, 0.2, 1.0)
+
+	if root.is_inside_tree():
+		var player := game.get("player") as CharacterBody3D
+		root.look_at(player.global_position + Vector3(0.0, 1.5, 0.0), Vector3.UP)
+		root.rotation_degrees.x = 0.0
+		root.rotation_degrees.y = root.rotation_degrees.y + 180.0
+
+## Sector plano en el suelo que muestra el cono melee al golpear: flash breve
+## al atacar, coloreado por bando. El sector se construye alrededor de +Z y la
+## instancia se orienta con `rotation.y = atan2(dir.x, dir.z)`.
+func show_attack_arc(game: Node3D, source: CharacterBody3D, direction: Vector3, attack_range: float, attack_arc_degrees: float) -> void:
+	if source == null or not is_instance_valid(source) or attack_range <= 0.0 or attack_arc_degrees <= 0.0:
+		return
+	var flat := Vector3(direction.x, 0.0, direction.z)
+	if flat.length_squared() < 0.0001:
+		flat = -source.global_transform.basis.z
+		flat.y = 0.0
+	if flat.length_squared() < 0.0001:
+		return
+	flat = flat.normalized()
+	var is_friendly: bool = source.get_meta("ally", false)
+	var color := Color(0.35, 0.85, 1.0, 0.5) if is_friendly else Color(1.0, 0.3, 0.22, 0.5)
+	if source.get_meta("boss", false):
+		color = Color(1.0, 0.45, 0.15, 0.62)
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.mesh = _make_sector_mesh(attack_range, attack_arc_degrees)
+	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.albedo_color = color
+	material.no_depth_test = false
+	mesh_instance.material_override = material
+	game.add_child(mesh_instance)
+	mesh_instance.global_position = Vector3(source.global_position.x, _ground_y_at(game, source), source.global_position.z)
+	mesh_instance.rotation.y = atan2(flat.x, flat.z)
+	var tween := game.create_tween()
+	tween.tween_interval(0.08)
+	tween.tween_property(material, "albedo_color", Color(color.r, color.g, color.b, 0.0), 0.14)
+	tween.tween_callback(func() -> void:
+		if is_instance_valid(mesh_instance):
+			mesh_instance.queue_free()
+	)
+
+## Altura del suelo bajo el actor: un raycast hacia abajo evita que el sector
+## quede enterrado bajo plataformas o sobre terreno elevado.
+func _ground_y_at(game: Node3D, source: CharacterBody3D) -> float:
+	var origin := source.global_position
+	var world := game.get_world_3d()
+	if world == null:
+		return maxf(0.06, origin.y - 0.74)
+	var space_state := world.direct_space_state
+	if space_state == null:
+		return maxf(0.06, origin.y - 0.74)
+	var query := PhysicsRayQueryParameters3D.create(origin + Vector3(0, 0.5, 0), origin + Vector3(0, -4.0, 0))
+	query.exclude = [source.get_rid()]
+	var hit := space_state.intersect_ray(query)
+	if hit.has("position"):
+		return float((hit["position"] as Vector3).y) + 0.06
+	return maxf(0.06, origin.y - 0.74)
+
+func _make_sector_mesh(radius: float, arc_degrees: float) -> ArrayMesh:
+	var half_arc := deg_to_rad(arc_degrees) * 0.5
+	var segments := maxi(6, int(ceil(arc_degrees / 10.0)))
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for i in range(segments):
+		var a0 := -half_arc + (2.0 * half_arc) * float(i) / float(segments)
+		var a1 := -half_arc + (2.0 * half_arc) * float(i + 1) / float(segments)
+		vertices.append(Vector3.ZERO)
+		vertices.append(Vector3(sin(a0) * radius, 0.0, cos(a0) * radius))
+		vertices.append(Vector3(sin(a1) * radius, 0.0, cos(a1) * radius))
+		for _v in range(3):
+			normals.append(Vector3.UP)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
 func _set_mesh_color(mesh: MeshInstance3D, color: Color, emissive: bool = false) -> void:
 	var material = mesh.material_override as StandardMaterial3D
 	if material == null:

@@ -9,7 +9,7 @@ const MAX_SPAWN_COUNT: int = 20
 const MAX_GIVE_COUNT: int = 99
 ## Los jefes aún no son `EnemyDefinition`: tienen su propia función de spawn.
 const BOSS_KINDS: Array = ["boss", "ritual_boss"]
-const COMMAND_ORDER: Array = ["help", "clear", "map", "give", "spawn", "killall", "heal", "status", "list"]
+const COMMAND_ORDER: Array = ["help", "clear", "map", "give", "spawn", "killall", "heal", "status", "list", "god", "noclip", "wave", "tp"]
 const COMMAND_ALIASES: Dictionary = {
 	"load": "map",
 	"item": "give",
@@ -26,6 +26,10 @@ const COMMANDS: Dictionary = {
 	"heal": "heal - restore the whole party (host/offline)",
 	"status": "status - show mission, wave, enemies and network role",
 	"list": "list <maps|items|enemies> - list available IDs",
+	"god": "god [on|off] - toggle local invulnerability (host/offline)",
+	"noclip": "noclip [on|off] - toggle collision and flight: jump up, parry down (host/offline)",
+	"wave": "wave [next|retry|status] - wave control (host/offline)",
+	"tp": "tp <spawn|boss|exit> - teleport the local player (host/offline)",
 }
 
 @onready var root: Control = $Root
@@ -74,6 +78,12 @@ func _input(event: InputEvent) -> void:
 				return
 	if not _open:
 		return
+	if event is InputEventKey:
+		var tab_event := event as InputEventKey
+		if tab_event.pressed and not tab_event.echo and (tab_event.keycode == KEY_TAB or tab_event.physical_keycode == KEY_TAB):
+			_complete_input()
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("ui_cancel"):
 		_close()
 		get_viewport().set_input_as_handled()
@@ -156,6 +166,14 @@ func _execute(command: String) -> void:
 			_command_status()
 		"list":
 			_command_list(args)
+		"god":
+			_command_god(args)
+		"noclip":
+			_command_noclip(args)
+		"wave":
+			_command_wave(args)
+		"tp":
+			_command_tp(args)
 		_:
 			_append_line(tr("UI_DEV_CONSOLE_UNKNOWN_COMMAND") % command_name)
 
@@ -368,6 +386,180 @@ func _command_list(args: PackedStringArray) -> void:
 			_append_line(_join_strings(ids))
 		_:
 			_append_line(tr("UI_DEV_CONSOLE_LIST_UNKNOWN") % str(args[0]))
+
+func _command_god(args: PackedStringArray) -> void:
+	if not _is_host():
+		_append_line(tr("UI_DEV_CONSOLE_HOST_ONLY"))
+		return
+	var game := _get_game()
+	var player: CharacterBody3D = game.get("player") as CharacterBody3D if game != null else null
+	if player == null:
+		_append_line(tr("UI_DEV_CONSOLE_NO_GAME"))
+		return
+	var state := _parse_on_off(args, bool(player.get_meta("god_mode", false)), "god")
+	if state >= 0:
+		player.set_meta("god_mode", state == 1)
+		_append_line(tr("UI_DEV_CONSOLE_GOD_ON") if state == 1 else tr("UI_DEV_CONSOLE_GOD_OFF"))
+
+func _command_noclip(args: PackedStringArray) -> void:
+	if not _is_host():
+		_append_line(tr("UI_DEV_CONSOLE_HOST_ONLY"))
+		return
+	var game := _get_game()
+	var player: CharacterBody3D = game.get("player") as CharacterBody3D if game != null else null
+	if player == null:
+		_append_line(tr("UI_DEV_CONSOLE_NO_GAME"))
+		return
+	var state := _parse_on_off(args, bool(player.get_meta("noclip", false)), "noclip")
+	if state >= 0:
+		player.set_meta("noclip", state == 1)
+		var collider := player.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if collider != null:
+			collider.set_deferred("disabled", state == 1)
+		player.velocity = Vector3.ZERO
+		_append_line(tr("UI_DEV_CONSOLE_NOCLIP_ON") if state == 1 else tr("UI_DEV_CONSOLE_NOCLIP_OFF"))
+
+func _command_wave(args: PackedStringArray) -> void:
+	var sub := str(args[0]).to_lower() if not args.is_empty() else "status"
+	if sub == "status":
+		_command_status()
+		return
+	if not _is_host():
+		_append_line(tr("UI_DEV_CONSOLE_HOST_ONLY"))
+		return
+	var game := _get_game()
+	if game == null:
+		_append_line(tr("UI_DEV_CONSOLE_NO_GAME"))
+		return
+	match sub:
+		"next":
+			var killed := int(game.call("debug_kill_all_enemies"))
+			game.call("_check_mission_end")
+			_append_line(tr("UI_DEV_CONSOLE_WAVE_NEXT") % killed)
+		"retry":
+			_append_line(tr("UI_DEV_CONSOLE_WAVE_RETRY"))
+			game.call("_on_retry_pressed")
+		_:
+			_append_line(tr("UI_DEV_CONSOLE_USAGE") % str(COMMANDS["wave"]))
+
+func _command_tp(args: PackedStringArray) -> void:
+	if args.is_empty():
+		_append_line(tr("UI_DEV_CONSOLE_USAGE") % str(COMMANDS["tp"]))
+		return
+	if not _is_host():
+		_append_line(tr("UI_DEV_CONSOLE_HOST_ONLY"))
+		return
+	var game := _get_game()
+	var player: CharacterBody3D = game.get("player") as CharacterBody3D if game != null else null
+	if player == null:
+		_append_line(tr("UI_DEV_CONSOLE_NO_GAME"))
+		return
+	var key := str(args[0]).to_lower()
+	var destination: Vector3
+	match key:
+		"spawn":
+			var marker := game.get_node_or_null("PlayerSpawn") as Node3D
+			if marker == null:
+				_append_line(tr("UI_DEV_CONSOLE_TP_UNAVAILABLE") % key)
+				return
+			destination = marker.global_position
+		"boss":
+			var boss := game.get("boss_enemy") as CharacterBody3D
+			if boss == null or not is_instance_valid(boss):
+				_append_line(tr("UI_DEV_CONSOLE_TP_UNAVAILABLE") % key)
+				return
+			destination = boss.global_position + Vector3(0, 1, 0)
+		"exit":
+			var exit_node := game.get_node_or_null("MissionExit") as Node3D
+			if exit_node == null:
+				exit_node = game.get_node_or_null("GoalMarker") as Node3D
+			if exit_node == null:
+				_append_line(tr("UI_DEV_CONSOLE_TP_UNAVAILABLE") % key)
+				return
+			destination = exit_node.global_position + Vector3(0, 1, 0)
+		_:
+			_append_line(tr("UI_DEV_CONSOLE_TP_UNKNOWN") % key)
+			return
+	player.global_position = destination
+	player.velocity = Vector3.ZERO
+	_append_line(tr("UI_DEV_CONSOLE_TP_DONE") % key)
+
+## 1 = on, 0 = off, -1 = sin argumento (toggle), -2 = argumento inválido (ya avisado).
+func _parse_on_off(args: PackedStringArray, current: bool, command_key: String) -> int:
+	if args.is_empty():
+		return 0 if current else 1
+	match str(args[0]).to_lower():
+		"on", "true", "1":
+			return 1
+		"off", "false", "0":
+			return 0
+	_append_line(tr("UI_DEV_CONSOLE_USAGE") % str(COMMANDS[command_key]))
+	return -2
+
+func _complete_input() -> void:
+	var text := input_line.text
+	var parts := text.split(" ", true)
+	if parts.is_empty():
+		return
+	var word_index := parts.size() - 1
+	var partial := str(parts[word_index]).to_lower()
+	var candidates := _completion_candidates(parts, word_index)
+	var matches: Array[String] = []
+	for candidate in candidates:
+		if candidate.begins_with(partial):
+			matches.append(candidate)
+	if matches.is_empty():
+		return
+	if matches.size() == 1:
+		parts[word_index] = matches[0] + (" " if word_index == 0 else "")
+	else:
+		var prefix := matches[0]
+		for candidate in matches:
+			while not candidate.begins_with(prefix):
+				prefix = prefix.left(prefix.length() - 1)
+		if prefix.length() > partial.length():
+			parts[word_index] = prefix
+		else:
+			_append_line(_join_strings(matches))
+			input_line.text = text
+			input_line.caret_column = input_line.text.length()
+			return
+	input_line.text = " ".join(parts)
+	input_line.caret_column = input_line.text.length()
+
+func _completion_candidates(parts: PackedStringArray, word_index: int) -> Array[String]:
+	var result: Array[String] = []
+	if word_index == 0:
+		for command_name in COMMAND_ORDER:
+			result.append(str(command_name))
+		for alias in COMMAND_ALIASES.keys():
+			result.append(str(alias))
+		return result
+	var command_name := str(COMMAND_ALIASES.get(str(parts[0]).to_lower(), str(parts[0]).to_lower()))
+	match command_name:
+		"map":
+			for mission in CampaignCatalogScript.get_missions():
+				result.append(str(mission.get("id")))
+		"give":
+			for item_id in ItemCatalogScript.get_item_ids():
+				result.append(str(item_id))
+		"spawn":
+			for enemy_id in EnemyCatalogScript.get_enemy_ids():
+				result.append(str(enemy_id))
+			for boss_kind in BOSS_KINDS:
+				result.append(str(boss_kind))
+		"list":
+			result.append_array(["maps", "items", "enemies"])
+		"god", "noclip":
+			result.append_array(["on", "off"])
+		"wave":
+			result.append_array(["next", "retry", "status"])
+		"tp":
+			result.append_array(["spawn", "boss", "exit"])
+		"help":
+			for key in COMMAND_ORDER:
+				result.append(str(key))
+	return result
 
 func _get_game() -> Node:
 	var scene := get_tree().current_scene

@@ -431,6 +431,14 @@ func handle_allied_ai(delta: float) -> void:
 					incoming += melee_weapon.get_damage()
 					weapon_type_id = melee_weapon.get_damage_type_id()
 				if not fired_projectile:
+					var ally_visuals = game.get("game_visuals")
+					if ally_visuals != null:
+						var ally_arc_range: float = ALLY_ATTACK_DISTANCE
+						var ally_arc: float = 90.0
+						if melee_weapon is ItemInstance:
+							ally_arc_range = (melee_weapon as ItemInstance).get_attack_range()
+							ally_arc = (melee_weapon as ItemInstance).get_attack_arc()
+						ally_visuals.call("show_attack_arc", game, ally, to_enemy, ally_arc_range, ally_arc)
 					if weapon_type_id.is_empty():
 						weapon_type_id = "slashing"
 					var hit_dir := str(game.call("_relative_hit_direction", ally, target_enemy))
@@ -586,7 +594,10 @@ func handle_enemy_ai(delta: float) -> void:
 			enemy.velocity.y = 0.0
 		enemy.look_at(target.global_position, Vector3.UP)
 		enemy.move_and_slide()
-		if distance <= float(enemy.get_meta("attack_range", 2.3)) and float(enemy.get_meta("attack_cooldown", 0.0)) <= 0.0:
+		# La distancia se recalcula tras mover (3D: la altura también cuenta):
+		# separación/avoidance pueden sacar al enemigo del rango este mismo
+		# frame, igual que ya hacían los aliados.
+		if enemy.global_position.distance_to(target.global_position) <= float(enemy.get_meta("attack_range", 2.3)) and float(enemy.get_meta("attack_cooldown", 0.0)) <= 0.0:
 			game.call("_enemy_attack", enemy, target)
 
 func try_start_pounce(enemy: CharacterBody3D, target: CharacterBody3D) -> bool:
@@ -1044,7 +1055,8 @@ func _boss_ai(delta: float) -> void:
 	if boss_enemy.is_on_floor() and boss_enemy.velocity.y < 0.0:
 		boss_enemy.velocity.y = 0.0
 	boss_enemy.move_and_slide()
-	if distance <= 4.4 and boss_attack_timer <= 0.0:
+	# Igual que en los aliados: el alcance (3D) se mide tras el desplazamiento.
+	if boss_enemy.global_position.distance_to(target.global_position) <= 4.4 and boss_attack_timer <= 0.0:
 		var pattern = "slam"
 		var boss_health := float(boss_enemy.get_meta("health", 300.0))
 		var boss_max := float(boss_enemy.get_meta("max_health", 300.0))

@@ -513,6 +513,15 @@ UI_DEV_CONSOLE_HEALED,Healed %d party members.,Curados %d miembros del equipo.
 UI_DEV_CONSOLE_LIST_UNKNOWN,Unknown list: %s,Lista desconocida: %s
 UI_DEV_CONSOLE_STATUS,Mission: %s | Wave: %d/%d | Enemies: %d | Role: %s | Players: %d,Misión: %s | Oleada: %d/%d | Enemigos: %d | Rol: %s | Jugadores: %d
 UI_DEV_CONSOLE_STATUS_NO_GAME,No active game | Role: %s | Players: %d,No hay una partida activa | Rol: %s | Jugadores: %d
+UI_DEV_CONSOLE_GOD_ON,God mode on.,Modo dios activado.
+UI_DEV_CONSOLE_GOD_OFF,God mode off.,Modo dios desactivado.
+UI_DEV_CONSOLE_NOCLIP_ON,Noclip on: jump to rise, parry to descend.,Noclip activado: salto para subir, parry para bajar.
+UI_DEV_CONSOLE_NOCLIP_OFF,Noclip off.,Noclip desactivado.
+UI_DEV_CONSOLE_WAVE_NEXT,Defeated %d enemies and advanced the wave.,Derrotados %d enemigos y oleada avanzada.
+UI_DEV_CONSOLE_WAVE_RETRY,Restarting mission...,Reiniciando misión...
+UI_DEV_CONSOLE_TP_DONE,Teleported to %s.,Teletransporte a %s.
+UI_DEV_CONSOLE_TP_UNKNOWN,Unknown teleport target: %s,Destino de teletransporte desconocido: %s
+UI_DEV_CONSOLE_TP_UNAVAILABLE,Teleport target unavailable: %s,Destino de teletransporte no disponible: %s
 UI_ITEM_DAGGER,Dagger,Daga
 UI_ITEM_MORNINGSTAR,Morningstar,Maza estrellada
 UI_ITEM_HOLY_BOOK,Holy book,Libro sagrado

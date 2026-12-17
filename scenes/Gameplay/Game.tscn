@@ -18,39 +18,6 @@ current = true
 [node name="PlayerSpawn" type="Marker3D" parent="." unique_id=46710551]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 5)
 
-[node name="Floor" type="CSGBox3D" parent="." unique_id=631982247]
-use_collision = true
-size = Vector3(36, 1, 36)
-
-[node name="Castle" type="CSGBox3D" parent="." unique_id=646403629]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
-use_collision = true
-size = Vector3(6, 4, 6)
-
-[node name="LeftWall" type="CSGBox3D" parent="." unique_id=258945178]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 2, 0)
-use_collision = true
-size = Vector3(1, 4, 20)
-
-[node name="RightWall" type="CSGBox3D" parent="." unique_id=545719878]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 2, 0)
-use_collision = true
-size = Vector3(1, 4, 20)
-
-[node name="TopWall" type="CSGBox3D" parent="." unique_id=889113880]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -18)
-use_collision = true
-size = Vector3(36, 4, 1)
-
-[node name="BottomWall" type="CSGBox3D" parent="." unique_id=889113881]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 18)
-use_collision = true
-size = Vector3(36, 4, 1)
-
-[node name="Flag" type="CSGBox3D" parent="." unique_id=1064524375]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 4.5, 0)
-size = Vector3(0.4, 2.6, 0.4)
-
 [node name="Label3D" type="Label3D" parent="." unique_id=1071907116]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
 text = "Dungeon Prototype"
