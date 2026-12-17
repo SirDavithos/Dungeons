@@ -14,7 +14,7 @@ extras/                         Contenido opcional: galería, lore, música y co
 mods/                           Paquetes de mods por ID, con manifiesto y contenido
 resources/                      Definiciones y recursos de contenido por dominio
   campaigns/                    Campañas y misiones en formato .tres
-  combat/damage_types/          Tipos de daño .tres (slashing, piercing, bludgeoning, fire, arcane)
+  combat/damage_types/          Tipos de daño .tres (slashing, piercing, bludgeoning, fire ambiental)
   difficulties/                 Perfiles de dificultad en formato .tres
   enemies/                      Tipos de enemigo .tres (goblin_melee, goblin_warrior, goblin_archer)
   enemies/abilities/             Perfiles reutilizables de habilidades especiales .tres

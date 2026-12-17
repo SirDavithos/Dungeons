@@ -1271,9 +1271,8 @@ Los valores de armadura se rebalancearon en consecuencia: placas de torso 40 y y
 | `piercing` | Sí | `physical` | Perforante; el cuero y algunos escudos añaden protección |
 | `bludgeoning` | Sí | `physical` | Contundente; penaliza placas y escudos, favorece el impacto |
 | `fire` | No | `fire` | Tick de `on_fire`; la misma fórmula, la armadura no protege |
-| `arcane` | No | `magic` | Ataque del mago con foco; ignora armadura y usa la clave `magic`. Falta contenido de conjuros y resistencia mágica de equipo |
 
-Cada `DamageTypeDefinition` declara `id`, `name_key`, `category`, `uses_armor`, `resistance_keys` y `tags`. Añadir un tipo es crear su `.tres` y sus filas de `ui.csv`; no se ramifica por ID. Hielo, rayo, veneno, sagrado o sombra no existen todavía.
+Cada `DamageTypeDefinition` declara `id`, `name_key`, `category`, `uses_armor`, `resistance_keys` y `tags`. Añadir un tipo es crear su `.tres` y sus filas de `ui.csv`; no se ramifica por ID. No existe tipo arcano (eliminado el 17/12/2026): los dardos mágicos de foco son perforantes, bloqueables de frente y nunca parreables, con etiqueta `magic` en el contexto. Hielo, rayo, veneno, sagrado o sombra no existen todavía.
 
 #### Armadura, protección y sigilo
 
@@ -1310,7 +1309,7 @@ El daño periódico no se bloquea ni se esquiva: solo lo reducen las resistencia
 
 #### Pendiente de pruebas y decisiones
 
-- Daño mágico: el ataque con foco ya pasa por el resolver como `arcane` e ignora armadura, pero faltan conjuros, habilidades y resistencia mágica de equipo. Pendiente de análisis del usuario antes de implementar.
+- Resistencia elemental para el fuego: hoy ningún perfil otorga resistencia `fire`/`elemental`, así que los ticks de hazard entran planos; se revisa si aparecen más fuentes de daño elemental.
 - Confirmar si el bloqueo físico detiene magia y si el parry aplica a proyectiles mágicos.
 - Añadir hazards de fuego temáticos a otras escenas (braseros, lava) y validar en partida y en red el colocado en Bastión; el HUD ya muestra `UI_ON_FIRE` mientras el jugador está en llamas.
 - Probar la matriz de protección con corte/punta/contundente en ropa, cuero y placas.
@@ -1445,7 +1444,7 @@ Cada objeto tiene una definición de datos, por ejemplo `resources/items/weapons
 - `slot_type`, `occupied_slots`, `weight` e `icon_color`. Las faltiqueras usan `slot_type = "belt"` y `pouch_category` (`bandage` o `potion_scroll`).
 - `damage`, `attack_speed`, `attack_range` (unidades de mundo; cada arma melee declara el suyo), `attack_arc` (apertura del cono en grados) y `max_targets` (cuerpos que alcanza el golpe), `attack_mode` (`melee`, `bow`, `arcane_focus`), `ammo_capacity`, `mana_cost`, `armor`, `damage_type_id`, `protection` y `block_cost_factor`.
 - `damage` es el daño total base del arma; el poder del personaje solo añade una fracción pequeña (`power × 0,2`). Las armas sin golpe (escudos, focos) lo dejan en 0.
-- `damage_type_id` debe coincidir con un `DamageTypeDefinition` de `resources/combat/damage_types/` (`slashing`, `piercing`, `bludgeoning`, `fire`, `arcane`).
+- `damage_type_id` debe coincidir con un `DamageTypeDefinition` de `resources/combat/damage_types/` (`slashing`, `piercing`, `bludgeoning`, `fire`).
 - `protection` es un diccionario por tipo (`{"slashing": 5.0, "piercing": 1.0, "bludgeoning": -5.0}`) que se suma a la resistencia del portador. `block_cost_factor` solo lo usan los escudos (0,4-0,7).
 - `price_gold` y una referencia opcional a un `ItemEffect`.
 
